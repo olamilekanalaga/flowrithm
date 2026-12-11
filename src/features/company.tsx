@@ -1,0 +1,783 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  ActionLink, Badge, Button, Card, DataTable, DetailList, EmptyState, Field, Metrics, Notice,
+  PageTitle,
+} from "@/components/ui";
+import { DEMO_DATE, formatDate, gbp, invoiceValue, newId, orderValue, purposeLabels, useDemo } from "@/lib/demo";
+import type { Delivery, Membership, Project, Role, Subscription, VehicleVisit } from "@/lib/models";
+import { roleNames as roleLabels } from "@/lib/navigation";
+
+type Demo = ReturnType<typeof useDemo>;
+type CompanyRole = "main-manager" | "site-manager";
+
+export const projectRoles: Role[] = [
+  "site-manager", "procurement", "traffic-marshal", "supervisor", "finance", "commercial",
+];
+
+function companyPath(role: CompanyRole, view: string, id?: string) {
+  return `/demo/${role}/${view}${id ? `?id=${encodeURIComponent(id)}` : ""}`;
+}
+
+function failure(error: unknown) {
+  return error instanceof Error ? error.message : "The demonstration could not save this change.";
+}
+
+function statusLabel(value: string | undefined) {
+  if (!value) return "Not activated";
+  return value.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
+
+function formatSchedule(value: string) {
+  const time = value.match(/T(\d{2}:\d{2})/)?.[1];
+  return time ? `${formatDate(value)} · ${time}` : formatDate(value);
+}
+
+function stateBadge(value: string | undefined) {
+  return <Badge tone={value === "active" || value === "approved" ? "positive"
+    : value === "rejected" || value === "cancelled" ? "negative"
+      : value === "pending" || value === "pending-payment" || value === "past-due" ? "warning" : "neutral"}>
+    {statusLabel(value)}
+  </Badge>;
+}
+
+function openProject(demo: Demo, projectId: string, href: string, navigate: (href: string) => void) {
+  demo.setProjectId(projectId);
+  navigate(href);
+}
+
+function OpenProjectButton({
+  demo, project, href, children,
+}: {
+  demo: Demo; project: Project; href: string; children: string;
+}) {
+  const router = useRouter();
+  return <Button variant="secondary" onClick={() => openProject(demo, project.id, href, router.push)}>
+    {children}
+  </Button>;
+}
+
+function companySubscription(demo: Demo, projectId: string) {
+  return demo.data.subscriptions.find(subscription =>
+    subscription.projectId === projectId && subscription.companyId === demo.data.company.id);
+}
+
+function CompanyDashboard({ demo }: { demo: Demo }) {
+  const projects = demo.data.projects.filter(project => project.companyId === demo.data.company.id);
+  const ids = new Set(projects.map(project => project.id));
+  const active = projects.filter(project => companySubscription(demo, project.id)?.status === "active");
+  const pending = demo.data.memberships.filter(member => ids.has(member.projectId) && member.status === "pending");
+  return <div className="stack">
+    <PageTitle title="Company workspace" subtitle={demo.data.company.name} eyebrow="Main Manager"
+      action={<ActionLink href={companyPath("main-manager", "create-project")}>Create project</ActionLink>} />
+    <Metrics items={[
+      { label: "Registered projects", value: projects.length },
+      { label: "Active projects", value: active.length },
+      { label: "Pending approvals", value: pending.length },
+    ]} />
+    <Card title="Registered projects" action={projects.length
+      ? <ActionLink variant="secondary" href={companyPath("main-manager", "approvals")}>Review employee approvals</ActionLink>
+      : undefined}>
+      {projects.length ? <DataTable
+        rows={projects} rowKey={project => project.id} search placeholder="Search projects"
+        columns={[
+          { key: "name", label: "Project", sortValue: project => project.name, render: project =>
+            <strong>{project.name}</strong> },
+          { key: "location", label: "Location", sortValue: project => project.location, render: project => project.location },
+          { key: "status", label: "Subscription", sortValue: project => companySubscription(demo, project.id)?.status ?? "",
+            render: project => stateBadge(companySubscription(demo, project.id)?.status) },
+          { key: "open", label: "Workspace", render: project => <OpenProjectButton demo={demo} project={project}
+            href={companyPath("main-manager", "project", project.id)}>Open project</OpenProjectButton> },
+        ]} />
+        : <EmptyState title="No registered projects" description="Create a project to start a separate workspace."
+          action={<ActionLink href={companyPath("main-manager", "create-project")}>Create your first project</ActionLink>} />}
+    </Card>
+    <CompanyOverview demo={demo} standalone={false} />
+  </div>;
+}
+
+function CompanyOverview({ demo, standalone = true }: { demo: Demo; standalone?: boolean }) {
+  const projects = demo.data.projects.filter(project => project.companyId === demo.data.company.id);
+  const comparison = projects.map(project => ({
+    project: project.name,
+    orders: demo.data.orders.filter(order => order.projectId === project.id && order.status !== "draft")
+      .reduce((total, order) => total + orderValue(order), 0),
+    paid: demo.data.invoices.filter(invoice => invoice.projectId === project.id && invoice.status === "paid")
+      .reduce((total, invoice) => total + invoiceValue(invoice) - invoice.credit, 0),
+  }));
+  return <div className="stack">
+    {standalone && <PageTitle title="Operational overview" subtitle={demo.data.company.name} eyebrow="Company workspace" />}
+    {standalone && <Card title="Order value and paid invoices" subtitle="Confirmed project records · Excluding VAT">
+      {comparison.length ? <div className="min-w-0" style={{ height: Math.max(180, comparison.length * 52 + 64) }}>
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+          <BarChart layout="vertical" data={comparison} margin={{ top: 8, right: 10, bottom: 4, left: 4 }}>
+            <CartesianGrid stroke="#e1e1e1" horizontal={false} />
+            <XAxis type="number" tick={{ fill: "#606060", fontSize: 11 }} tickFormatter={value => gbp(Number(value))} />
+            <YAxis type="category" dataKey="project" width={106} tick={{ fill: "#333", fontSize: 11 }} />
+            <Tooltip formatter={value => gbp(Number(value))} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="orders" name="Purchase orders" fill="#242424" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="paid" name="Paid invoices" fill="#969696" radius={[0, 4, 4, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div> : <EmptyState title="No registered projects" description="Create a company project to compare records." />}
+    </Card>}
+    <Card title={standalone ? "Project records" : "Operational overview"}>
+      <DataTable rows={projects} rowKey={project => project.id} search={standalone}
+        empty="Create a project to see operational records."
+        columns={[
+          { key: "project", label: "Project", sortValue: project => project.name, render: project => project.name },
+          { key: "loads", label: "Expected loads", render: project => demo.data.deliveries.filter(load =>
+            load.projectId === project.id && load.status === "expected").length },
+          { key: "exceptions", label: "Open exceptions", render: project =>
+            demo.data.visits.filter(visit => visit.projectId === project.id && visit.reviewStatus === "pending").length
+            + demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception").length },
+          ...(standalone ? [
+            { key: "spend", label: "Paid invoices", render: (project: Project) => gbp(demo.data.invoices
+              .filter(invoice => invoice.projectId === project.id && invoice.status === "paid")
+              .reduce((total, invoice) => total + invoiceValue(invoice) - invoice.credit, 0)) },
+            { key: "open", label: "Workspace", render: (project: Project) => <OpenProjectButton demo={demo} project={project}
+              href={companyPath("site-manager", "dashboard")}>Open site dashboard</OpenProjectButton> },
+          ] : []),
+        ]} />
+    </Card>
+  </div>;
+}
+
+function CreateProject({ demo }: { demo: Demo }) {
+  const router = useRouter();
+  const [error, setError] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") ?? "").trim();
+    const location = String(form.get("location") ?? "").trim();
+    if (!name || !location) return setError("Enter a project name and location.");
+    const id = newId("project");
+    try {
+      demo.update(draft => {
+        if (draft.projects.some(project => project.companyId === draft.company.id && project.name.toLowerCase() === name.toLowerCase())) {
+          throw new Error("A project with this name already exists in your company.");
+        }
+        draft.projects.push({ id, companyId: draft.company.id, name, location, createdAt: new Date().toISOString() });
+        draft.activeProjectId = id;
+      });
+      router.push(companyPath("main-manager", "subscriptions", id));
+    } catch (error) {
+      setError(failure(error));
+    }
+  }
+  return <div className="stack">
+    <PageTitle title="Create project" subtitle={demo.data.company.name} eyebrow="Company workspace" />
+    <Card title="Project details">
+      <form onSubmit={submit} className="stack">
+        <div className="form-grid">
+          <Field label="Project name"><input name="name" placeholder="Mill Lane Depot" required maxLength={120} /></Field>
+          <Field label="Location"><input name="location" placeholder="Mill Lane, Leeds" required maxLength={120} /></Field>
+        </div>
+        {error && <Notice title="Project could not be created" tone="negative">{error}</Notice>}
+        <div className="actions">
+          <Button type="submit">Create project</Button>
+          <ActionLink variant="secondary" href={companyPath("main-manager", "dashboard")}>Back to projects</ActionLink>
+        </div>
+      </form>
+    </Card>
+    <Notice title="Project access">{demo.data.company.name} manages this project’s subscription and employee access.</Notice>
+  </div>;
+}
+
+function activateSubscription(previous: Subscription | undefined, project: Project, date: string): Subscription {
+  const renewal = new Date(date);
+  renewal.setUTCMonth(renewal.getUTCMonth() + 1);
+  return {
+    id: previous?.id ?? newId("subscription"),
+    companyId: project.companyId,
+    projectId: project.id,
+    monthlyAmount: previous?.monthlyAmount ?? 50,
+    activatedAt: previous?.activatedAt ?? date,
+    renewsAt: renewal.toISOString().slice(0, 10),
+    status: "active",
+  };
+}
+
+function SubscriptionPage({ demo, project }: { demo: Demo; project: Project }) {
+  const current = companySubscription(demo, project.id);
+  const active = current?.status === "active";
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+  const amount = current?.monthlyAmount ?? 50;
+  const companyTotal = demo.data.subscriptions
+    .filter(item => item.companyId === demo.data.company.id && item.status === "active" && item.projectId !== project.id)
+    .reduce((total, item) => total + item.monthlyAmount, 0);
+  function activate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    try {
+      demo.update(draft => {
+        const existing = draft.subscriptions.find(item => item.projectId === project.id && item.companyId === project.companyId);
+        if (existing?.status === "active") return;
+        const date = new Date().toISOString();
+        const next = activateSubscription(existing, project, date);
+        if (existing) draft.subscriptions = draft.subscriptions.map(item => item.id === existing.id ? next : item);
+        else draft.subscriptions.push(next);
+        draft.notifications.push({
+          id: newId("notice"), companyId: project.companyId, projectId: project.id,
+          type: "activation", title: "Project subscription activated",
+          body: `${draft.company.name} activated ${project.name} at ${gbp(next.monthlyAmount)} per month.`,
+          createdAt: date, read: false, referenceId: next.id,
+        });
+      });
+      setFeedback("The project subscription is active in the demonstration.");
+    } catch (error) {
+      setError(failure(error));
+    }
+  }
+  return <div className="stack">
+    <PageTitle title={active ? "Project subscription" : "Activate project subscription"}
+      subtitle={project.name} eyebrow="Company billing" />
+    <div className="detail-grid">
+      <Card title="Subscription summary">
+        <DetailList items={[
+          { label: "Project", value: project.name }, { label: "Billed to", value: demo.data.company.name },
+          { label: "Subscription", value: stateBadge(current?.status) },
+          { label: "Monthly subscription", value: `${gbp(amount)} / month` },
+          { label: "Company total after activation", value: `${gbp(companyTotal + amount)} / month` },
+          ...(current?.renewsAt ? [{ label: "Next renewal", value: formatDate(current.renewsAt) }] : []),
+        ]} />
+      </Card>
+      <Card title="Company billing">
+        {active ? <Notice title="Active subscription" tone="positive">{feedback || "The company can use this project workspace."}</Notice>
+          : <form onSubmit={activate} className="stack">
+            <Field label="Billing contact"><input type="email" defaultValue={demo.data.company.email} required /></Field>
+            <Field label="Payment method"><select defaultValue="demo"><option value="demo">Simulated company card</option></select></Field>
+            <Notice title="Demonstration billing">Activation changes the demo subscription status. No charge is made.</Notice>
+            {error && <Notice title="Subscription could not be activated" tone="negative">{error}</Notice>}
+            <Button type="submit">Activate subscription</Button>
+          </form>}
+      </Card>
+    </div>
+    <div className="actions">
+      <ActionLink variant="secondary" href={companyPath("main-manager", "project", project.id)}>Open project details</ActionLink>
+      <ActionLink variant="secondary" href={companyPath("main-manager", "dashboard")}>Back to projects</ActionLink>
+    </div>
+  </div>;
+}
+
+function ProjectDetail({ demo, project }: { demo: Demo; project: Project }) {
+  const count = demo.data.memberships.filter(item => item.projectId === project.id && item.status === "pending").length;
+  const subscription = companySubscription(demo, project.id);
+  return <div className="stack">
+    <PageTitle title={project.name} subtitle={`${demo.data.company.name} / Project workspace`} eyebrow="Registered projects"
+      action={<OpenProjectButton demo={demo} project={project} href={companyPath("site-manager", "dashboard")}>
+        Open site manager dashboard
+      </OpenProjectButton>} />
+    <Metrics items={[
+      { label: "Project status", value: statusLabel(subscription?.status) },
+      { label: "Pending approvals", value: count },
+      { label: "Main manager", value: demo.data.company.contactName },
+    ]} />
+    <Card title="Project details">
+      <DetailList items={[
+        { label: "Location", value: project.location }, { label: "Company", value: demo.data.company.name },
+        { label: "Main manager", value: demo.data.company.contactName },
+        { label: "Site manager", value: demo.data.memberships.find(member => member.projectId === project.id
+          && member.role === "site-manager" && member.status === "approved")?.name ?? demo.data.company.contactName },
+        { label: "Subscription", value: subscription ? `${gbp(subscription.monthlyAmount)} / month` : "Not activated" },
+      ]} />
+      <div className="actions">
+        <ActionLink href={companyPath("main-manager", "subscriptions", project.id)} variant="secondary">
+          {subscription?.status === "active" ? "View subscription" : "Activate project subscription"}
+        </ActionLink>
+        <ActionLink href={companyPath("main-manager", "approvals", project.id)} variant="secondary">Review employee requests</ActionLink>
+        <ActionLink href={companyPath("main-manager", "registration-link", project.id)} variant="secondary">Manage registration link</ActionLink>
+      </div>
+    </Card>
+  </div>;
+}
+
+function RegistrationLink({ demo, project, role }: { demo: Demo; project: Project; role: CompanyRole }) {
+  const href = `/access/employee?project=${encodeURIComponent(project.id)}`;
+  const [feedback, setFeedback] = useState("");
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(new URL(href, window.location.origin).toString());
+      setFeedback("Project registration link copied.");
+    } catch {
+      setFeedback("Copy the registration path from the field.");
+    }
+  }
+  return <div className="stack">
+    <PageTitle title="Employee registration link" subtitle={project.name} eyebrow="Employee access" />
+    <Card title="Project invitation">
+      <DetailList items={[
+        { label: "Project", value: project.name }, { label: "Company", value: demo.data.company.name },
+        { label: "Status", value: <Badge tone="positive">Active</Badge> },
+        { label: "Access", value: "Manager approval required" },
+      ]} />
+      <Field label="Registration path"><input value={href} readOnly onFocus={event => event.currentTarget.select()} /></Field>
+      <div className="actions">
+        <Button onClick={copyLink}>Copy registration link</Button>
+        <ActionLink variant="secondary" href={href}>Preview registration link</ActionLink>
+        <ActionLink variant="secondary" href={companyPath(role, "approvals", project.id)}>Employee approvals</ActionLink>
+      </div>
+      <p className="text-sm text-neutral-600" role="status">{feedback}</p>
+    </Card>
+  </div>;
+}
+
+function ApprovalQueue({ demo, role, selected }: { demo: Demo; role: CompanyRole; selected?: Project }) {
+  const projects = demo.data.projects.filter(project => project.companyId === demo.data.company.id);
+  const [projectFilter, setProjectFilter] = useState(selected?.id ?? (role === "site-manager" ? demo.projectId : ""));
+  const [statusFilter, setStatusFilter] = useState<Membership["status"] | "">("pending");
+  const scoped = demo.data.memberships.filter(member => projects.some(project => project.id === member.projectId)
+    && (role !== "site-manager" || member.projectId === demo.projectId));
+  const display = scoped.filter(member => (!projectFilter || member.projectId === projectFilter)
+    && (!statusFilter || member.status === statusFilter));
+  return <div className="stack">
+    <PageTitle title="Employee approval waiting list" subtitle={selected?.name ?? demo.data.company.name}
+      eyebrow="Project access" action={selected ? <ActionLink href={companyPath(role, "registration-link", selected.id)}
+        variant="secondary">Registration link</ActionLink> : undefined} />
+    <Metrics items={[
+      { label: "Pending requests", value: scoped.filter(member => member.status === "pending").length },
+      { label: "Approved access", value: scoped.filter(member => member.status === "approved").length },
+      { label: "Declined requests", value: scoped.filter(member => member.status === "rejected").length },
+    ]} />
+    <Card title="Requests">
+      <div className="form-grid">
+        {role === "main-manager" && <Field label="Project"><select value={projectFilter} onChange={event => setProjectFilter(event.target.value)}>
+          <option value="">All registered projects</option>
+          {projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
+        </select></Field>}
+        <Field label="Status"><select value={statusFilter} onChange={event => setStatusFilter(event.target.value as Membership["status"] | "")}>
+          <option value="">All statuses</option><option value="pending">Pending</option>
+          <option value="approved">Approved</option><option value="rejected">Declined</option>
+        </select></Field>
+      </div>
+      <DataTable rows={display} rowKey={member => member.id} search placeholder="Search name or email"
+        empty="No employee requests match these filters."
+        columns={[
+          { key: "name", label: "Applicant", sortValue: member => member.name, render: member => <div>
+            <strong>{member.name}</strong><div className="text-xs text-neutral-600">{member.email}</div>
+          </div> },
+          { key: "project", label: "Project", render: member => projects.find(project => project.id === member.projectId)?.name ?? "—" },
+          { key: "requestedRole", label: "Requested role", render: member => roleLabels[member.requestedRole] },
+          { key: "status", label: "Status", sortValue: member => member.status, render: member => stateBadge(member.status) },
+          { key: "open", label: "Access request", render: member => <ActionLink variant="secondary"
+            href={companyPath(role, "review-employee", member.id)}>Review {member.name}</ActionLink> },
+        ]} />
+    </Card>
+  </div>;
+}
+
+function ReviewEmployee({ demo, role, member, project }: { demo: Demo; role: CompanyRole; member: Membership; project: Project }) {
+  const [assigned, setAssigned] = useState<Role>(() => member.role ?? member.requestedRole);
+  const [verified, setVerified] = useState(member.status === "approved");
+  const [confirmDecline, setConfirmDecline] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+  const allowed = projectRoles.filter(item => item !== "site-manager" || role === "main-manager");
+  function review(status: "approved" | "rejected") {
+    setError("");
+    if (status === "approved" && (!verified || !allowed.includes(assigned))) {
+      return setError("Confirm the identity check and choose an authorised project role.");
+    }
+    try {
+      demo.update(draft => {
+        const item = draft.memberships.find(candidate => candidate.id === member.id && candidate.projectId === project.id);
+        if (!item) throw new Error("The access request is no longer available.");
+        item.status = status;
+        item.role = status === "approved" ? assigned : undefined;
+        item.reviewedAt = new Date().toISOString();
+      });
+      setConfirmDecline(false);
+      setFeedback(status === "approved" ? `Access approved as ${roleLabels[assigned]}.` : "Access request declined.");
+    } catch (error) {
+      setError(failure(error));
+    }
+  }
+  return <div className="stack">
+    <PageTitle title={member.status === "approved" ? "Change approved role" : "Review access request"}
+      subtitle={`${member.name} / ${project.name}`} eyebrow="Employee access" />
+    <div className="detail-grid">
+      <Card title="Employee request">
+        <DetailList items={[
+          { label: "Applicant", value: member.name }, { label: "Work email", value: member.email },
+          { label: "Project", value: project.name }, { label: "Requested role", value: roleLabels[member.requestedRole] },
+          { label: "Approved role", value: member.role ? roleLabels[member.role] : "—" }, { label: "Status", value: stateBadge(member.status) },
+        ]} />
+      </Card>
+      <Card title="Assign project role">
+        <form className="stack" onSubmit={event => { event.preventDefault(); review("approved"); }}>
+          <Field label="Identity check"><select value={verified ? "verified" : "pending"}
+            onChange={event => setVerified(event.target.value === "verified")}>
+            <option value="pending">Pending verification</option><option value="verified">Verified</option>
+          </select></Field>
+          <Field label="Approved role"><select value={allowed.includes(assigned) ? assigned : ""}
+            onChange={event => setAssigned(event.target.value as Role)} required>
+            <option value="" disabled>Select role</option>
+            {allowed.map(item => <option value={item} key={item}>{roleLabels[item]}</option>)}
+          </select></Field>
+          {confirmDecline && <Notice title="Decline this access request?" tone="warning">
+            {member.name} will have no approved role in {project.name}.
+          </Notice>}
+          {error && <Notice title="Could not update access" tone="negative">{error}</Notice>}
+          {feedback && <Notice title="Request updated" tone={member.status === "rejected" ? "neutral" : "positive"}>{feedback}</Notice>}
+          <div className="actions">
+            {confirmDecline ? <>
+              <Button type="button" onClick={() => review("rejected")}>Confirm decline</Button>
+              <Button type="button" variant="secondary" onClick={() => setConfirmDecline(false)}>Keep request</Button>
+            </> : <>
+              <Button type="submit">{member.status === "approved" ? "Save role assignment" : "Approve project access"}</Button>
+              {member.status !== "rejected" && <Button type="button" variant="secondary"
+                onClick={() => { setConfirmDecline(true); setFeedback(""); }}>Decline access</Button>}
+            </>}
+          </div>
+        </form>
+      </Card>
+    </div>
+    <ActionLink variant="secondary" href={companyPath(role, "approvals", project.id)}>Back to waiting list</ActionLink>
+  </div>;
+}
+
+function SiteDashboard({ demo, project }: { demo: Demo; project: Project }) {
+  const loads = demo.data.deliveries.filter(load => load.projectId === project.id);
+  const today = loads.filter(load => load.scheduledAt.slice(0, 10) === DEMO_DATE);
+  const route = loads.find(load => load.routing === "pending" && load.status === "expected");
+  const upcoming = today[0] ?? loads.find(load => load.status === "expected");
+  const order = demo.data.orders.find(item => item.projectId === project.id && item.status === "ordered");
+  const expectedVisit = upcoming && demo.data.visits.find(visit => visit.projectId === project.id && visit.deliveryId === upcoming.id);
+  const exceptions = demo.data.visits.filter(visit => visit.projectId === project.id && visit.reviewStatus === "pending");
+  const receipts = demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception");
+  return <div className="stack">
+    <PageTitle title="Site manager dashboard" subtitle={`${demo.data.company.name} / ${project.name} / ${formatDate(DEMO_DATE)}`}
+      eyebrow="Site management" />
+    <Metrics items={[
+      { label: "Expected today", value: today.length, detail: upcoming?.gate },
+      { label: "Routing approvals", value: loads.filter(load => load.routing === "pending").length, detail: route?.reference },
+      { label: "Open exceptions", value: exceptions.length + receipts.length, detail: "Receiving and gate review" },
+    ]} />
+    <div className="detail-grid">
+      <div className="stack">
+        <Card title="Expected delivery">
+          {upcoming ? <>
+            <DetailList items={[
+              { label: "Load", value: upcoming.reference },
+              { label: "Supplier", value: demo.data.suppliers.find(supplier => supplier.id
+                === demo.data.orders.find(candidate => candidate.id === upcoming.orderId)?.supplierId)?.name ?? "—" },
+              { label: "Expected quantity", value: upcoming.quantity },
+              { label: "Expected arrival", value: `${formatSchedule(upcoming.scheduledAt)} · ${upcoming.gate}` },
+              { label: "Actual gate arrival", value: expectedVisit ? formatSchedule(expectedVisit.arrivedAt) : "Awaiting arrival" },
+            ]} />
+            <ActionLink variant="secondary" href={`/demo/traffic-marshal/load?id=${encodeURIComponent(upcoming.id)}`}>Open expected load</ActionLink>
+          </> : <EmptyState title="No deliveries scheduled" description="Scheduled loads will appear here once they are created." />}
+        </Card>
+        <Card title="Routing approval">
+          {route ? <>
+            <DetailList items={[
+              { label: "Load", value: route.reference },
+              { label: "Scheduled", value: formatSchedule(route.scheduledAt) },
+              { label: "Expected quantity", value: route.quantity },
+              { label: "Entry gate", value: route.gate },
+              { label: "Unloading location", value: route.unloadingLocation || "Awaiting assignment" },
+              { label: "Status", value: <Badge tone="warning">Pending manager approval</Badge> },
+            ]} />
+            <ActionLink href={companyPath("site-manager", "routing", route.id)}>Review unloading and marshal instructions</ActionLink>
+          </> : <EmptyState title="No routes awaiting approval" />}
+        </Card>
+      </div>
+      <div className="stack">
+        <Card title="Outstanding order">
+          {order ? <>
+            <DetailList items={[
+              { label: "Purchase order", value: order.reference },
+              { label: "Supplier", value: demo.data.suppliers.find(item => item.id === order.supplierId)?.name ?? "—" },
+              { label: "Ordered", value: order.items.map(item => `${item.quantity} ${item.unit} · ${item.material}`).join(", ") },
+              { label: "Accepted", value: demo.data.receipts.filter(receipt => receipt.projectId === project.id
+                && loads.some(load => load.id === receipt.deliveryId && load.orderId === order.id))
+                .reduce((total, receipt) => total + receipt.accepted, 0) },
+            ]} />
+            <ActionLink variant="secondary" href={companyPath("site-manager", "outstanding")}>View outstanding orders</ActionLink>
+          </> : <EmptyState title="No outstanding orders" />}
+        </Card>
+        <Card title="Open exceptions">
+          <DataTable rows={[
+            ...receipts.map(receipt => ({ id: receipt.id, reference: receipt.reference, issue: receipt.damage ? "Damage recorded" : `${receipt.shortage} short`, status: "Receiving follow-up" })),
+            ...exceptions.map(visit => ({ id: visit.id, reference: visit.reference, issue: purposeLabels[visit.purpose], status: "Pending site review" })),
+          ]} rowKey={item => item.id} empty="No records require review."
+            columns={[
+              { key: "reference", label: "Record", render: item => item.reference },
+              { key: "issue", label: "Issue", render: item => item.issue },
+              { key: "status", label: "Status", render: item => item.status },
+            ]} />
+          <div className="actions">
+            <ActionLink variant="secondary" href="/demo/supervisor/dashboard">Review receiving records</ActionLink>
+            <ActionLink variant="secondary" href={companyPath("site-manager", "exceptions")}>Review gate exceptions</ActionLink>
+          </div>
+        </Card>
+      </div>
+    </div>
+    <div className="actions">
+      <ActionLink variant="secondary" href="/demo/traffic-marshal/history">Open gate visit history</ActionLink>
+      <ActionLink variant="secondary" href={companyPath("site-manager", "records")}>Open project reports</ActionLink>
+      <ActionLink variant="secondary" href={companyPath("site-manager", "approvals", project.id)}>Review employee requests</ActionLink>
+    </div>
+  </div>;
+}
+
+function SiteDeliveries({ demo, project, routingOnly }: { demo: Demo; project: Project; routingOnly: boolean }) {
+  const [date, setDate] = useState(routingOnly ? "" : DEMO_DATE);
+  const [status, setStatus] = useState("");
+  const loads = demo.data.deliveries.filter(load => load.projectId === project.id
+    && (!routingOnly || load.routing === "pending") && (!date || load.scheduledAt.slice(0, 10) === date)
+    && (!status || load.status === status));
+  return <div className="stack">
+    <PageTitle title={routingOnly ? "Routing approvals" : "Expected deliveries"} subtitle={project.name} eyebrow="Site management" />
+    <Card title="Scheduled loads">
+      <div className="form-grid">
+        <Field label="Scheduled date"><input type="date" value={date} onChange={event => setDate(event.target.value)} /></Field>
+        <Field label="Visit status"><select value={status} onChange={event => setStatus(event.target.value)}>
+          <option value="">All statuses</option><option value="expected">Expected</option>
+          <option value="on-site">On site</option><option value="departed">Departed</option>
+        </select></Field>
+      </div>
+      <DataTable rows={loads} rowKey={load => load.id} search placeholder="Search loads"
+        empty="No deliveries match the selected filters."
+        columns={[
+          { key: "reference", label: "Load", sortValue: load => load.reference, render: load => load.reference },
+          { key: "scheduledAt", label: "Scheduled", sortValue: load => load.scheduledAt, render: load => formatSchedule(load.scheduledAt) },
+          { key: "purpose", label: "Purpose", render: load => purposeLabels[load.purpose] },
+          { key: "unloadingLocation", label: "Unloading location", render: load => load.unloadingLocation || "Awaiting assignment" },
+          { key: "routing", label: "Routing", render: load => stateBadge(load.routing) },
+          { key: "review", label: "Details", render: load => <ActionLink variant="secondary"
+            href={load.status === "expected" ? companyPath("site-manager", "routing", load.id)
+              : `/demo/traffic-marshal/load?id=${encodeURIComponent(load.id)}`}>
+            {load.status === "expected" ? "Review routing" : "Open load"}</ActionLink> },
+        ]} />
+    </Card>
+  </div>;
+}
+
+function RoutingForm({ demo, project, load }: { demo: Demo; project: Project; load: Delivery }) {
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const gate = String(form.get("gate") ?? "").trim();
+    const unloadingLocation = String(form.get("unloading") ?? "").trim();
+    const instructions = String(form.get("instructions") ?? "").trim();
+    if (!gate || !unloadingLocation || !instructions) return setError("Enter the gate, unloading location, and marshal instructions.");
+    try {
+      demo.update(draft => {
+        const item = draft.deliveries.find(entry => entry.id === load.id && entry.projectId === project.id);
+        if (!item || item.status !== "expected") throw new Error("Only an expected load can be reassigned.");
+        Object.assign(item, { gate, unloadingLocation, instructions, routing: "approved" });
+      });
+      setError("");
+      setFeedback("Routing approved. The traffic marshal can now see these instructions.");
+    } catch (error) {
+      setError(failure(error));
+    }
+  }
+  const order = demo.data.orders.find(item => item.id === load.orderId && item.projectId === project.id);
+  return <div className="stack">
+    <PageTitle title="Approve unloading location" subtitle={`${load.reference} / ${project.name}`} eyebrow="Site management" />
+    <div className="detail-grid">
+      <Card title="Scheduled load">
+        <DetailList items={[
+          { label: "Purchase order", value: order?.reference ?? "—" }, { label: "Load", value: load.reference },
+          { label: "Scheduled", value: formatSchedule(load.scheduledAt) }, { label: "Quantity", value: load.quantity },
+          { label: "Routing status", value: stateBadge(load.routing) },
+        ]} />
+      </Card>
+      <Card title="Routing and marshal instructions">
+        <form className="stack" onSubmit={submit}>
+          <Field label="Entry gate"><input name="gate" defaultValue={load.gate} required /></Field>
+          <Field label="Unloading location"><input name="unloading" defaultValue={load.unloadingLocation} required /></Field>
+          <Field label="Instructions for traffic marshal" hint="Address the next steps to the marshal on duty.">
+            <textarea name="instructions" defaultValue={load.instructions} required rows={4}
+              placeholder="Direct this vehicle to the unloading area and confirm the area is clear." />
+          </Field>
+          {error && <Notice title="Could not approve routing" tone="negative">{error}</Notice>}
+          {feedback && <Notice title="Routing approved" tone="positive">{feedback}</Notice>}
+          <Button type="submit" disabled={load.status !== "expected"}>{load.routing === "approved" ? "Update approved instructions" : "Approve routing"}</Button>
+        </form>
+      </Card>
+    </div>
+    <div className="actions">
+      <ActionLink variant="secondary" href={companyPath("site-manager", "deliveries")}>Back to deliveries</ActionLink>
+      <ActionLink variant="secondary" href={`/demo/traffic-marshal/load?id=${encodeURIComponent(load.id)}`}>Review marshal view</ActionLink>
+    </div>
+  </div>;
+}
+
+function GateException({ demo, project, visit }: { demo: Demo; project: Project; visit: VehicleVisit }) {
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const unloadingLocation = String(form.get("location") ?? "").trim();
+    const instructions = String(form.get("instructions") ?? "").trim();
+    if (!unloadingLocation || !instructions) return setError("Enter the location and marshal instructions.");
+    try {
+      demo.update(draft => {
+        const item = draft.visits.find(record => record.id === visit.id && record.projectId === project.id);
+        if (!item || item.departedAt) throw new Error("This vehicle is no longer on site.");
+        Object.assign(item, { unloadingLocation, instructions, reviewStatus: "approved" });
+      });
+      setError("");
+      setFeedback("The gate exception has been reviewed. Instructions are available to the marshal.");
+    } catch (error) {
+      setError(failure(error));
+    }
+  }
+  return <div className="stack">
+    <PageTitle title="Review unexpected arrival" subtitle={`${visit.reference} / ${project.name}`} eyebrow="Gate exceptions" />
+    <div className="detail-grid">
+      <Card title="Vehicle details">
+        <DetailList items={[
+          { label: "Registration", value: visit.registration }, { label: "Purpose", value: purposeLabels[visit.purpose] },
+          { label: "Actual arrival", value: formatSchedule(visit.arrivedAt) },
+          { label: "Gate", value: visit.gate }, { label: "Gate notes", value: visit.notes || "—" },
+          { label: "Review status", value: stateBadge(visit.reviewStatus) },
+        ]} />
+      </Card>
+      <Card title="Assign routing">
+        <form onSubmit={submit} className="stack">
+          <Field label="Unloading location"><input name="location" defaultValue={visit.unloadingLocation} required /></Field>
+          <Field label="Instructions for traffic marshal"><textarea rows={3} name="instructions"
+            defaultValue={visit.instructions} required /></Field>
+          {error && <Notice title="Could not save review" tone="negative">{error}</Notice>}
+          {feedback && <Notice title="Exception reviewed" tone="positive">{feedback}</Notice>}
+          <Button type="submit" disabled={Boolean(visit.departedAt)}>Approve vehicle routing</Button>
+        </form>
+      </Card>
+    </div>
+    <ActionLink variant="secondary" href={companyPath("site-manager", "exceptions")}>Back to gate exceptions</ActionLink>
+  </div>;
+}
+
+function SiteRecords({ demo, project, outstanding, exceptions }: {
+  demo: Demo; project: Project; outstanding?: boolean; exceptions?: boolean;
+}) {
+  const [visitFilter, setVisitFilter] = useState(exceptions ? "pending" : "");
+  const relatedReceipts = demo.data.receipts.filter(receipt => receipt.projectId === project.id);
+  const visits = demo.data.visits.filter(visit => visit.projectId === project.id && (!visitFilter
+    || (visitFilter === "departed" ? Boolean(visit.departedAt) : visit.reviewStatus === visitFilter)));
+  const orders = demo.data.orders.filter(order => order.projectId === project.id
+    && (!outstanding || order.status === "ordered"));
+  const projectLoads = demo.data.deliveries.filter(load => load.projectId === project.id);
+  const expected = projectLoads.filter(load => load.status === "expected").length;
+  const accepted = relatedReceipts.reduce((sum, receipt) => sum + receipt.accepted, 0);
+  return <div className="stack">
+    <PageTitle title={outstanding ? "Outstanding orders" : exceptions ? "Operational exceptions" : "Project records and reports"}
+      subtitle={project.name} eyebrow="Site management" />
+    {!outstanding && !exceptions && <Metrics items={[
+      { label: "Expected loads", value: expected }, { label: "Recorded visits", value: visits.length },
+      { label: "Approved receipts", value: relatedReceipts.filter(receipt => receipt.status === "approved").length },
+      { label: "Quantity accepted", value: accepted },
+    ]} />}
+    {!exceptions && <Card title={outstanding ? "Outstanding purchase orders" : "Project purchase orders"}>
+      <DataTable rows={orders} rowKey={order => order.id} search placeholder="Search purchase orders" empty="No purchase orders recorded."
+        columns={[
+          { key: "reference", label: "Purchase order", sortValue: order => order.reference, render: order => order.reference },
+          { key: "ordered", label: "Ordered", render: order => order.items.map(item => `${item.quantity} ${item.unit}`).join(", ") },
+          { key: "accepted", label: "Accepted", render: order => relatedReceipts.filter(receipt =>
+            projectLoads.some(load => load.orderId === order.id && load.id === receipt.deliveryId)).reduce((sum, receipt) => sum + receipt.accepted, 0) },
+          { key: "value", label: "Order value", sortValue: orderValue, render: order => gbp(orderValue(order)) },
+          { key: "open", label: "Record", render: order => <ActionLink href={`/demo/procurement/orderDetail?id=${encodeURIComponent(order.id)}`}
+            variant="secondary">Open order</ActionLink> },
+        ]} />
+    </Card>}
+    {!outstanding && <Card title={exceptions ? "Gate exceptions" : "Vehicle visits"}>
+      <div className="form-grid">
+        <Field label="Visit filter"><select value={visitFilter} onChange={event => setVisitFilter(event.target.value)}>
+          <option value="">All visits</option><option value="pending">Pending review</option>
+          <option value="approved">Routing approved</option><option value="departed">Departed</option>
+        </select></Field>
+      </div>
+      <DataTable rows={visits} rowKey={visit => visit.id} search placeholder="Search vehicle visits" empty="No visits match these filters."
+        columns={[
+          { key: "reference", label: "Visit", render: visit => visit.reference },
+          { key: "registration", label: "Registration", sortValue: visit => visit.registration, render: visit => visit.registration },
+          { key: "purpose", label: "Purpose", render: visit => purposeLabels[visit.purpose] },
+          { key: "arrivedAt", label: "Arrived", sortValue: visit => visit.arrivedAt, render: visit => formatSchedule(visit.arrivedAt) },
+          { key: "review", label: "Review", render: visit => visit.reviewStatus
+            ? <ActionLink href={companyPath("site-manager", "exceptions", visit.id)} variant="secondary">Open exception</ActionLink>
+            : <>Expected visit</> },
+        ]} />
+    </Card>}
+    {exceptions && <Card title="Receiving exceptions">
+      <DataTable rows={relatedReceipts.filter(receipt => receipt.status === "exception")} rowKey={receipt => receipt.id}
+        empty="No receiving exceptions recorded." columns={[
+          { key: "reference", label: "Receipt", render: receipt => receipt.reference },
+          { key: "shortage", label: "Shortage", render: receipt => receipt.shortage },
+          { key: "damage", label: "Damage", render: receipt => receipt.damage ? "Damage recorded" : "—" },
+        ]} />
+      <ActionLink variant="secondary" href="/demo/supervisor/dashboard">Open goods receiving</ActionLink>
+    </Card>}
+  </div>;
+}
+
+const aliases: Record<string, string> = {
+  projects: "dashboard", projectsEmpty: "dashboard", projectsFirstActivated: "dashboard", projectsExpanded: "dashboard",
+  createFirstProject: "create-project", createProject: "create-project", newProject: "create-project",
+  activateFirst: "subscriptions", activateProject: "subscriptions", activation: "subscriptions", subscription: "subscriptions",
+  northbank: "project", millLane: "project", siteDashboard: "dashboard",
+  registrationLink: "registration-link", employeeInvite: "registration-link", approvalQueue: "approvals", queueAfterApproval: "approvals",
+  reviewEmployee: "review-employee", roleAssignment: "review-employee", approvalConfirmed: "review-employee",
+  reviewRejection: "review-employee", confirmRejection: "review-employee", rejectionRecorded: "review-employee",
+  "expected-deliveries": "deliveries", "outstanding-orders": "outstanding", "routing-approval": "routing",
+  "project-records": "records", reports: "records", overview: "company-overview",
+};
+
+export function CompanyFeature({ role, view }: { role: Role; view: string }) {
+  const demo = useDemo();
+  const search = useSearchParams();
+  const id = search.get("id") ?? "";
+  const screen = aliases[view] ?? view;
+  const allowedRole: CompanyRole = role === "site-manager" ? "site-manager" : "main-manager";
+  const scoped = demo.data.projects.filter(project => project.companyId === demo.data.company.id);
+  const selectedId = allowedRole === "site-manager" ? demo.projectId
+    : id && ["project", "subscriptions", "approvals", "registration-link"].includes(screen) ? id
+      : view === "millLane" ? "project-mill-lane" : demo.projectId;
+  const project = scoped.find(item => item.id === selectedId);
+  const missing = <EmptyState title="Project unavailable" description="Choose a project created by this company to continue."
+    action={<ActionLink href={companyPath("main-manager", "dashboard")}>Open company workspace</ActionLink>} />;
+  if (screen === "dashboard" || !screen) {
+    return allowedRole === "main-manager" ? <CompanyDashboard demo={demo} />
+      : project ? <SiteDashboard demo={demo} project={project} /> : missing;
+  }
+  if (screen === "create-project" && allowedRole === "main-manager") return <CreateProject demo={demo} />;
+  if (screen === "company-overview" && allowedRole === "main-manager") return <CompanyOverview demo={demo} />;
+  if (screen === "project" && allowedRole === "main-manager") return project ? <ProjectDetail demo={demo} project={project} /> : missing;
+  if (screen === "subscriptions" && allowedRole === "main-manager") return project ? <SubscriptionPage key={project.id} demo={demo} project={project} /> : missing;
+  if (screen === "approvals") return <ApprovalQueue key={project?.id ?? ""} demo={demo} role={allowedRole} selected={id || allowedRole === "site-manager" ? project : undefined} />;
+  if (screen === "registration-link") return project ? <RegistrationLink key={project.id} demo={demo} project={project} role={allowedRole} /> : missing;
+  if (screen === "review-employee") {
+    const member = demo.data.memberships.find(record => record.id === id && (allowedRole === "main-manager" || record.projectId === demo.projectId));
+    const parent = scoped.find(item => item.id === member?.projectId);
+    return member && parent ? <ReviewEmployee key={member.id} demo={demo} role={allowedRole} member={member} project={parent} />
+      : <EmptyState title="Request unavailable" description="Choose an employee request from this company’s waiting list."
+        action={<ActionLink href={companyPath(allowedRole, "approvals")}>Employee approval waiting list</ActionLink>} />;
+  }
+  if (!project) return missing;
+  if (screen === "deliveries" || (screen === "routing" && !id)) return <SiteDeliveries demo={demo} project={project} routingOnly={screen === "routing"} />;
+  if (screen === "routing") {
+    const load = demo.data.deliveries.find(item => item.id === id && item.projectId === project.id);
+    return load ? <RoutingForm key={load.id} demo={demo} project={project} load={load} />
+      : <EmptyState title="Scheduled load unavailable" action={<ActionLink href={companyPath(allowedRole, "deliveries")}>Expected deliveries</ActionLink>} />;
+  }
+  if (screen === "exceptions" && id) {
+    const visit = demo.data.visits.find(item => item.id === id && item.projectId === project.id);
+    return visit ? <GateException key={visit.id} demo={demo} project={project} visit={visit} />
+      : <EmptyState title="Vehicle visit unavailable" action={<ActionLink href={companyPath(allowedRole, "exceptions")}>Gate exceptions</ActionLink>} />;
+  }
+  if (["records", "outstanding", "exceptions"].includes(screen)) return <SiteRecords key={screen} demo={demo} project={project}
+    outstanding={screen === "outstanding"} exceptions={screen === "exceptions"} />;
+  return <EmptyState title="Workspace view unavailable" action={<ActionLink href={companyPath(allowedRole, "dashboard")}>Open dashboard</ActionLink>} />;
+}
