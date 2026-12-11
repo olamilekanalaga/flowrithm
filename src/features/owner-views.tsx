@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { RecordsBarChart, RecordsDonutChart } from "@/components/records-charts";
 import {
   ActionLink, Badge, Button, Card, DataTable, DetailList, EmptyState,
-  Field, Metrics, Notice, PageTitle,
+  Field, Metrics, Notice, PageTitle, type Column,
 } from "@/components/ui";
 import { DEMO_DATE, formatDate, gbp, newId, useDemo } from "@/lib/demo";
 import type { Company, DemoData, Notification, OwnerPayment, Subscription } from "@/lib/models";
 import { recurringRevenueHistory, retentionSnapshot } from "./owner-commercial-fixtures";
 
-type CompanyRow = Company & { activeProjects: number; mrr: number; billingStatus: string };
+const billingStatuses = ["Paying", "Registered", "Past due", "Pending payment", "Cancelled"] as const;
+type CompanyRow = Company & { activeProjects: number; mrr: number; billingStatus: (typeof billingStatuses)[number] };
 type NotificationType = Notification["type"];
 
 const notificationLabels: Record<NotificationType, string> = {
@@ -49,7 +50,7 @@ function portfolio(data: DemoData): CompanyRow[] {
   return [...companies.values()].map((company) => {
     const billing = data.subscriptions.filter((subscription) => subscription.companyId === company.id);
     const active = billing.filter(activeBilling);
-    let billingStatus = "Registered";
+    let billingStatus: CompanyRow["billingStatus"] = "Registered";
     if (active.length) billingStatus = "Paying";
     else if (billing.some((subscription) => subscription.status === "past-due")) billingStatus = "Past due";
     else if (billing.some((subscription) => subscription.status === "pending-payment")) billingStatus = "Pending payment";
@@ -101,42 +102,14 @@ function subscriptionBadge(status: Subscription["status"]) {
   );
 }
 
-function RevenueChart({ mrr }: { mrr: number }) {
-  const history = [...recurringRevenueHistory, { month: "Dec", revenue: mrr }];
-  return (
-    <Card title="Monthly recurring revenue">
-      <figure aria-label={history.map((entry) => `${entry.month} ${gbp(entry.revenue)}`).join(", ")}>
-        <div className="h-48 w-full min-w-0">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <BarChart data={history} margin={{ top: 24, right: 5, left: 5, bottom: 0 }} barCategoryGap="48%">
-              <XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: "#606060", fontSize: 12 }} />
-              <YAxis hide domain={[0, Math.max(1050, mrr * 1.14)]} />
-              <Tooltip formatter={(value) => [gbp(Number(value)), "MRR"]} cursor={{ fill: "#f2f2f2" }} />
-              <Bar dataKey="revenue" isAnimationActive={false}>
-                {history.map((entry, index) => <Cell key={entry.month} fill={index === history.length - 1 ? "#131313" : "#d4d4d4"} />)}
-                <LabelList
-                  dataKey="revenue"
-                  position="top"
-                  formatter={(value: unknown) => gbp(Number(value))}
-                  fill="#272727"
-                  fontSize={12}
-                />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </figure>
-    </Card>
-  );
-}
-
 function Overview({ data }: { data: DemoData }) {
   const companies = portfolio(data);
   const active = data.subscriptions.filter(activeBilling);
   const mrr = active.reduce((sum, subscription) => sum + subscription.monthlyAmount, 0);
-  const cancellations = active.filter((subscription) => subscription.status === "cancelling");
-  const upcoming = [...cancellations].sort((a, b) => (a.cancelledAt ?? "").localeCompare(b.cancelledAt ?? ""))[0];
-  const latest = orderedNotifications(data)[0];
+  const cancellations = active.filter((subscription) => subscription.status === "cancelling")
+    .sort((first, second) => (first.cancelledAt ?? first.renewsAt ?? "").localeCompare(second.cancelledAt ?? second.renewsAt ?? ""));
+  const revenueTrend = [...recurringRevenueHistory.map(({ month, revenue }) => ({ label: month, value: revenue })), { label: "Dec", value: mrr }];
+  const billingBreakdown = billingStatuses.map((label) => ({ label, value: companies.filter((company) => company.billingStatus === label).length }));
   const { startingCompanies, retainedCompanies, month } = retentionSnapshot;
   return (
     <div className="stack">
@@ -150,32 +123,16 @@ function Overview({ data }: { data: DemoData }) {
         { label: "Company retention", value: `${Math.round(retainedCompanies / startingCompanies * 100)}%`, detail: `${month} · ${retainedCompanies} of ${startingCompanies}` },
       ]} />
       <div className="detail-grid items-start">
-        <RevenueChart mrr={mrr} />
-        <div className="stack">
-          <Card title="Upcoming cancellation">
-            {upcoming ? (
-              <div className="stack">
-                <DetailList items={[
-                  { label: "Company", value: companyName(data, upcoming.companyId) },
-                  { label: "Project", value: projectName(data, upcoming.projectId) },
-                  { label: "Effective date", value: dateLabel(upcoming.cancelledAt ?? upcoming.renewsAt) },
-                  { label: "Monthly charge", value: gbp(upcoming.monthlyAmount) },
-                ]} />
-                <ActionLink href={ownerPath("cancel", upcoming.id)}>Review cancellation</ActionLink>
-              </div>
-            ) : <EmptyState title="No cancellation scheduled" />}
-          </Card>
-          <Card title="Notifications">
-            <div className="stack">
-              <DetailList items={[
-                { label: "Latest", value: latest ? notificationLabels[latest.type] : "No notifications" },
-                { label: "Received", value: latest ? receivedAt(latest.createdAt) : "—" },
-              ]} />
-              <ActionLink href={ownerPath("notifications")}>Open notifications</ActionLink>
-            </div>
-          </Card>
-        </div>
+        <RecordsBarChart title="Monthly recurring revenue" data={revenueTrend} formatValue={gbp}
+          subtitle="Sep–Nov 2026 are fictional snapshots. December uses current demo subscriptions." />
+        <RecordsDonutChart title="Company billing status" data={billingBreakdown} />
       </div>
+      <Card title="Upcoming cancellations" action={<ActionLink href={ownerPath("cancellations")} variant="secondary">View cancellations</ActionLink>}>
+        <CancellationTable data={data} rows={cancellations.slice(0, 5)} search={false} empty="No cancellations scheduled" />
+      </Card>
+      <Card title="Recent notifications" action={<ActionLink href={ownerPath("notifications")} variant="secondary">Open notifications</ActionLink>}>
+        <NotificationTable data={data} rows={orderedNotifications(data).slice(0, 5)} search={false} empty="No notifications" />
+      </Card>
       <div className="actions"><ActionLink href={ownerPath("companies")} variant="secondary">Browse companies</ActionLink></div>
     </div>
   );
@@ -199,13 +156,13 @@ function Companies({ data }: { data: DemoData }) {
             <Field label="Billing status">
               <select value={filter} onChange={(event) => setFilter(event.target.value)}>
                 <option value="all">All statuses</option>
-                {["Paying", "Registered", "Past due", "Pending payment", "Cancelled"].map((status) => (
+                {billingStatuses.map((status) => (
                   <option key={status} value={status}>{status}</option>
                 ))}
               </select>
             </Field>
           </div>
-          <DataTable rows={rows} rowKey={(company) => company.id} search placeholder="Search companies" empty="No companies match these filters" columns={[
+          <DataTable rows={rows} rowKey={(company) => company.id} label="Companies" search placeholder="Search companies" empty="No companies match these filters" columns={[
             { key: "name", label: "Company", sortValue: (company) => company.name, render: (company) => <ActionLink href={ownerPath("company", company.id)} variant="ghost">{company.name}</ActionLink> },
             { key: "billingStatus", label: "Status", sortValue: (company) => company.billingStatus, render: (company) => <Badge tone={company.billingStatus === "Paying" ? "positive" : "neutral"}>{company.billingStatus}</Badge> },
             { key: "activeProjects", label: "Paid projects", sortValue: (company) => company.activeProjects },
@@ -220,7 +177,7 @@ function Companies({ data }: { data: DemoData }) {
 
 function SubscriptionTable({ data, rows }: { data: DemoData; rows: Subscription[] }) {
   return (
-    <DataTable rows={rows} rowKey={(subscription) => subscription.id} search placeholder="Search subscriptions" empty="No subscriptions match these filters" columns={[
+    <DataTable rows={rows} rowKey={(subscription) => subscription.id} label="Subscriptions" search placeholder="Search subscriptions" empty="No subscriptions match these filters" columns={[
       { key: "project", label: "Project", sortValue: (subscription) => projectName(data, subscription.projectId), render: (subscription) => projectName(data, subscription.projectId) },
       { key: "company", label: "Company", sortValue: (subscription) => companyName(data, subscription.companyId), render: (subscription) => companyName(data, subscription.companyId) },
       { key: "status", label: "Status", sortValue: (subscription) => subscriptionLabels[subscription.status], render: (subscription) => subscriptionBadge(subscription.status) },
@@ -237,9 +194,9 @@ function Account({ data, id }: { data: DemoData; id?: string }) {
   if (!company) return <EmptyState title="Company not found" action={<ActionLink href={ownerPath("companies")}>Browse companies</ActionLink>} />;
   const subscriptions = data.subscriptions.filter((subscription) => subscription.companyId === company.id);
   const firstActivation = [...subscriptions].sort((first, second) => first.activatedAt.localeCompare(second.activatedAt))[0];
-  const latestPayment = [...data.payments].filter((payment) => payment.companyId === company.id)
-    .sort((first, second) => second.date.localeCompare(first.date))[0];
-  const nextRenewal = subscriptions.filter(activeBilling)
+  const recentPayments = data.payments.filter((payment) => payment.companyId === company.id)
+    .sort((first, second) => second.date.localeCompare(first.date)).slice(0, 3);
+  const nextRenewal = subscriptions.filter((subscription) => subscription.status === "active")
     .map((subscription) => subscription.renewsAt).filter(Boolean).sort()[0];
   return (
     <div className="stack">
@@ -259,27 +216,18 @@ function Account({ data, id }: { data: DemoData; id?: string }) {
             { label: "Billing status", value: <Badge>{company.billingStatus}</Badge> },
           ]} />
         </Card>
-        <div className="stack">
-          <Card title="Billing contact">
-            <DetailList items={[
-              { label: "Contact", value: company.contactName },
-              { label: "Email", value: company.email },
-              { label: "Phone", value: company.phone || "—" },
-            ]} />
-          </Card>
-          <Card title="Payment activity">
-            <div className="stack">
-              <DetailList items={[
-                { label: "Latest payment", value: latestPayment ? gbp(latestPayment.amount) : "—" },
-                { label: "Date", value: dateLabel(latestPayment?.date) },
-                { label: "Result", value: latestPayment?.status === "paid" ? "Paid" : latestPayment ? "Failed" : "—" },
-              ]} />
-              <ActionLink href={ownerPath("payments", company.id)}>View payment history</ActionLink>
-            </div>
-          </Card>
-        </div>
+        <Card title="Billing contact">
+          <DetailList items={[
+            { label: "Contact", value: company.contactName },
+            { label: "Email", value: company.email },
+            { label: "Phone", value: company.phone || "—" },
+          ]} />
+        </Card>
       </div>
       <Card title="Project subscriptions"><SubscriptionTable data={data} rows={subscriptions} /></Card>
+      <Card title="Recent payments" action={<ActionLink href={ownerPath("payments", company.id)} variant="secondary">View payment history</ActionLink>}>
+        <OwnerPaymentTable data={data} rows={recentPayments} showCompany={false} search={false} empty="No payments recorded" />
+      </Card>
       <div className="actions">
         <ActionLink href={ownerPath("cancellations", company.id)} variant="secondary">View cancellation history</ActionLink>
         <ActionLink href={ownerPath("companies")} variant="secondary">Back to companies</ActionLink>
@@ -310,6 +258,26 @@ function Subscriptions({ data }: { data: DemoData }) {
   );
 }
 
+function OwnerPaymentTable({ data, rows, showCompany = true, search = true, empty = "No payments match these filters" }: {
+  data: DemoData; rows: OwnerPayment[]; showCompany?: boolean; search?: boolean; empty?: string;
+}) {
+  const companyColumn: Column<OwnerPayment> = {
+    key: "company", label: "Company",
+    sortValue: (payment) => companyName(data, payment.companyId), render: (payment) => companyName(data, payment.companyId),
+  };
+  return (
+    <DataTable rows={rows} rowKey={(payment) => payment.id} label="Payments" search={search} placeholder="Search payments" empty={empty} columns={[
+      { key: "reference", label: "Reference", sortValue: (payment) => payment.reference },
+      ...(showCompany ? [companyColumn] : []),
+      { key: "project", label: "Project", sortValue: (payment) => projectName(data, payment.projectId), render: (payment) => projectName(data, payment.projectId) },
+      { key: "date", label: "Date", sortValue: (payment) => payment.date, render: (payment) => dateLabel(payment.date) },
+      { key: "amount", label: "Amount", sortValue: (payment) => payment.amount, render: (payment) => gbp(payment.amount) },
+      { key: "status", label: "Status", sortValue: (payment) => payment.status, render: (payment) => <Badge tone={payment.status === "paid" ? "positive" : "warning"}>{payment.status === "paid" ? "Paid" : "Failed"}</Badge> },
+      { key: "detail", label: "Details", render: (payment) => <ActionLink href={ownerPath(payment.status === "failed" ? "payment-failure" : "payment", payment.id)} variant="ghost">Open payment</ActionLink> },
+    ]} />
+  );
+}
+
 function Payments({ data, id }: { data: DemoData; id?: string }) {
   const [status, setStatus] = useState("all");
   const [from, setFrom] = useState("");
@@ -335,14 +303,7 @@ function Payments({ data, id }: { data: DemoData; id?: string }) {
             </Field>
             <Field label="From date"><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
           </div>
-          <DataTable rows={rows} rowKey={(payment) => payment.id} search placeholder="Search payments" empty="No payments match these filters" columns={[
-            { key: "reference", label: "Reference", sortValue: (payment) => payment.reference },
-            { key: "company", label: "Company", sortValue: (payment) => companyName(data, payment.companyId), render: (payment) => companyName(data, payment.companyId) },
-            { key: "date", label: "Date", sortValue: (payment) => payment.date, render: (payment) => dateLabel(payment.date) },
-            { key: "amount", label: "Amount", sortValue: (payment) => payment.amount, render: (payment) => gbp(payment.amount) },
-            { key: "status", label: "Status", sortValue: (payment) => payment.status, render: (payment) => <Badge tone={payment.status === "paid" ? "positive" : "warning"}>{payment.status === "paid" ? "Paid" : "Failed"}</Badge> },
-            { key: "detail", label: "Details", render: (payment) => <ActionLink href={ownerPath(payment.status === "failed" ? "payment-failure" : "payment", payment.id)} variant="ghost">Open payment</ActionLink> },
-          ]} />
+          <OwnerPaymentTable data={data} rows={rows} showCompany={!id} />
         </div>
       </Card>
       {id ? <div className="actions"><ActionLink href={ownerPath("company", id)} variant="secondary">Back to company</ActionLink></div> : null}
@@ -355,17 +316,14 @@ function eventTarget(event: Notification) {
   return ownerPath(event.type === "cancellation" ? "cancel" : event.type === "payment-failed" ? "payment-failure" : "activation", event.referenceId ?? event.projectId ?? event.companyId);
 }
 
-function Notifications({ data }: { data: DemoData }) {
+function NotificationTable({ data, rows, search = true, empty }: {
+  data: DemoData; rows: Notification[]; search?: boolean; empty: string;
+}) {
   const { update } = useDemo();
   const router = useRouter();
-  const [type, setType] = useState("all");
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const all = orderedNotifications(data);
-  const rows = all.filter((entry) => (type === "all" || entry.type === type) && (!unreadOnly || !entry.read));
-  const unread = all.filter((entry) => !entry.read).length;
 
   function review(event: Notification) {
-    update((draft) => {
+    if (!event.read) update((draft) => {
       const entry = draft.notifications.find((item) => item.id === event.id);
       if (entry) entry.read = true;
     });
@@ -373,39 +331,65 @@ function Notifications({ data }: { data: DemoData }) {
   }
 
   return (
+    <DataTable rows={rows} rowKey={(event) => event.id} label="Notifications" search={search} placeholder="Search notifications" empty={empty} columns={[
+      { key: "type", label: "Event", sortValue: (event) => notificationLabels[event.type], render: (event) => notificationLabels[event.type] },
+      { key: "company", label: "Company", sortValue: (event) => companyName(data, event.companyId), render: (event) => companyName(data, event.companyId) },
+      { key: "project", label: "Project", sortValue: (event) => projectName(data, event.projectId), render: (event) => projectName(data, event.projectId) },
+      { key: "createdAt", label: "Received", sortValue: (event) => event.createdAt, render: (event) => receivedAt(event.createdAt) },
+      { key: "read", label: "Status", sortValue: (event) => event.read ? "Read" : "Unread", render: (event) => <Badge tone={event.read ? "neutral" : "warning"}>{event.read ? "Read" : "Unread"}</Badge> },
+      { key: "review", label: "Review", render: (event) => <Button variant="ghost" onClick={() => review(event)}>{notificationActions[event.type]}</Button> },
+    ]} />
+  );
+}
+
+function Notifications({ data }: { data: DemoData }) {
+  const { update } = useDemo();
+  const [type, setType] = useState("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const all = orderedNotifications(data);
+  const rows = all.filter((entry) => (type === "all" || entry.type === type) && (!unreadOnly || !entry.read));
+  const unread = all.filter((entry) => !entry.read).length;
+
+  return (
     <div className="stack">
       <PageTitle title="Notifications" />
       <Metrics items={[{ label: "Unread", value: unread }, { label: "Notifications", value: all.length }]} />
-      <div className="toolbar">
-        <div className="min-w-52">
-          <Field label="Event type">
-            <select value={type} onChange={(event) => setType(event.target.value)}>
-              <option value="all">All events</option>
-              {Object.entries(notificationLabels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
-            </select>
-          </Field>
-        </div>
-        <div className="actions">
-          <Button variant="secondary" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>{unreadOnly ? "Show all alerts" : "Show unread only"}</Button>
-          <Button variant="secondary" disabled={!unread} onClick={() => update((draft) => { draft.notifications.forEach((entry) => { entry.read = true; }); })}>Mark all as read</Button>
-        </div>
-      </div>
-      {!rows.length && <EmptyState title={unreadOnly ? "No unread notifications" : "No notifications match these filters"} />}
-      {rows.map((event) => (
-        <Card key={event.id} title={notificationLabels[event.type]}>
-          <div className="stack">
-            <DetailList items={[
-              { label: "Company", value: companyName(data, event.companyId) },
-              ...(event.projectId ? [{ label: "Project", value: projectName(data, event.projectId) }] : []),
-              { label: "Received", value: receivedAt(event.createdAt) },
-              { label: "Status", value: <Badge tone={event.read ? "neutral" : "warning"}>{event.read ? "Read" : "Unread"}</Badge> },
-            ]} />
-            <Button className="w-full sm:w-fit" onClick={() => review(event)}>{notificationActions[event.type]}</Button>
+      <Card>
+        <div className="stack">
+          <div className="toolbar">
+            <div className="min-w-52">
+              <Field label="Event type">
+                <select value={type} onChange={(event) => setType(event.target.value)}>
+                  <option value="all">All events</option>
+                  {Object.entries(notificationLabels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+                </select>
+              </Field>
+            </div>
+            <div className="actions">
+              <Button variant="secondary" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>{unreadOnly ? "Show all alerts" : "Show unread only"}</Button>
+              <Button variant="secondary" disabled={!unread} onClick={() => update((draft) => { draft.notifications.forEach((entry) => { entry.read = true; }); })}>Mark all as read</Button>
+            </div>
           </div>
-        </Card>
-      ))}
+          <NotificationTable data={data} rows={rows} empty={unreadOnly ? "No unread notifications match these filters" : "No notifications match these filters"} />
+        </div>
+      </Card>
       <div className="actions"><ActionLink href={ownerPath("dashboard")} variant="secondary">Back to overview</ActionLink></div>
     </div>
+  );
+}
+
+function CancellationTable({ data, rows, search = true, empty = "No cancellations match" }: {
+  data: DemoData; rows: Subscription[]; search?: boolean; empty?: string;
+}) {
+  return (
+    <DataTable rows={rows} rowKey={(subscription) => subscription.id} label="Cancellations" search={search} placeholder="Search cancellations" empty={empty} columns={[
+      { key: "project", label: "Project", sortValue: (subscription) => projectName(data, subscription.projectId), render: (subscription) => projectName(data, subscription.projectId) },
+      { key: "company", label: "Company", sortValue: (subscription) => companyName(data, subscription.companyId), render: (subscription) => companyName(data, subscription.companyId) },
+      { key: "status", label: "Status", sortValue: (subscription) => subscriptionLabels[subscription.status], render: (subscription) => subscriptionBadge(subscription.status) },
+      { key: "effectiveDate", label: "Effective date", sortValue: (subscription) => subscription.cancelledAt ?? subscription.renewsAt ?? "", render: (subscription) => dateLabel(subscription.cancelledAt ?? subscription.renewsAt) },
+      { key: "monthlyAmount", label: "Monthly charge", sortValue: (subscription) => subscription.monthlyAmount, render: (subscription) => gbp(subscription.monthlyAmount) },
+      { key: "review", label: "Review", render: (subscription) => <ActionLink href={ownerPath("cancel", subscription.id)} variant="ghost">Review cancellation</ActionLink> },
+    ]} />
   );
 }
 
@@ -414,7 +398,7 @@ function Cancellations({ data, id }: { data: DemoData; id?: string }) {
   return (
     <div className="stack">
       <PageTitle title="Cancellations" subtitle={id ? companyName(data, id) : undefined} />
-      <Card><SubscriptionTable data={data} rows={rows} /></Card>
+      <Card><CancellationTable data={data} rows={rows} /></Card>
       {id ? <div className="actions"><ActionLink href={ownerPath("company", id)} variant="secondary">Back to company</ActionLink></div> : null}
     </div>
   );

@@ -159,6 +159,7 @@ function OrderDirectory({ mode, orders }: { mode: "all" | "outstanding" | "compl
           </Field>
         </div>
         <DataTable
+          label="Purchase orders"
           rows={rows}
           rowKey={(row) => row.order.id}
           placeholder="Search orders"
@@ -315,15 +316,29 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
         { label: "Shortage", value: quantity(progress.shortage, progress.unit) },
       ]} /></Card>
     </div>
-    <Card title="Order items"><DataTable rows={order.items} rowKey={(item) => item.id} columns={[
+    <Card title="Order items"><DataTable label="Order items" rows={order.items} rowKey={(item) => item.id} columns={[
       { key: "material", label: "Material", render: (item) => item.material, sortValue: (item) => item.material },
       { key: "specification", label: "Specification", render: (item) => item.specification || "—" },
       { key: "quantity", label: "Ordered", render: (item) => quantity(item.quantity, item.unit), sortValue: (item) => item.quantity },
       { key: "price", label: "Unit price", render: (item) => gbp(item.unitPrice), sortValue: (item) => item.unitPrice },
     ]} /></Card>
+    <Card title="Goods receipts">
+      <DataTable label="Order goods receipts" rows={progress.receipts.map((receipt) => {
+        const load = progress.loads.find((entry) => entry.id === receipt.deliveryId);
+        return { ...receipt, loadReference: load?.reference ?? "—", unit: load ? loadUnit(data, load) : "" };
+      })} rowKey={(receipt) => receipt.id} search={false} empty="No receipts recorded." columns={[
+        { key: "reference", label: "Receipt" },
+        { key: "loadReference", label: "Load" },
+        { key: "delivered", label: "Delivered", sortValue: (receipt) => receipt.delivered, render: (receipt) => quantity(receipt.delivered, receipt.unit) },
+        { key: "accepted", label: "Accepted", sortValue: (receipt) => receipt.accepted, render: (receipt) => quantity(receipt.accepted, receipt.unit) },
+        { key: "rejected", label: "Rejected", sortValue: (receipt) => receipt.rejected, render: (receipt) => quantity(receipt.rejected, receipt.unit) },
+        { key: "shortage", label: "Shortage", sortValue: (receipt) => receipt.shortage, render: (receipt) => quantity(receipt.shortage, receipt.unit) },
+        { key: "status", label: "Status", sortValue: (receipt) => receipt.status, render: (receipt) => <Badge tone={receipt.status === "exception" ? "warning" : "positive"}>{receipt.status === "exception" ? "Exception" : "Approved"}</Badge> },
+        { key: "open", label: "Details", render: (receipt) => <ActionLink href={page("/demo/supervisor", "receipt", receipt.id)} variant="ghost">Open receipt</ActionLink> },
+      ]} />
+    </Card>
     <div className="actions">
       <ActionLink href={page(procurement, "orders")} variant="secondary">Back to orders</ActionLink>
-      {progress.receipts.length > 0 && <ActionLink href={page("/demo/supervisor", "receipt", progress.receipts[0].id)} variant="secondary">Accepted receipt</ActionLink>}
     </div>
   </div>;
 }
@@ -524,11 +539,12 @@ function GateFeature({ view, id }: { view: string; id: string | null }) {
     return <PlantHireDetails order={hire} saved={view === "hireSaved"} />;
   }
   if (view === "onSite" && !id) return <div className="stack">
-    <PageTitle title="Vehicles" action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
-    <Card title="On site"><VisitsTable visits={visits.filter((visit) => !visit.departedAt)} showDepartureAction /></Card>
+    <PageTitle title="Vehicles" subtitle={project.name} action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
+    <Card title="Vehicles on site"><VisitsTable visits={visits.filter((visit) => !visit.departedAt)} onSiteOnly /></Card>
+    <ActionLink href={page(gate, "history")} variant="secondary">Vehicle history</ActionLink>
     <ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink>
   </div>;
-  if (["onSite", "arrivalSaved", "departureSaved", "reviewPending", "reviewSaved", "review", "historyRecord", "departure"].includes(view)) {
+  if (["visit", "onSite", "arrivalSaved", "departureSaved", "reviewPending", "reviewSaved", "review", "historyRecord", "departure"].includes(view)) {
     const target = id
       ? selectRecord(visits, id)
       : view === "review" || view === "reviewPending"
@@ -539,6 +555,9 @@ function GateFeature({ view, id }: { view: string; id: string | null }) {
     if (!target) return <Missing title="Vehicle visit" base={gate} view="gate" label="Go to gate" />;
     return <VisitDetails key={target.id + "-" + view} visit={target} view={view} />;
   }
+  if (view === "expected" && !id) {
+    return <GateDashboard key={project.id} projectName={project.name} visits={visits} loads={loads} scheduleOnly />;
+  }
   if (["load", "scan", "matched", "noRead", "arrival", "expected"].includes(view)) {
     const target = selectRecord(id ? loads : loads.filter((load) => load.routing === "approved" && load.status === "expected"), id);
     if (!target) return <Missing title="Expected load" base={gate} view="gate" label="Go to gate" />;
@@ -548,7 +567,7 @@ function GateFeature({ view, id }: { view: string; id: string | null }) {
   if (["history", "historyEmpty", "visits", "plant", "services"].includes(view)) {
     return <VehicleDirectory key={view} visits={visits} initialView={view} />;
   }
-  return <GateDashboard key={project.id} visits={visits} loads={loads} />;
+  return <GateDashboard key={project.id} projectName={project.name} visits={visits} loads={loads} />;
 }
 
 function gateRouting(load: Delivery | VehicleVisit): ReactNode {
@@ -557,8 +576,7 @@ function gateRouting(load: Delivery | VehicleVisit): ReactNode {
   return <Badge tone="positive">Approved routing</Badge>;
 }
 
-function GateDashboard({ visits, loads }: { visits: VehicleVisit[]; loads: Delivery[] }) {
-  const { data } = useDemo();
+function GateDashboard({ projectName, visits, loads, scheduleOnly = false }: { projectName: string; visits: VehicleVisit[]; loads: Delivery[]; scheduleOnly?: boolean }) {
   const [date, setDate] = useState(DEMO_DATE);
   const [purpose, setPurpose] = useState("");
   const expected = loads
@@ -566,56 +584,65 @@ function GateDashboard({ visits, loads }: { visits: VehicleVisit[]; loads: Deliv
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const onSite = visits.filter((visit) => !visit.departedAt);
   const departed = visits.filter((visit) => visit.departedAt && (!date || visit.departedAt.startsWith(date)));
-  const next = expected.find((load) => load.routing === "approved");
+  const summary = { expected: expected.length, onSite: onSite.length, departed: departed.length, awaiting: onSite.filter((visit) => visit.reviewStatus === "pending").length };
   return <div className="stack">
-    <PageTitle title="Deliveries" action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
-    <Metrics items={[
-      { label: "Expected loads", value: expected.length },
-      { label: "On site", value: onSite.length },
-      { label: "Departed", value: departed.length },
-      { label: "Awaiting direction", value: onSite.filter((visit) => visit.reviewStatus === "pending").length },
-    ]} />
-    <div className="detail-grid">
-      <Card title="Expected loads">
-        <div className="form-grid">
-          <Field label="Schedule date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
-          <Field label="Purpose"><select value={purpose} onChange={(event) => setPurpose(event.target.value)}>
-            <option value="">All purposes</option>
-            {operationsPurposes.map((entry) => <option key={entry} value={entry}>{purposeLabels[entry]}</option>)}
-          </select></Field>
-        </div>
-        <DataTable rows={expected} rowKey={(load) => load.id}
-          placeholder="Search loads" empty="No matching loads." columns={[
-            { key: "time", label: "Time", render: (load) => date ? time(load.scheduledAt) : when(load.scheduledAt), sortValue: (load) => load.scheduledAt },
-            { key: "load", label: "Load", render: (load) => <ActionLink href={page(gate, "load", load.id)} variant="ghost">{load.reference}</ActionLink>, sortValue: (load) => load.reference },
-            { key: "purpose", label: "Purpose", render: (load) => purposeLabels[load.purpose], sortValue: (load) => purposeLabels[load.purpose] },
-            { key: "quantity", label: "Expected", render: (load) => load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
-            { key: "location", label: "Unloading location", render: (load) => load.routing === "approved" ? load.unloadingLocation : "Awaiting routing" },
-          ]} />
-        <Button variant="ghost" onClick={() => { setDate(""); setPurpose(""); }}>Clear filters</Button>
-      </Card>
-      <div className="stack">
-        {next && <Card title={"Next approved load · " + next.reference}>
-          <DetailList items={[
-            { label: "Expected", value: time(next.scheduledAt) + " · " + quantity(next.quantity, loadUnit(data, next)) },
-            { label: "Unloading location", value: next.unloadingLocation },
-            { label: "Gate", value: next.gate },
-          ]} />
-          <ActionLink href={page(gate, "load", next.id)}>Open expected load</ActionLink>
-        </Card>}
-        <Card title="Gate"><DetailList items={[
-          { label: "Gate", value: "Gate 1" },
-          { label: "Number plate capture", value: "Simulated ANPR" },
-        ]} /></Card>
+    <PageTitle title={scheduleOnly ? "Expected deliveries" : "Deliveries"} subtitle={projectName} action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
+    {!scheduleOnly && <Card title="Gate overview" className="gate-overview">
+      <DataTable label="Gate overview" rows={[summary]} rowKey={() => "gate-overview"} search={false} columns={[
+        { key: "expected", label: "Expected loads", render: (row) => row.expected },
+        { key: "onSite", label: "On site", render: (row) => row.onSite },
+        { key: "departed", label: "Departed", render: (row) => row.departed },
+        { key: "awaiting", label: "Awaiting direction", render: (row) => row.awaiting },
+      ]} />
+    </Card>}
+    <Card title={date === DEMO_DATE ? "Expected today" : "Expected loads"} action={scheduleOnly ? undefined : <ActionLink href={page(gate, "expected")} variant="secondary">View schedule</ActionLink>}>
+      <div className="form-grid">
+        <Field label="Schedule date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+        <Field label="Purpose"><select value={purpose} onChange={(event) => setPurpose(event.target.value)}>
+          <option value="">All purposes</option>
+          {operationsPurposes.map((entry) => <option key={entry} value={entry}>{purposeLabels[entry]}</option>)}
+        </select></Field>
       </div>
-    </div>
-    <Card title="On site">
-      <VisitsTable visits={onSite} showDepartureAction />
+      <ExpectedLoadsTable loads={expected} />
+      <Button variant="ghost" onClick={() => { setDate(""); setPurpose(""); }}>Clear filters</Button>
     </Card>
-    <Card title="Departed">
-      <VisitsTable visits={departed} />
-    </Card>
+    {scheduleOnly ? <ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink> : <>
+      <Card title="Vehicles on site" action={<ActionLink href={page(gate, "onSite")} variant="secondary">Open vehicle register</ActionLink>}>
+        <VisitsTable visits={onSite} onSiteOnly />
+      </Card>
+      <Card title="Departed vehicles" action={<ActionLink href={page(gate, "history")} variant="secondary">Vehicle history</ActionLink>}>
+        <VisitsTable visits={departed} label="Departed vehicles" />
+      </Card>
+    </>}
   </div>;
+}
+
+function loadReferences(data: DemoData, load: Delivery) {
+  const order = data.orders.find((entry) => entry.id === load.orderId && entry.projectId === load.projectId);
+  return {
+    order,
+    item: order?.items.find((entry) => entry.id === load.itemId),
+    supplier: data.suppliers.find((entry) => entry.id === order?.supplierId),
+  };
+}
+
+function ExpectedLoadsTable({ loads }: { loads: Delivery[] }) {
+  const { data } = useDemo();
+  const rows = loads.map((load) => {
+    const { order, item, supplier } = loadReferences(data, load);
+    return { load, order: order?.reference ?? "—", material: item?.material ?? "—", supplier: supplier?.name ?? "—" };
+  });
+  return <DataTable label="Expected loads" rows={rows} rowKey={({ load }) => load.id} placeholder="Search loads" empty="No matching loads." columns={[
+    { key: "reference", label: "Load", sortValue: ({ load }) => load.reference, render: ({ load }) => <ActionLink href={page(gate, "load", load.id)} variant="ghost">{load.reference}</ActionLink> },
+    { key: "scheduled", label: "Expected arrival", sortValue: ({ load }) => load.scheduledAt, render: ({ load }) => when(load.scheduledAt) },
+    { key: "purpose", label: "Purpose", sortValue: ({ load }) => purposeLabels[load.purpose], render: ({ load }) => purposeLabels[load.purpose] },
+    { key: "order", label: "Order" }, { key: "material", label: "Material" }, { key: "supplier", label: "Supplier" },
+    { key: "quantity", label: "Expected quantity", sortValue: ({ load }) => load.quantity, render: ({ load }) => load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
+    { key: "gate", label: "Gate", sortValue: ({ load }) => load.gate, render: ({ load }) => load.gate },
+    { key: "location", label: "Unloading or service location", sortValue: ({ load }) => load.routing === "approved" ? load.unloadingLocation : "", render: ({ load }) => load.routing === "approved" ? load.unloadingLocation || "—" : "—" },
+    { key: "routing", label: "Routing", render: ({ load }) => gateRouting(load) },
+    { key: "action", label: "Action", render: ({ load }) => <ActionLink href={page(gate, "load", load.id)} variant="secondary">{load.routing === "approved" ? "Open load" : "View routing"}</ActionLink> },
+  ]} />;
 }
 
 function PurposeSelect({ name, defaultValue }: { name: string; defaultValue?: Purpose }) {
@@ -625,37 +652,61 @@ function PurposeSelect({ name, defaultValue }: { name: string; defaultValue?: Pu
   </select>;
 }
 
+function GateRecordTable({ label, entries }: { label: string; entries: { label: string; value: ReactNode }[] }) {
+  return <DataTable label={label} rows={entries} rowKey={(entry) => entry.label} search={false} columns={[
+    { key: "label", label: "Field", render: (entry) => entry.label },
+    { key: "value", label: "Recorded value", render: (entry) => entry.value ?? "—" },
+  ]} />;
+}
+
+function GateTiming({ load, visit }: { load?: Delivery; visit?: VehicleVisit }) {
+  const difference = load && visit ? Math.round((Date.parse(visit.arrivedAt) - Date.parse(load.scheduledAt)) / 60_000) : null;
+  const arrivalStatus = difference === null || !Number.isFinite(difference) ? null : difference === 0 ? "On time" : Math.abs(difference) + (difference > 0 ? " min late" : " min early");
+  const minutes = visit ? turnaround(visit) : null;
+  const records = [
+    { event: "Arrival", planned: load ? when(load.scheduledAt) : "Unscheduled", actual: visit ? when(visit.arrivedAt) : "Not recorded" },
+    ...(arrivalStatus ? [{ event: "Arrival variance", planned: "—", actual: arrivalStatus }] : []),
+    { event: "Departure", planned: "—", actual: visit?.departedAt ? when(visit.departedAt) : "Not recorded" },
+    { event: "Turnaround", planned: "—", actual: minutes === null ? "—" : minutes + " min" },
+  ];
+  return <Card title="Planned and recorded times">
+    <DataTable label="Planned and recorded times" rows={records} rowKey={(record) => record.event} search={false} columns={[
+      { key: "event", label: "Event", render: (record) => record.event },
+      { key: "planned", label: "Planned", render: (record) => record.planned },
+      { key: "actual", label: "Recorded", render: (record) => record.actual },
+    ]} />
+  </Card>;
+}
+
 function GateLoad({ load, view }: { load: Delivery; view: string }) {
   const { data } = useDemo();
-  const order = data.orders.find((entry) => entry.id === load.orderId && entry.projectId === load.projectId);
-  const item = order?.items.find((entry) => entry.id === load.itemId);
-  const supplier = data.suppliers.find((entry) => entry.id === order?.supplierId);
+  const { order, item, supplier } = loadReferences(data, load);
   const priorVisit = data.visits.find((visit) => visit.projectId === load.projectId && visit.deliveryId === load.id);
   const eligible = load.status === "expected" && load.routing === "approved" && !priorVisit;
   const scan = eligible && view === "scan";
   const match = eligible && view === "matched";
   const noRead = eligible && view === "noRead";
-  const title = scan ? "Scan number plate" : match ? "Number plate matched" : noRead ? "Number plate not read" : "Expected load " + load.reference;
+  const title = scan ? "Scan number plate" : match ? "Number plate matched" : noRead ? "Number plate not read" : (load.status === "expected" ? "Expected load " : "Load ") + load.reference;
   return <div className="stack">
-    <PageTitle title={title} />
+    <PageTitle title={title} subtitle={load.gate} />
     {scan && <Notice title="Simulated scan" />}
+    {noRead && <Notice title="No registration captured" tone="warning">Retry the simulated scan or enter the registration manually.</Notice>}
     {match && <Card title="Plate match">
-      <DetailList items={[
+      <GateRecordTable label="Plate match" entries={[
         { label: "Plate read", value: fakePlate(load) },
         { label: "Capture", value: "Simulated ANPR" },
       ]} />
     </Card>}
-    <div className="detail-grid">
-      <Card title="Scheduled load"><DetailList items={[
-        { label: "Order / load", value: [order?.reference, load.reference].filter(Boolean).join(" · ") },
-        { label: "Supplier", value: supplier?.name ?? "—" },
-        { label: "Material or purpose", value: item?.material ?? purposeLabels[load.purpose] },
-        { label: "Expected quantity", value: load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
-        { label: "Expected arrival", value: when(load.scheduledAt) },
-        { label: "Gate", value: load.gate },
-      ]} /></Card>
-      <RoutingDetails route={load} />
-    </div>
+    <Card title="Scheduled load"><GateRecordTable label="Scheduled load" entries={[
+      { label: "Order / load", value: [order?.reference, load.reference].filter(Boolean).join(" · ") },
+      { label: "Supplier", value: supplier?.name ?? "—" },
+      { label: "Purpose", value: purposeLabels[load.purpose] },
+      { label: "Material", value: item?.material ?? "—" },
+      { label: "Expected quantity", value: load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
+      { label: "Gate", value: load.gate },
+    ]} /></Card>
+    <GateTiming load={load} visit={priorVisit} />
+    <RoutingDetails route={load} />
     <div className="actions">
       {eligible && <>
         {scan ? <>
@@ -676,7 +727,7 @@ function GateLoad({ load, view }: { load: Delivery; view: string }) {
 
 function RoutingDetails({ route }: { route: Delivery | VehicleVisit }) {
   const awaiting = "routing" in route ? route.routing === "pending" : route.reviewStatus === "pending";
-  return <Card title="Instructions for traffic marshal"><DetailList items={[
+  return <Card title="Instructions for traffic marshal"><GateRecordTable label="Routing record" entries={[
     { label: "Routing status", value: gateRouting(route) },
     { label: "Unloading location", value: awaiting ? "Awaiting direction" : route.unloadingLocation || "—" },
     { label: "Instructions", value: awaiting ? "Hold the vehicle at the gate until the site manager confirms where to direct it." : route.instructions || "—" },
@@ -813,7 +864,6 @@ function VisitDetails({ visit, view }: { visit: VehicleVisit; view: string }) {
   const review = visit.reviewStatus === "pending";
   const departureView = view === "onSite" || view === "departure";
   const showDeparture = open && departureView;
-  const minutes = turnaround(visit);
   const defaultDeparture = visit.id === "visit-0462" ? DEMO_DATE + "T08:52" : visit.arrivedAt.slice(0, 16);
   const [departureAt, setDepartureAt] = useState(defaultDeparture);
   const previewMinutes = departureAt ? turnaround({ ...visit, departedAt: departureAt }) : null;
@@ -840,33 +890,32 @@ function VisitDetails({ visit, view }: { visit: VehicleVisit; view: string }) {
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title={title} />
+    <PageTitle title={title} subtitle={title === visit.reference ? visit.registration : visit.reference + " · " + visit.registration} />
     {review && <Notice title="Hold at gate" tone="warning">Wait for site manager approval.</Notice>}
-    <div className="detail-grid">
-      <Card title="Vehicle visit"><DetailList items={[
+    <GateTiming load={load} visit={visit} />
+    <Card title="Vehicle visit"><GateRecordTable label="Vehicle visit" entries={[
         { label: "Gate record", value: visit.reference },
         { label: "Number plate", value: visit.registration },
         { label: "Capture method", value: visit.capture === "simulated-anpr" ? "Simulated ANPR" : "Manual" },
         { label: "Purpose", value: purposeLabels[visit.purpose] },
-        { label: "Gate", value: visit.gate },
+        { label: "Entry gate", value: visit.gate },
+        { label: "Status", value: <Badge tone={review ? "warning" : visit.departedAt ? "positive" : "neutral"}>{visitStatus(visit)}</Badge> },
         { label: "Order / load", value: [order?.reference, load?.reference].filter(Boolean).join(" · ") || "Unexpected visit" },
-        { label: "Arrival", value: when(visit.arrivedAt) },
-        { label: "Departure", value: visit.departedAt ? when(visit.departedAt) : "On site" },
-        { label: "Turnaround", value: minutes === null ? "—" : minutes + " min" },
         { label: "Receipt", value: receipt ? receipt.reference + " · " + quantity(receipt.accepted, load ? loadUnit(data, load) : "t") + " accepted" : "—" },
-        { label: "Notes", value: visit.notes || "—" },
+        { label: "Register notes", value: visit.notes ? <span style={{ whiteSpace: "pre-wrap" }}>{visit.notes}</span> : "—" },
       ]} /></Card>
-      {showDeparture ? (
-        <Card title="Departure"><form className="stack" onSubmit={depart}>
+    {showDeparture ? (
+      <Card title="Departure"><form className="stack" onSubmit={depart}>
+        <div className="form-grid">
           <Field label="Exit gate"><input name="exitGate" defaultValue={visit.gate} required /></Field>
           <Field label="Departure time"><input name="at" type="datetime-local" value={departureAt} onChange={(event) => setDepartureAt(event.target.value)} min={visit.arrivedAt.slice(0, 16)} required /></Field>
-          <Field label="Departure notes"><textarea name="notes" rows={2} /></Field>
-          <DetailList items={[{ label: "Calculated turnaround", value: previewMinutes === null ? "—" : previewMinutes + " min" }]} />
-          <SubmitError error={error} />
-          <Button type="submit">Record departure</Button>
-        </form></Card>
-      ) : <RoutingDetails route={visit} />}
-    </div>
+        </div>
+        <Field label="Departure notes"><textarea name="notes" rows={2} /></Field>
+        <DetailList items={[{ label: "Calculated turnaround", value: previewMinutes === null ? "—" : previewMinutes + " min" }]} />
+        <SubmitError error={error} />
+        <div className="actions"><Button type="submit">Record departure</Button></div>
+      </form></Card>
+    ) : <RoutingDetails route={visit} />}
     <div className="actions">
       {open && !showDeparture && <ActionLink href={page(gate, "onSite", visit.id)}>Record departure</ActionLink>}
       {review && <ActionLink href={page(site, "exceptions", visit.id)} variant="secondary">Review routing</ActionLink>}
@@ -878,31 +927,50 @@ function VisitDetails({ visit, view }: { visit: VehicleVisit; view: string }) {
   </div>;
 }
 
-function VisitsTable({ visits, showDepartureAction = false }: { visits: VehicleVisit[]; showDepartureAction?: boolean }) {
-  return <DataTable rows={visits} rowKey={(visit) => visit.id}
-    placeholder="Search visits" empty={showDepartureAction ? "No vehicles on site." : "No matching visits."}
+function visitStatus(visit: VehicleVisit) {
+  if (visit.departedAt) return "Departed";
+  return visit.reviewStatus === "pending" ? "Awaiting direction" : "On site";
+}
+
+function VisitsTable({ visits, onSiteOnly = false, label = onSiteOnly ? "Vehicles on site" : "Vehicle records" }: { visits: VehicleVisit[]; onSiteOnly?: boolean; label?: string }) {
+  const { data } = useDemo();
+  const rows = [...visits].sort((a, b) => b.arrivedAt.localeCompare(a.arrivedAt)).map((visit) => {
+    const load = data.deliveries.find((entry) => entry.id === visit.deliveryId && entry.projectId === visit.projectId);
+    const order = load ? loadReferences(data, load).order : undefined;
+    return { visit, load, reference: visit.reference, orderLoad: [order?.reference, load?.reference].filter(Boolean).join(" · ") || "Unscheduled", status: visitStatus(visit), minutes: turnaround(visit) };
+  });
+  return <DataTable label={label} rows={rows} rowKey={({ visit }) => visit.id}
+    placeholder="Search visits" empty={onSiteOnly ? "No vehicles on site." : "No matching visits."}
     columns={[
-      { key: "reference", label: "Visit", sortValue: (visit) => visit.reference, render: (visit) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "onSite", visit.id)} variant="ghost">{visit.reference}</ActionLink> },
-      { key: "plate", label: "Registration", render: (visit) => visit.registration, sortValue: (visit) => visit.registration },
-      { key: "purpose", label: "Purpose", render: (visit) => purposeLabels[visit.purpose], sortValue: (visit) => purposeLabels[visit.purpose] },
-      { key: "arrival", label: "Arrived", render: (visit) => when(visit.arrivedAt), sortValue: (visit) => visit.arrivedAt },
-      { key: "departure", label: "Departed", render: (visit) => visit.departedAt ? time(visit.departedAt) : <Badge tone={visit.reviewStatus === "pending" ? "warning" : "neutral"}>{visit.reviewStatus === "pending" ? "Awaiting direction" : "On site"}</Badge>, sortValue: (visit) => visit.departedAt ?? "" },
-      { key: "turnaround", label: "Turnaround", sortValue: (visit) => turnaround(visit) ?? -1, render: (visit) => visit.departedAt ? (turnaround(visit) ?? 0) + " min" : "—" },
+      { key: "reference", label: "Visit", sortValue: ({ reference }) => reference, render: ({ visit }) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "visit", visit.id)} variant="ghost">{visit.reference}</ActionLink> },
+      { key: "plate", label: "Registration", render: ({ visit }) => visit.registration, sortValue: ({ visit }) => visit.registration },
+      { key: "purpose", label: "Purpose", render: ({ visit }) => purposeLabels[visit.purpose], sortValue: ({ visit }) => purposeLabels[visit.purpose] },
+      { key: "orderLoad", label: "Order / load" },
+      { key: "scheduled", label: "Planned arrival", render: ({ load }) => load ? when(load.scheduledAt) : "—", sortValue: ({ load }) => load?.scheduledAt ?? "" },
+      { key: "arrival", label: "Actual arrival", render: ({ visit }) => when(visit.arrivedAt), sortValue: ({ visit }) => visit.arrivedAt },
+      { key: "departure", label: "Departure", render: ({ visit }) => visit.departedAt ? when(visit.departedAt) : "—", sortValue: ({ visit }) => visit.departedAt ?? "" },
+      { key: "turnaround", label: "Turnaround", sortValue: ({ minutes }) => minutes ?? -1, render: ({ minutes }) => minutes === null ? "—" : minutes + " min" },
+      { key: "status", label: "Status", sortValue: ({ status }) => status, render: ({ visit, status }) => <Badge tone={visit.departedAt ? "positive" : visit.reviewStatus === "pending" ? "warning" : "neutral"}>{status}</Badge> },
+      { key: "notes", label: "Register notes", render: ({ visit }) => visit.notes ? <span style={{ whiteSpace: "pre-wrap" }}>{visit.notes}</span> : "—", sortValue: ({ visit }) => visit.notes ?? "" },
+      { key: "action", label: "Action", render: ({ visit }) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "onSite", visit.id)} variant="secondary">{visit.departedAt ? "View record" : "Record departure"}</ActionLink> },
     ]} />;
 }
 
 function VehicleDirectory({ visits, initialView }: { visits: VehicleVisit[]; initialView: string }) {
   const { data, projectId } = useDemo();
+  const projectName = data.projects.find((project) => project.id === projectId)?.name;
   const [date, setDate] = useState(initialView === "historyEmpty" ? "2026-12-01" : "");
   const [purpose, setPurpose] = useState<Purpose | "">(initialView === "services" ? "service" : "");
   const [status, setStatus] = useState("");
   const title = initialView === "plant" ? "Plant and services" : initialView === "services" ? "Service vehicles" : "Vehicle history";
+  const recordsTitle = initialView === "services" ? "Recorded service visits" : initialView === "plant" ? "Recorded plant movements" : "Vehicle records";
   const allowed = (p: Purpose) => initialView === "plant" ? p.startsWith("plant") : initialView === "services" ? p === "service" : true;
   const filtered = visits.filter((visit) => allowed(visit.purpose) && (!date || visit.arrivedAt.startsWith(date)) &&
     (!purpose || visit.purpose === purpose) && (!status || (status === "departed" ? !!visit.departedAt : !visit.departedAt)));
-  const planned = data.deliveries.filter((load) => load.projectId === projectId && allowed(load.purpose) && load.status === "expected" && (!date || load.scheduledAt.startsWith(date)));
+  const planned = data.deliveries.filter((load) => load.projectId === projectId && allowed(load.purpose) && load.status === "expected"
+    && (!date || load.scheduledAt.startsWith(date)) && (!purpose || load.purpose === purpose));
   return <div className="stack">
-    <PageTitle title={title} action={
+    <PageTitle title={title} subtitle={projectName} action={
       <ActionLink href={page(gate, initialView === "plant" ? "hire" : initialView === "services" ? "serviceForm" : "unexpected")}>
         {initialView === "plant" ? "New plant hire" : initialView === "services" ? "Schedule service" : "Log unexpected vehicle"}
       </ActionLink>
@@ -914,12 +982,15 @@ function VehicleDirectory({ visits, initialView }: { visits: VehicleVisit[]; ini
       <ActionLink href={page(gate, "unexpected")} variant="secondary">Log unexpected vehicle</ActionLink>
     </div>}
     {initialView === "plant" && <EquipmentRegister />}
-    {(initialView === "plant" || initialView === "services") && <Card title="Scheduled movements">
-      <DataTable rows={planned} rowKey={(load) => load.id} columns={[
+    {(initialView === "plant" || initialView === "services") && <Card title={initialView === "plant" ? "Scheduled plant movements" : "Scheduled service visits"}>
+      <DataTable label={initialView === "plant" ? "Scheduled plant movements" : "Scheduled service visits"} rows={planned} rowKey={(load) => load.id} placeholder="Search scheduled visits" empty="No matching scheduled visits." columns={[
         { key: "reference", label: "Load", render: (load) => <ActionLink href={page(gate, initialView === "plant" ? "equipment" : "load", load.id)} variant="ghost">{load.reference}</ActionLink>, sortValue: (load) => load.reference },
         { key: "when", label: "Expected arrival", render: (load) => when(load.scheduledAt), sortValue: (load) => load.scheduledAt },
-        { key: "purpose", label: "Purpose", render: (load) => purposeLabels[load.purpose] },
-        { key: "location", label: "Unloading location", render: (load) => load.routing === "approved" ? load.unloadingLocation : "Awaiting routing" },
+        { key: "purpose", label: "Purpose", render: (load) => purposeLabels[load.purpose], sortValue: (load) => purposeLabels[load.purpose] },
+        { key: "gate", label: "Gate" },
+        { key: "location", label: "Unloading or service location", render: (load) => load.routing === "approved" ? load.unloadingLocation : "—", sortValue: (load) => load.routing === "approved" ? load.unloadingLocation : "" },
+        { key: "routing", label: "Routing", render: (load) => gateRouting(load) },
+        { key: "action", label: "Action", render: (load) => <ActionLink href={page(gate, "load", load.id)} variant="secondary">{load.routing === "approved" ? "Open load" : "View routing"}</ActionLink> },
       ]} />
     </Card>}
     <Card title="Filters"><div className="form-grid">
@@ -932,7 +1003,7 @@ function VehicleDirectory({ visits, initialView }: { visits: VehicleVisit[]; ini
         <option value="">All statuses</option><option value="on-site">On site</option><option value="departed">Departed</option>
       </select></Field>
     </div><Button variant="ghost" onClick={() => { setDate(""); setPurpose(""); setStatus(""); }}>Clear filters</Button></Card>
-    <Card title="Vehicle records"><VisitsTable visits={filtered} /></Card>
+    <Card title={recordsTitle}><VisitsTable visits={filtered} label={recordsTitle} /></Card>
     <ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink>
   </div>;
 }
@@ -1002,19 +1073,17 @@ function EquipmentMovementDetails({ load }: { load: Delivery }) {
   const { data } = useDemo();
   const visits = data.visits.filter((visit) => visit.deliveryId === load.id && visit.projectId === load.projectId);
   return <div className="stack">
-    <PageTitle title={load.reference} />
-    <div className="detail-grid">
-      <Card title="Equipment movement"><DetailList items={[
+    <PageTitle title={load.reference} subtitle={purposeLabels[load.purpose]} />
+    <Card title="Equipment movement"><GateRecordTable label="Equipment movement" entries={[
         { label: "Reference", value: load.reference },
         { label: "Purpose", value: purposeLabels[load.purpose] },
         { label: "Expected arrival", value: when(load.scheduledAt) },
         { label: "Quantity", value: load.quantity === 1 ? "1 unit" : quantity(load.quantity, "units") },
         { label: "Status", value: load.status === "expected" ? "Scheduled" : load.status === "on-site" ? "On site" : "Departed" },
-      ]} /></Card>
-      <RoutingDetails route={load} />
-    </div>
+    ]} /></Card>
+    <RoutingDetails route={load} />
     <Card title="Movement timeline">
-      <VisitsTable visits={visits} />
+      <VisitsTable visits={visits} label="Movement timeline" />
     </Card>
     <div className="actions">
       <ActionLink href={page(gate, "load", load.id)}>Gate record</ActionLink>
@@ -1028,12 +1097,13 @@ function EquipmentRegister() {
   const { data, projectId } = useDemo();
   const hires = data.orders.filter((order) => order.projectId === projectId && isPlantHire(order));
   return <Card title="Equipment hire">
-    <DataTable rows={hires} rowKey={(order) => order.id} empty="No equipment hire records yet." columns={[
+    <DataTable label="Equipment hire" rows={hires} rowKey={(order) => order.id} empty="No equipment hire records yet." columns={[
       { key: "equipment", label: "Equipment", sortValue: (order) => order.items[0].material, render: (order) => <ActionLink href={page(gate, "equipment", order.id)} variant="ghost">{order.items[0].material}</ActionLink> },
       { key: "reference", label: "Reference", sortValue: (order) => order.reference, render: (order) => order.reference },
       { key: "status", label: "Status", render: (order) => <Badge>{order.status === "completed" ? "Completed" : "Hire scheduled"}</Badge> },
       { key: "rate", label: "Rate", sortValue: (order) => order.items[0].unitPrice, render: (order) => gbp(order.items[0].unitPrice) + "/week" },
       { key: "cost", label: "Estimated cost", sortValue: orderValue, render: (order) => gbp(orderValue(order)) },
+      { key: "action", label: "Action", render: (order) => <ActionLink href={page(gate, "equipment", order.id)} variant="secondary">View hire</ActionLink> },
     ]} />
   </Card>;
 }
@@ -1114,7 +1184,7 @@ function PlantHireDetails({ order, saved }: { order: PurchaseOrder; saved: boole
   const supplier = data.suppliers.find((entry) => entry.id === order.supplierId);
   return <div className="stack">
     <PageTitle title={saved ? "Hire saved" : order.reference} subtitle={saved ? order.reference : undefined} />
-    <Card title="Hire and equipment"><DetailList items={[
+    <Card title="Hire and equipment"><GateRecordTable label="Hire and equipment" entries={[
       { label: "Equipment", value: line.material }, { label: "Supplier", value: supplier?.name ?? "—" },
       { label: "Hire period", value: line.specification || "—" }, { label: "Rate", value: gbp(line.unitPrice) + "/week" },
       { label: "Estimated hire cost", value: gbp(orderValue(order)) + " excl. VAT" },

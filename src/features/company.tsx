@@ -2,13 +2,13 @@
 
 import { type FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { RecordsBarChart, RecordsDonutChart } from "@/components/records-charts";
 import {
   ActionLink, Badge, Button, Card, DataTable, DetailList, EmptyState, Field, Metrics, Notice,
   PageTitle,
 } from "@/components/ui";
 import { DEMO_DATE, formatDate, gbp, invoiceValue, newId, orderValue, purposeLabels, useDemo } from "@/lib/demo";
-import type { Delivery, DocumentKind, Membership, ProfileDocument, Project, Role, Subscription, VehicleVisit } from "@/lib/models";
+import type { Delivery, DocumentKind, GoodsReceipt, Membership, ProfileDocument, Project, PurchaseOrder, Role, Subscription, VehicleVisit } from "@/lib/models";
 import { roleNames as roleLabels } from "@/lib/navigation";
 import { documentLabels, getPerson, personName } from "@/lib/people";
 import { useDemoSession } from "@/lib/session";
@@ -30,7 +30,7 @@ function failure(error: unknown) {
 
 function statusLabel(value: string | undefined) {
   if (!value) return "Not activated";
-  return value.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  return value.replace(/-/g, " ").replace(/^./, first => first.toUpperCase());
 }
 
 function formatSchedule(value: string) {
@@ -103,50 +103,43 @@ function CompanyDashboard({ demo }: { demo: Demo }) {
 
 function CompanyOverview({ demo, standalone = true }: { demo: Demo; standalone?: boolean }) {
   const projects = demo.data.projects.filter(project => project.companyId === demo.data.company.id);
-  const comparison = projects.map(project => ({
-    project: project.name,
-    orders: demo.data.orders.filter(order => order.projectId === project.id && order.status !== "draft")
+  const records = projects.map(project => ({
+    ...project,
+    expected: demo.data.deliveries.filter(load => load.projectId === project.id && load.status === "expected").length,
+    exceptions: demo.data.visits.filter(visit => visit.projectId === project.id && visit.reviewStatus === "pending").length
+      + demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception").length,
+    committed: demo.data.orders.filter(order => order.projectId === project.id && order.status !== "draft")
       .reduce((total, order) => total + orderValue(order), 0),
     paid: demo.data.invoices.filter(invoice => invoice.projectId === project.id && invoice.status === "paid")
       .reduce((total, invoice) => total + invoiceValue(invoice) - invoice.credit, 0),
   }));
+  const subscriptions = countLabels(projects.map(project => statusLabel(companySubscription(demo, project.id)?.status)));
   return <div className="stack">
     {standalone && <PageTitle title="Operational overview" />}
-    {standalone && <Card title="Order value and paid invoices" subtitle="Confirmed project records · Excluding VAT">
-      {comparison.length ? <div className="min-w-0" style={{ height: Math.max(180, comparison.length * 52 + 64) }}>
-        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <BarChart layout="vertical" data={comparison} margin={{ top: 8, right: 10, bottom: 4, left: 4 }}>
-            <CartesianGrid stroke="#e1e1e1" horizontal={false} />
-            <XAxis type="number" tick={{ fill: "#606060", fontSize: 11 }} tickFormatter={value => gbp(Number(value))} />
-            <YAxis type="category" dataKey="project" width={106} tick={{ fill: "#333", fontSize: 11 }} />
-            <Tooltip formatter={value => gbp(Number(value))} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="orders" name="Purchase orders" fill="#242424" radius={[0, 4, 4, 0]} />
-            <Bar dataKey="paid" name="Paid invoices" fill="#969696" radius={[0, 4, 4, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div> : <EmptyState title="No registered projects" description="Create a company project to compare records." />}
-    </Card>}
     <Card title={standalone ? "Project records" : "Operational overview"}>
-      <DataTable rows={projects} rowKey={project => project.id} search={standalone}
-        empty="Create a project to see operational records."
+      <DataTable rows={records} rowKey={project => project.id} search={standalone} empty="No project records."
         columns={[
-          { key: "project", label: "Project", sortValue: project => project.name, render: project => project.name },
-          { key: "loads", label: "Expected loads", render: project => demo.data.deliveries.filter(load =>
-            load.projectId === project.id && load.status === "expected").length },
-          { key: "exceptions", label: "Open exceptions", render: project =>
-            demo.data.visits.filter(visit => visit.projectId === project.id && visit.reviewStatus === "pending").length
-            + demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception").length },
-          ...(standalone ? [
-            { key: "spend", label: "Paid invoices", render: (project: Project) => gbp(demo.data.invoices
-              .filter(invoice => invoice.projectId === project.id && invoice.status === "paid")
-              .reduce((total, invoice) => total + invoiceValue(invoice) - invoice.credit, 0)) },
-            { key: "open", label: "Workspace", render: (project: Project) => <OpenProjectButton demo={demo} project={project}
-              href={companyPath("site-manager", "dashboard")}>Open site dashboard</OpenProjectButton> },
-          ] : []),
+          { key: "name", label: "Project", sortValue: project => project.name },
+          { key: "expected", label: "Expected loads" },
+          { key: "exceptions", label: "Open exceptions" },
+          { key: "committed", label: "Order value", sortValue: project => project.committed, render: project => gbp(project.committed) },
+          { key: "paid", label: "Paid invoices", sortValue: project => project.paid, render: project => gbp(project.paid) },
+          ...(standalone ? [{ key: "open", label: "Workspace", render: (project: Project) => <OpenProjectButton demo={demo} project={project}
+            href={companyPath("site-manager", "dashboard")}>Open project</OpenProjectButton> }] : []),
         ]} />
     </Card>
+    <div className="detail-grid">
+      <RecordsBarChart title="Order value by project" subtitle="Excluding VAT"
+        data={records.map(project => ({ label: project.name, value: project.committed }))} formatValue={gbp} empty="No confirmed purchase orders." />
+      <RecordsDonutChart title="Project subscriptions" data={subscriptions} empty="No registered projects." />
+    </div>
   </div>;
+}
+
+function countLabels(labels: string[]) {
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return [...counts].map(([label, value]) => ({ label, value }));
 }
 
 function CreateProject({ demo }: { demo: Demo }) {
@@ -556,86 +549,131 @@ function ReviewEmployee({ demo, role, member, project }: { demo: Demo; role: Com
   </div>;
 }
 
+function scheduledQuantity(load: Delivery, order?: PurchaseOrder) {
+  const item = load.itemId ? order?.items.find(item => item.id === load.itemId) : order?.items[0];
+  return item ? `${load.quantity} ${item.unit}` : String(load.quantity);
+}
+
+function formatQuantities(items: Iterable<[string, number]>) {
+  const amounts = new Map<string, number>();
+  for (const [unit, quantity] of items) amounts.set(unit, (amounts.get(unit) ?? 0) + quantity);
+  return [...amounts].map(([unit, quantity]) => `${Number(quantity.toFixed(3))} ${unit}`).join(" · ") || "—";
+}
+
+function siteOrderRows(demo: Demo, projectId: string) {
+  const loads = new Map(demo.data.deliveries.filter(load => load.projectId === projectId).map(load => [load.id, load]));
+  const received = demo.data.receipts.filter(receipt => receipt.projectId === projectId);
+  return demo.data.orders.filter(order => order.projectId === projectId).map(order => {
+    const accepted: [string, number][] = [];
+    for (const receipt of received) {
+      const load = loads.get(receipt.deliveryId);
+      if (load?.orderId !== order.id) continue;
+      const item = load.itemId ? order.items.find(item => item.id === load.itemId) : order.items[0];
+      if (item) accepted.push([item.unit, receipt.accepted]);
+    }
+    return {
+      id: order.id, reference: order.reference, status: order.status,
+      supplier: demo.data.suppliers.find(supplier => supplier.id === order.supplierId && supplier.companyId === demo.data.company.id)?.name ?? "—",
+      ordered: formatQuantities(order.items.map(item => [item.unit, item.quantity])),
+      accepted: formatQuantities(accepted.length ? accepted : order.items.map(item => [item.unit, 0])),
+      value: orderValue(order),
+    };
+  });
+}
+
+function SiteOrdersTable({ rows, search = true }: { rows: ReturnType<typeof siteOrderRows>; search?: boolean }) {
+  return <DataTable rows={rows} rowKey={order => order.id} search={search} placeholder="Search orders" empty="No purchase orders."
+    columns={[
+      { key: "reference", label: "Order", render: order =>
+        <ActionLink href={`/demo/site-manager/records?order=${encodeURIComponent(order.id)}`} variant="ghost">{order.reference}</ActionLink> },
+      { key: "supplier", label: "Supplier" },
+      { key: "ordered", label: "Ordered" },
+      { key: "accepted", label: "Accepted" },
+      { key: "value", label: "Order value", sortValue: order => order.value, render: order => gbp(order.value) },
+      { key: "status", label: "Status", sortValue: order => order.status, render: order => stateBadge(order.status) },
+    ]} />;
+}
+
 function SiteDashboard({ demo, project }: { demo: Demo; project: Project }) {
   const loads = demo.data.deliveries.filter(load => load.projectId === project.id);
+  const visits = demo.data.visits.filter(visit => visit.projectId === project.id);
+  const purchaseOrders = new Map(demo.data.orders.filter(order => order.projectId === project.id).map(order => [order.id, order]));
+  const suppliers = new Map(demo.data.suppliers.filter(supplier => supplier.companyId === project.companyId)
+    .map(supplier => [supplier.id, supplier.name]));
   const today = loads.filter(load => load.scheduledAt.slice(0, 10) === DEMO_DATE);
-  const route = loads.find(load => load.routing === "pending" && load.status === "expected");
-  const upcoming = today[0] ?? loads.find(load => load.status === "expected");
-  const order = demo.data.orders.find(item => item.projectId === project.id && item.status === "ordered");
-  const expectedVisit = upcoming && demo.data.visits.find(visit => visit.projectId === project.id && visit.deliveryId === upcoming.id);
-  const exceptions = demo.data.visits.filter(visit => visit.projectId === project.id && visit.reviewStatus === "pending");
-  const receipts = demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception");
+  const routing = loads.filter(load => load.routing === "pending" && load.status === "expected");
+  const orders = siteOrderRows(demo, project.id).filter(order => order.status === "ordered");
+  const exceptions = [
+    ...demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception")
+      .map(receipt => ({
+        id: receipt.id, reference: receipt.reference, issue: receipt.damage ? "Damage recorded" : `Shortage · ${receipt.shortage}`,
+        status: "Receiving follow-up", href: `/demo/site-manager/records?receipt=${encodeURIComponent(receipt.id)}`,
+      })),
+    ...visits.filter(visit => visit.reviewStatus === "pending")
+      .map(visit => ({
+        id: visit.id, reference: visit.reference, issue: purposeLabels[visit.purpose], status: "Pending site review",
+        href: companyPath("site-manager", "exceptions", visit.id),
+      })),
+  ];
+
   return <div className="stack">
     <PageTitle title="Overview" subtitle={formatDate(DEMO_DATE)} />
     <Metrics items={[
-      { label: "Expected today", value: today.length, detail: upcoming?.gate },
-      { label: "Routing approvals", value: loads.filter(load => load.routing === "pending").length, detail: route?.reference },
-      { label: "Open exceptions", value: exceptions.length + receipts.length, detail: "Receiving and gate review" },
+      { label: "Scheduled today", value: today.length },
+      { label: "Routing approvals", value: routing.length },
+      { label: "Open exceptions", value: exceptions.length },
     ]} />
+    <Card title="Today's deliveries" action={<ActionLink variant="secondary" href={companyPath("site-manager", "deliveries")}>All deliveries</ActionLink>}>
+      <DataTable rows={today} rowKey={load => load.id} search={false} empty="No deliveries scheduled today."
+        columns={[
+          { key: "reference", label: "Load", render: load => <ActionLink variant="ghost"
+            href={companyPath("site-manager", "routing", load.id)}>{load.reference}</ActionLink> },
+          { key: "scheduledAt", label: "Scheduled", sortValue: load => load.scheduledAt, render: load => formatSchedule(load.scheduledAt) },
+          { key: "arrivedAt", label: "Arrived", render: load => {
+            const visit = visits.find(visit => visit.deliveryId === load.id);
+            return visit ? formatSchedule(visit.arrivedAt) : "—";
+          } },
+          { key: "purpose", label: "Purpose", sortValue: load => purposeLabels[load.purpose], render: load => purposeLabels[load.purpose] },
+          { key: "supplier", label: "Supplier", render: load =>
+            suppliers.get(purchaseOrders.get(load.orderId ?? "")?.supplierId ?? "") ?? "—" },
+          { key: "quantity", label: "Quantity", sortValue: load => load.quantity, render: load => scheduledQuantity(load, purchaseOrders.get(load.orderId ?? "")) },
+          { key: "gate", label: "Gate" },
+          { key: "status", label: "Status", sortValue: load => load.status, render: load => stateBadge(load.status) },
+        ]} />
+    </Card>
     <div className="detail-grid">
-      <div className="stack">
-        <Card title="Expected delivery">
-          {upcoming ? <>
-            <DetailList items={[
-              { label: "Load", value: upcoming.reference },
-              { label: "Supplier", value: demo.data.suppliers.find(supplier => supplier.id
-                === demo.data.orders.find(candidate => candidate.id === upcoming.orderId)?.supplierId)?.name ?? "—" },
-              { label: "Expected quantity", value: upcoming.quantity },
-              { label: "Expected arrival", value: `${formatSchedule(upcoming.scheduledAt)} · ${upcoming.gate}` },
-              { label: "Actual gate arrival", value: expectedVisit ? formatSchedule(expectedVisit.arrivedAt) : "Awaiting arrival" },
-            ]} />
-            <ActionLink variant="secondary" href={`/demo/traffic-marshal/load?id=${encodeURIComponent(upcoming.id)}`}>Open expected load</ActionLink>
-          </> : <EmptyState title="No deliveries scheduled" description="Scheduled loads will appear here once they are created." />}
-        </Card>
-        <Card title="Routing approval">
-          {route ? <>
-            <DetailList items={[
-              { label: "Load", value: route.reference },
-              { label: "Scheduled", value: formatSchedule(route.scheduledAt) },
-              { label: "Expected quantity", value: route.quantity },
-              { label: "Entry gate", value: route.gate },
-              { label: "Unloading location", value: route.unloadingLocation || "Awaiting assignment" },
-              { label: "Status", value: <Badge tone="warning">Pending manager approval</Badge> },
-            ]} />
-            <ActionLink href={companyPath("site-manager", "routing", route.id)}>Review unloading and marshal instructions</ActionLink>
-          </> : <EmptyState title="No routes awaiting approval" />}
-        </Card>
-      </div>
-      <div className="stack">
-        <Card title="Outstanding order">
-          {order ? <>
-            <DetailList items={[
-              { label: "Purchase order", value: order.reference },
-              { label: "Supplier", value: demo.data.suppliers.find(item => item.id === order.supplierId)?.name ?? "—" },
-              { label: "Ordered", value: order.items.map(item => `${item.quantity} ${item.unit} · ${item.material}`).join(", ") },
-              { label: "Accepted", value: demo.data.receipts.filter(receipt => receipt.projectId === project.id
-                && loads.some(load => load.id === receipt.deliveryId && load.orderId === order.id))
-                .reduce((total, receipt) => total + receipt.accepted, 0) },
-            ]} />
-            <ActionLink variant="secondary" href={companyPath("site-manager", "outstanding")}>View outstanding orders</ActionLink>
-          </> : <EmptyState title="No outstanding orders" />}
-        </Card>
-        <Card title="Open exceptions">
-          <DataTable rows={[
-            ...receipts.map(receipt => ({ id: receipt.id, reference: receipt.reference, issue: receipt.damage ? "Damage recorded" : `${receipt.shortage} short`, status: "Receiving follow-up" })),
-            ...exceptions.map(visit => ({ id: visit.id, reference: visit.reference, issue: purposeLabels[visit.purpose], status: "Pending site review" })),
-          ]} rowKey={item => item.id} empty="No records require review."
-            columns={[
-              { key: "reference", label: "Record", render: item => item.reference },
-              { key: "issue", label: "Issue", render: item => item.issue },
-              { key: "status", label: "Status", render: item => item.status },
-            ]} />
-          <div className="actions">
-            <ActionLink variant="secondary" href="/demo/supervisor/dashboard">Review receiving records</ActionLink>
-            <ActionLink variant="secondary" href={companyPath("site-manager", "exceptions")}>Review gate exceptions</ActionLink>
-          </div>
-        </Card>
-      </div>
+      <RecordsBarChart title="Scheduled loads by purpose" data={countLabels(loads.map(load => purposeLabels[load.purpose]))}
+        empty="No scheduled deliveries." />
+      <RecordsDonutChart title="Today's load status" data={countLabels(today.map(load => statusLabel(load.status)))}
+        empty="No deliveries scheduled today." />
     </div>
+    <Card title="Routing approvals" action={<ActionLink variant="secondary" href={companyPath("site-manager", "routing")}>Routing queue</ActionLink>}>
+      <DataTable rows={routing} rowKey={load => load.id} search={false} empty="No routes awaiting approval."
+        columns={[
+          { key: "reference", label: "Load", render: load => <ActionLink variant="ghost"
+            href={companyPath("site-manager", "routing", load.id)}>{load.reference}</ActionLink> },
+          { key: "scheduledAt", label: "Scheduled", sortValue: load => load.scheduledAt, render: load => formatSchedule(load.scheduledAt) },
+          { key: "quantity", label: "Quantity", sortValue: load => load.quantity, render: load => scheduledQuantity(load, purchaseOrders.get(load.orderId ?? "")) },
+          { key: "gate", label: "Gate" },
+          { key: "unloadingLocation", label: "Unloading location", render: load => load.unloadingLocation || "Awaiting assignment" },
+          { key: "routing", label: "Routing", render: load => stateBadge(load.routing) },
+        ]} />
+    </Card>
+    <Card title="Outstanding orders" action={<ActionLink variant="secondary" href={companyPath("site-manager", "outstanding")}>All outstanding orders</ActionLink>}>
+      <SiteOrdersTable rows={orders} search={false} />
+    </Card>
+    <Card title="Open exceptions" action={<ActionLink variant="secondary" href={companyPath("site-manager", "exceptions")}>All exceptions</ActionLink>}>
+      <DataTable rows={exceptions} rowKey={item => item.id} search={false} empty="No records require review."
+        columns={[
+          { key: "reference", label: "Record", render: item => <ActionLink href={item.href} variant="ghost">{item.reference}</ActionLink> },
+          { key: "issue", label: "Issue" },
+          { key: "status", label: "Status" },
+        ]} />
+    </Card>
     <div className="actions">
-      <ActionLink variant="secondary" href="/demo/traffic-marshal/history">Open gate visit history</ActionLink>
-      <ActionLink variant="secondary" href={companyPath("site-manager", "records")}>Open project reports</ActionLink>
-      <ActionLink variant="secondary" href={companyPath("site-manager", "approvals", project.id)}>Review employee requests</ActionLink>
+      <ActionLink variant="secondary" href="/demo/traffic-marshal/history">Gate visit history</ActionLink>
+      <ActionLink variant="secondary" href={companyPath("site-manager", "records")}>Project records</ActionLink>
+      <ActionLink variant="secondary" href={companyPath("site-manager", "approvals", project.id)}>Employee approvals</ActionLink>
     </div>
   </div>;
 }
@@ -662,11 +700,12 @@ function SiteDeliveries({ demo, project, routingOnly }: { demo: Demo; project: P
           { key: "reference", label: "Load", sortValue: load => load.reference, render: load => load.reference },
           { key: "scheduledAt", label: "Scheduled", sortValue: load => load.scheduledAt, render: load => formatSchedule(load.scheduledAt) },
           { key: "purpose", label: "Purpose", render: load => purposeLabels[load.purpose] },
+          { key: "quantity", label: "Quantity", sortValue: load => load.quantity, render: load =>
+            scheduledQuantity(load, demo.data.orders.find(order => order.id === load.orderId && order.projectId === project.id)) },
           { key: "unloadingLocation", label: "Unloading location", render: load => load.unloadingLocation || "Awaiting assignment" },
           { key: "routing", label: "Routing", render: load => stateBadge(load.routing) },
           { key: "review", label: "Details", render: load => <ActionLink variant="secondary"
-            href={load.status === "expected" ? companyPath("site-manager", "routing", load.id)
-              : `/demo/traffic-marshal/load?id=${encodeURIComponent(load.id)}`}>
+            href={companyPath("site-manager", "routing", load.id)}>
             {load.status === "expected" ? "Review routing" : "Open load"}</ActionLink> },
         ]} />
     </Card>
@@ -696,8 +735,9 @@ function RoutingForm({ demo, project, load }: { demo: Demo; project: Project; lo
     }
   }
   const order = demo.data.orders.find(item => item.id === load.orderId && item.projectId === project.id);
+  const editable = load.status === "expected";
   return <div className="stack">
-    <PageTitle title="Approve unloading location" subtitle={`${load.reference} / ${project.name}`}  />
+    <PageTitle title={editable ? "Approve unloading location" : "Load details"} subtitle={load.reference} />
     <div className="detail-grid">
       <Card title="Scheduled load">
         <DetailList items={[
@@ -708,15 +748,14 @@ function RoutingForm({ demo, project, load }: { demo: Demo; project: Project; lo
       </Card>
       <Card title="Routing and marshal instructions">
         <form className="stack" onSubmit={submit}>
-          <Field label="Entry gate"><input name="gate" defaultValue={load.gate} required /></Field>
-          <Field label="Unloading location"><input name="unloading" defaultValue={load.unloadingLocation} required /></Field>
-          <Field label="Instructions for traffic marshal" hint="Address the next steps to the marshal on duty.">
-            <textarea name="instructions" defaultValue={load.instructions} required rows={4}
-              placeholder="Direct this vehicle to the unloading area and confirm the area is clear." />
+          <Field label="Entry gate"><input name="gate" defaultValue={load.gate} readOnly={!editable} required /></Field>
+          <Field label="Unloading location"><input name="unloading" defaultValue={load.unloadingLocation} readOnly={!editable} required /></Field>
+          <Field label="Instructions for traffic marshal">
+            <textarea name="instructions" defaultValue={load.instructions} readOnly={!editable} required rows={4} />
           </Field>
           {error && <Notice title="Could not approve routing" tone="negative">{error}</Notice>}
           {feedback && <Notice title="Routing approved" tone="positive">{feedback}</Notice>}
-          <Button type="submit" disabled={load.status !== "expected"}>{load.routing === "approved" ? "Update approved instructions" : "Approve routing"}</Button>
+          {editable && <Button type="submit">{load.routing === "approved" ? "Update approved instructions" : "Approve routing"}</Button>}
         </form>
       </Card>
     </div>
@@ -774,65 +813,118 @@ function GateException({ demo, project, visit }: { demo: Demo; project: Project;
   </div>;
 }
 
+function SiteOrderRecord({ demo, order }: { demo: Demo; order: PurchaseOrder }) {
+  const summary = siteOrderRows(demo, order.projectId).find(entry => entry.id === order.id);
+  const loads = demo.data.deliveries.filter(load => load.projectId === order.projectId && load.orderId === order.id);
+  return <div className="stack">
+    <PageTitle title={order.reference} subtitle={summary?.supplier} />
+    <Metrics items={[
+      { label: "Order value", value: gbp(orderValue(order)) },
+      { label: "Order status", value: statusLabel(order.status) },
+      { label: "Accepted quantity", value: summary?.accepted ?? "—" },
+    ]} />
+    <Card title="Order items">
+      <DataTable rows={order.items} rowKey={item => item.id} search={false} columns={[
+        { key: "material", label: "Material" }, { key: "specification", label: "Specification" },
+        { key: "quantity", label: "Quantity" }, { key: "unit", label: "Unit" },
+        { key: "unitPrice", label: "Unit price", sortValue: item => item.unitPrice, render: item => gbp(item.unitPrice) },
+      ]} />
+    </Card>
+    <Card title="Scheduled loads">
+      <DataTable rows={loads} rowKey={load => load.id} search={false} empty="No loads scheduled."
+        columns={[
+          { key: "reference", label: "Load", render: load => <ActionLink variant="ghost"
+            href={companyPath("site-manager", "routing", load.id)}>{load.reference}</ActionLink> },
+          { key: "scheduledAt", label: "Scheduled", sortValue: load => load.scheduledAt, render: load => formatSchedule(load.scheduledAt) },
+          { key: "quantity", label: "Quantity" }, { key: "gate", label: "Gate" },
+          { key: "unloadingLocation", label: "Unloading location" },
+          { key: "routing", label: "Routing", render: load => stateBadge(load.routing) },
+        ]} />
+    </Card>
+    <div className="actions">
+      <ActionLink variant="secondary" href={companyPath("site-manager", "records")}>Back to records</ActionLink>
+      <ActionLink variant="secondary" href={companyPath("site-manager", "outstanding")}>Outstanding orders</ActionLink>
+    </div>
+  </div>;
+}
+
+function SiteReceiptRecord({ demo, receipt }: { demo: Demo; receipt: GoodsReceipt }) {
+  const load = demo.data.deliveries.find(load => load.id === receipt.deliveryId && load.projectId === receipt.projectId);
+  const visit = demo.data.visits.find(visit => visit.id === receipt.visitId && visit.projectId === receipt.projectId);
+  const order = demo.data.orders.find(order => order.id === load?.orderId && order.projectId === receipt.projectId);
+  const row = { ...receipt, load: load?.reference ?? "—", visit: visit?.reference ?? "—", order: order?.reference ?? "—" };
+  return <div className="stack">
+    <PageTitle title={receipt.reference} subtitle={formatSchedule(receipt.recordedAt)} />
+    <Card title="Goods receipt">
+      <DataTable rows={[row]} rowKey={entry => entry.id} search={false} columns={[
+        { key: "load", label: "Load" }, { key: "visit", label: "Visit" }, { key: "order", label: "Order" },
+        { key: "delivered", label: "Delivered" }, { key: "accepted", label: "Accepted" },
+        { key: "rejected", label: "Rejected" }, { key: "shortage", label: "Shortage" },
+        { key: "status", label: "Status", render: entry => stateBadge(entry.status) },
+      ]} />
+    </Card>
+    <Card title="Receipt notes">
+      <DetailList items={[
+        { label: "Damage", value: receipt.damage ? "Recorded" : "None recorded" },
+        { label: "Notes", value: receipt.notes || "—" },
+        { label: "Evidence reference", value: receipt.evidence || "—" },
+      ]} />
+    </Card>
+    <div className="actions">
+      <ActionLink variant="secondary" href={companyPath("site-manager", "records")}>Back to records</ActionLink>
+      {load && <ActionLink variant="secondary" href={companyPath("site-manager", "routing", load.id)}>Open load</ActionLink>}
+    </div>
+  </div>;
+}
+
 function SiteRecords({ demo, project, outstanding, exceptions }: {
   demo: Demo; project: Project; outstanding?: boolean; exceptions?: boolean;
 }) {
   const [visitFilter, setVisitFilter] = useState(exceptions ? "pending" : "");
-  const relatedReceipts = demo.data.receipts.filter(receipt => receipt.projectId === project.id);
-  const visits = demo.data.visits.filter(visit => visit.projectId === project.id && (!visitFilter
-    || (visitFilter === "departed" ? Boolean(visit.departedAt) : visit.reviewStatus === visitFilter)));
-  const orders = demo.data.orders.filter(order => order.projectId === project.id
-    && (!outstanding || order.status === "ordered"));
-  const projectLoads = demo.data.deliveries.filter(load => load.projectId === project.id);
-  const expected = projectLoads.filter(load => load.status === "expected").length;
-  const accepted = relatedReceipts.reduce((sum, receipt) => sum + receipt.accepted, 0);
+  const receipts = demo.data.receipts.filter(receipt => receipt.projectId === project.id && (!exceptions || receipt.status === "exception"));
+  const projectVisits = demo.data.visits.filter(visit => visit.projectId === project.id);
+  const visits = projectVisits.filter(visit => !visitFilter
+    || (visitFilter === "departed" ? Boolean(visit.departedAt) : visit.reviewStatus === visitFilter));
+  const orders = siteOrderRows(demo, project.id).filter(order => !outstanding || order.status === "ordered");
+  const expected = demo.data.deliveries.filter(load => load.projectId === project.id && load.status === "expected").length;
+  const receiptStatus = countLabels(receipts.map(receipt => statusLabel(receipt.status)));
   return <div className="stack">
-    <PageTitle title={outstanding ? "Outstanding orders" : exceptions ? "Operational exceptions" : "Project records and reports"}
-      subtitle={project.name}  />
+    <PageTitle title={outstanding ? "Outstanding orders" : exceptions ? "Operational exceptions" : "Project records"} />
     {!outstanding && !exceptions && <Metrics items={[
-      { label: "Expected loads", value: expected }, { label: "Recorded visits", value: visits.length },
-      { label: "Approved receipts", value: relatedReceipts.filter(receipt => receipt.status === "approved").length },
-      { label: "Quantity accepted", value: accepted },
+      { label: "Expected loads", value: expected }, { label: "Recorded visits", value: projectVisits.length },
+      { label: "Approved receipts", value: receipts.filter(receipt => receipt.status === "approved").length },
     ]} />}
-    {!exceptions && <Card title={outstanding ? "Outstanding purchase orders" : "Project purchase orders"}>
-      <DataTable rows={orders} rowKey={order => order.id} search placeholder="Search purchase orders" empty="No purchase orders recorded."
-        columns={[
-          { key: "reference", label: "Purchase order", sortValue: order => order.reference, render: order => order.reference },
-          { key: "ordered", label: "Ordered", render: order => order.items.map(item => `${item.quantity} ${item.unit}`).join(", ") },
-          { key: "accepted", label: "Accepted", render: order => relatedReceipts.filter(receipt =>
-            projectLoads.some(load => load.orderId === order.id && load.id === receipt.deliveryId)).reduce((sum, receipt) => sum + receipt.accepted, 0) },
-          { key: "value", label: "Order value", sortValue: orderValue, render: order => gbp(orderValue(order)) },
-          { key: "open", label: "Record", render: order => <ActionLink href={`/demo/procurement/orderDetail?id=${encodeURIComponent(order.id)}`}
-            variant="secondary">Open order</ActionLink> },
-        ]} />
+    {!exceptions && <Card title={outstanding ? "Outstanding purchase orders" : "Purchase orders"}>
+      <SiteOrdersTable rows={orders} />
     </Card>}
     {!outstanding && <Card title={exceptions ? "Gate exceptions" : "Vehicle visits"}>
-      <div className="form-grid">
-        <Field label="Visit filter"><select value={visitFilter} onChange={event => setVisitFilter(event.target.value)}>
-          <option value="">All visits</option><option value="pending">Pending review</option>
-          <option value="approved">Routing approved</option><option value="departed">Departed</option>
-        </select></Field>
-      </div>
+      <Field label="Visit filter"><select value={visitFilter} onChange={event => setVisitFilter(event.target.value)}>
+        <option value="">All visits</option><option value="pending">Pending review</option>
+        <option value="approved">Routing approved</option><option value="departed">Departed</option>
+      </select></Field>
       <DataTable rows={visits} rowKey={visit => visit.id} search placeholder="Search vehicle visits" empty="No visits match these filters."
         columns={[
-          { key: "reference", label: "Visit", render: visit => visit.reference },
-          { key: "registration", label: "Registration", sortValue: visit => visit.registration, render: visit => visit.registration },
-          { key: "purpose", label: "Purpose", render: visit => purposeLabels[visit.purpose] },
+          { key: "reference", label: "Visit" }, { key: "registration", label: "Registration" },
+          { key: "purpose", label: "Purpose", sortValue: visit => purposeLabels[visit.purpose], render: visit => purposeLabels[visit.purpose] },
           { key: "arrivedAt", label: "Arrived", sortValue: visit => visit.arrivedAt, render: visit => formatSchedule(visit.arrivedAt) },
-          { key: "review", label: "Review", render: visit => visit.reviewStatus
-            ? <ActionLink href={companyPath("site-manager", "exceptions", visit.id)} variant="secondary">Open exception</ActionLink>
-            : <>Expected visit</> },
+          { key: "departedAt", label: "Departed", sortValue: visit => visit.departedAt ?? "", render: visit => visit.departedAt ? formatSchedule(visit.departedAt) : "—" },
+          { key: "review", label: "Record", render: visit => visit.reviewStatus
+            ? <ActionLink href={companyPath("site-manager", "exceptions", visit.id)} variant="ghost">Open visit</ActionLink>
+            : visit.deliveryId ? <ActionLink href={companyPath("site-manager", "routing", visit.deliveryId)} variant="ghost">Open load</ActionLink> : "—" },
         ]} />
     </Card>}
-    {exceptions && <Card title="Receiving exceptions">
-      <DataTable rows={relatedReceipts.filter(receipt => receipt.status === "exception")} rowKey={receipt => receipt.id}
-        empty="No receiving exceptions recorded." columns={[
-          { key: "reference", label: "Receipt", render: receipt => receipt.reference },
-          { key: "shortage", label: "Shortage", render: receipt => receipt.shortage },
-          { key: "damage", label: "Damage", render: receipt => receipt.damage ? "Damage recorded" : "—" },
+    {!outstanding && <Card title={exceptions ? "Receiving exceptions" : "Goods receipts"}>
+      <DataTable rows={receipts} rowKey={receipt => receipt.id} search={!exceptions} placeholder="Search receipts"
+        empty={exceptions ? "No receiving exceptions." : "No goods receipts."} columns={[
+          { key: "reference", label: "Receipt", render: receipt => <ActionLink variant="ghost"
+            href={`/demo/site-manager/records?receipt=${encodeURIComponent(receipt.id)}`}>{receipt.reference}</ActionLink> },
+          { key: "delivered", label: "Delivered" }, { key: "accepted", label: "Accepted" },
+          { key: "rejected", label: "Rejected" }, { key: "shortage", label: "Shortage" },
+          { key: "damage", label: "Damage", render: receipt => receipt.damage ? "Recorded" : "—" },
+          { key: "status", label: "Status", render: receipt => stateBadge(receipt.status) },
         ]} />
-      <ActionLink variant="secondary" href="/demo/supervisor/dashboard">Open goods receiving</ActionLink>
     </Card>}
+    {!outstanding && !exceptions && <RecordsDonutChart title="Receipt status" data={receiptStatus} empty="No goods receipts." />}
   </div>;
 }
 
@@ -891,6 +983,16 @@ export function CompanyFeature({ role, view }: { role: Role; view: string }) {
     const visit = demo.data.visits.find(item => item.id === id && item.projectId === project.id);
     return visit ? <GateException key={visit.id} demo={demo} project={project} visit={visit} />
       : <EmptyState title="Vehicle visit unavailable" action={<ActionLink href={companyPath(allowedRole, "exceptions")}>Gate exceptions</ActionLink>} />;
+  }
+  if (screen === "records" && search.has("order")) {
+    const order = demo.data.orders.find(item => item.id === search.get("order") && item.projectId === project.id);
+    return order ? <SiteOrderRecord demo={demo} order={order} />
+      : <EmptyState title="Order unavailable" action={<ActionLink href={companyPath("site-manager", "records")}>Project records</ActionLink>} />;
+  }
+  if (screen === "records" && search.has("receipt")) {
+    const receipt = demo.data.receipts.find(item => item.id === search.get("receipt") && item.projectId === project.id);
+    return receipt ? <SiteReceiptRecord demo={demo} receipt={receipt} />
+      : <EmptyState title="Receipt unavailable" action={<ActionLink href={companyPath("site-manager", "records")}>Project records</ActionLink>} />;
   }
   if (["records", "outstanding", "exceptions"].includes(screen)) return <SiteRecords key={screen} demo={demo} project={project}
     outstanding={screen === "outstanding"} exceptions={screen === "exceptions"} />;

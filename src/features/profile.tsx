@@ -230,34 +230,29 @@ function Activity({ data, profile, membership, category }: ProfileContext & { ca
 
 function Documents({ data, profile }: ProfileContext) {
   const applicable = profile.companyId ? data.documentRequirements?.[profile.companyId] ?? [] : [];
-  const records = (profile.documents ?? []).map((document) => ({
-    ...document,
+  const documents = profile.documents ?? [];
+  const records = documents.map((document) => ({
+    id: document.id,
     title: documentLabels[document.kind],
     statusLabel: documentStatuses[document.status],
     required: applicable.includes(document.kind),
+    expiresOn: document.expiresOn,
+    verified: document.status === "verified",
   }));
-  const missing = applicable.filter((kind) => !records.some((document) => document.kind === kind));
+  const missing = applicable.filter((kind) => !documents.some((document) => document.kind === kind));
+  const rows = [...records, ...missing.map(kind => ({
+    id: `required-${kind}`, title: documentLabels[kind], statusLabel: "Not submitted", required: true, expiresOn: undefined, verified: false,
+  }))];
   return (
     <Card subtitle="Demo document metadata">
-      {!records.length && !applicable.length ? (
-        <EmptyState title="No documents requested" />
-      ) : (
-        <div className="stack">
-          {records.length > 0 && (
-            <DataTable rows={records} rowKey={(document) => document.id} search={false} columns={[
-              { key: "title", label: "Document" },
-              { key: "required", label: "Requested", render: (document) => document.required ? "Yes" : "Optional" },
-              { key: "expiresOn", label: "Expiry", sortValue: (document) => document.expiresOn ?? "", render: (document) => date(document.expiresOn) },
-              { key: "statusLabel", label: "Status", sortValue: (document) => document.statusLabel, render: (document) => (
-                <Badge tone={document.status === "verified" ? "positive" : "warning"}>{document.statusLabel}</Badge>
-              ) },
-            ]} />
-          )}
-          {missing.length > 0 && (
-            <DetailList items={missing.map((kind) => ({ label: documentLabels[kind], value: <Badge tone="warning">Not submitted</Badge> }))} />
-          )}
-        </div>
-      )}
+      <DataTable label="My documents" rows={rows} rowKey={(document) => document.id} search={false} empty="No documents requested" columns={[
+        { key: "title", label: "Document" },
+        { key: "required", label: "Requested", render: (document) => document.required ? "Yes" : "Optional" },
+        { key: "expiresOn", label: "Expiry", sortValue: (document) => document.expiresOn ?? "", render: (document) => date(document.expiresOn) },
+        { key: "statusLabel", label: "Status", sortValue: (document) => document.statusLabel, render: (document) => (
+          <Badge tone={document.verified ? "positive" : "warning"}>{document.statusLabel}</Badge>
+        ) },
+      ]} />
     </Card>
   );
 }

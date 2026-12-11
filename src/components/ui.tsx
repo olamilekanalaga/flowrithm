@@ -84,8 +84,8 @@ function renderValue<T>(row: T, column: Column<T>) {
   return "—";
 }
 
-export function DataTable<T>({ columns, rows, rowKey, search = true, placeholder = "Search records", empty = "No matching records" }: {
-  columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; search?: boolean; placeholder?: string; empty?: ReactNode;
+export function DataTable<T>({ columns, rows, rowKey, search = true, placeholder = "Search records", empty = "No matching records", label = "Records" }: {
+  columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; search?: boolean; placeholder?: string; empty?: ReactNode; label?: string;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -106,26 +106,15 @@ export function DataTable<T>({ columns, rows, rowKey, search = true, placeholder
       <label className="table-search"><span className="sr-only">Search records</span><input id={id} type="search" placeholder={placeholder} value={query} onChange={event => setQuery(event.target.value)} /></label>
       <span className="subtle" aria-live="polite">{visible.length} {visible.length === 1 ? "record" : "records"}</span>
     </div>}
-    {!visible.length ? <div className="empty-state">{empty}</div> : <>
-      <div className="table-desktop"><table>
+    <div className="table-scroll" role="region" aria-label={`${label} table`} tabIndex={0}>
+      <table aria-label={label}>
         <thead><tr>{columns.map(c => <th key={c.key} scope="col" aria-sort={sort?.key === c.key ? sort.direction : undefined}>
           {c.sortValue || !c.render ? <button className="sort-button" type="button" onClick={() => setSort({ key: c.key, direction: sort?.key === c.key && sort.direction === "ascending" ? "descending" : "ascending" })}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.direction === "ascending" ? " ↑" : " ↓"}</span>}</button> : c.label}
         </th>)}</tr></thead>
-        <tbody>{visible.map(row => <tr key={rowKey(row)}>{columns.map(c => <td key={c.key}>{renderValue(row, c)}</td>)}</tr>)}</tbody>
-      </table></div>
-      <div className="table-mobile">
-        {columns.some(column => column.sortValue || !column.render) && <label className="mobile-sort"><span className="sr-only">Sort records</span><select aria-label="Sort records" value={sort ? `${sort.key}:${sort.direction}` : ""} onChange={event => {
-          const [key, direction] = event.target.value.split(":");
-          setSort(key ? { key, direction: direction === "descending" ? "descending" : "ascending" } : undefined);
-        }}><option value="">Sort records</option>{columns.filter(column => column.sortValue || !column.render).flatMap(c => [
-          <option key={c.key + ":asc"} value={c.key + ":ascending"}>{c.label} ↑</option>,
-          <option key={c.key + ":desc"} value={c.key + ":descending"}>{c.label} ↓</option>
-        ])}</select></label>}
-        {visible.map(row => <div className="record-card" key={rowKey(row)}>
-          {columns[0] && <strong>{renderValue(row, columns[0])}</strong>}
-          <DetailList items={columns.slice(1).map(c => ({ label: c.label, value: renderValue(row, c) }))} />
-        </div>)}
-      </div>
-    </>}
+        <tbody>{visible.length ? visible.map(row => <tr key={rowKey(row)}>{columns.map(c => <td key={c.key}>{renderValue(row, c)}</td>)}</tr>) :
+          <tr><td className="table-empty" colSpan={columns.length}>{empty}</td></tr>}
+        </tbody>
+      </table>
+    </div>
   </div>;
 }

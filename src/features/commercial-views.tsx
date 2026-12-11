@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { RecordsBarChart, RecordsDonutChart } from "@/components/records-charts";
 import {
   ActionLink, Button, Card, DataTable, DetailList, EmptyState,
   Field, Metrics, Notice, PageTitle,
@@ -72,6 +73,13 @@ function budgetLabel(position: Position) {
   return position.budget === null ? "—" : gbp(position.budget);
 }
 
+function PositionTable({ label, rows }: { label: string; rows: { measure: string; amount: string }[] }) {
+  return <DataTable label={label} rows={rows} rowKey={(row) => row.measure} search={false} columns={[
+    { key: "measure", label: "Measure", render: (row) => row.measure },
+    { key: "amount", label: "Amount", render: (row) => row.amount },
+  ]} />;
+}
+
 function ScenarioForm({ committed, approved, budget }: { committed: number; approved: number; budget: number | null }) {
   const [result, setResult] = useState<number>();
   const [error, setError] = useState("");
@@ -96,10 +104,10 @@ function ScenarioForm({ committed, approved, budget }: { committed: number; appr
         <div className="actions"><Button type="submit">Preview illustrative scenario</Button></div>
         {result !== undefined && (
           <div aria-live="polite">
-            <DetailList items={[
-              { label: "Scenario remaining cost", value: gbp(result) },
-              { label: "Scenario cost at completion", value: gbp(approved + result) },
-              { label: "Scenario budget headroom", value: budget === null ? "No budget recorded" : gbp(budget - approved - result) },
+            <PositionTable label="Illustrative scenario" rows={[
+              { measure: "Scenario remaining cost", amount: gbp(result) },
+              { measure: "Scenario cost at completion", amount: gbp(approved + result) },
+              { measure: "Scenario budget headroom", amount: budget === null ? "No budget recorded" : gbp(budget - approved - result) },
             ]} />
           </div>
         )}
@@ -121,15 +129,25 @@ function Forecast({ position }: PositionProps) {
         { label: "Material receipt value", value: gbp(position.received), detail: firstReceipt ? `${firstReceipt.reference} · ${firstReceipt.quantity} ${firstReceipt.unit}` : "No linked receipts" },
         { label: "Open PO commitment", value: gbp(position.committed), detail: firstCommitment?.reference ?? "No open commitments" },
       ]} />
+      <RecordsBarChart
+        title="Purchase order exposure"
+        subtitle="Recorded receipt values and open balances, excluding VAT"
+        data={[
+          { label: "Accepted receipt value", value: position.received },
+          { label: "Open order commitments", value: position.committed },
+        ]}
+        formatValue={gbp}
+        empty="No receipt values or open order commitments for this project"
+      />
       <div className="detail-grid items-start">
         <Card title="Commercial position">
           <div className="stack">
-            <DetailList items={[
-              { label: "Budget", value: budgetLabel(position) },
-              { label: "Approved spend to date", value: gbp(position.approved) },
-              { label: "Budget less approved spend", value: position.budget === null ? "—" : gbp(position.budget - position.approved) },
-              { label: "Outstanding order commitment", value: gbp(position.committed) },
-              { label: "Invoice variance", value: position.openVariance ? `${gbp(position.openVariance)} open` : "No open variance" },
+            <PositionTable label="Commercial position" rows={[
+              { measure: "Budget", amount: budgetLabel(position) },
+              { measure: "Approved spend to date", amount: gbp(position.approved) },
+              { measure: "Budget less approved spend", amount: position.budget === null ? "—" : gbp(position.budget - position.approved) },
+              { measure: "Outstanding order commitment", amount: gbp(position.committed) },
+              { measure: "Invoice variance", amount: position.openVariance ? `${gbp(position.openVariance)} open` : "No open variance" },
             ]} />
             <div className="actions">
               <ActionLink href="/demo/finance/reconcile" variant="secondary">View invoice reconciliation</ActionLink>
@@ -139,11 +157,11 @@ function Forecast({ position }: PositionProps) {
         </Card>
         <div className="stack">
           <Card title="Estimated remaining costs">
-            <DetailList items={[
-              { label: "Committed balance", value: gbp(position.committed) },
-              { label: "Uncommitted requirements", value: "To validate" },
-              { label: "Estimated cost to complete", value: "To validate" },
-              { label: "Forecast variance", value: "To validate" },
+            <PositionTable label="Estimated remaining costs" rows={[
+              { measure: "Committed balance", amount: gbp(position.committed) },
+              { measure: "Uncommitted requirements", amount: "To validate" },
+              { measure: "Estimated cost to complete", amount: "To validate" },
+              { measure: "Forecast variance", amount: "To validate" },
             ]} />
           </Card>
           <ScenarioForm committed={position.committed} approved={position.approved} budget={position.budget} />
@@ -158,6 +176,12 @@ function Forecast({ position }: PositionProps) {
 }
 
 function ProjectBudget({ position }: PositionProps) {
+  const available = position.budget === null ? null : position.budget - position.approved - position.committed;
+  const allocation = available === null ? [] : [
+    { label: "Approved spend", value: position.approved },
+    { label: "Open commitments", value: position.committed },
+    { label: "Unallocated budget", value: Math.max(0, available) },
+  ];
   return (
     <div className="stack">
       <PageTitle title="Budget" />
@@ -165,28 +189,31 @@ function ProjectBudget({ position }: PositionProps) {
         { label: "Budget", value: budgetLabel(position), detail: "Excluding VAT" },
         { label: "Approved spend", value: gbp(position.approved) },
         { label: "Open commitments", value: gbp(position.committed) },
-        { label: "Available after commitments", value: position.budget === null ? "—" : gbp(position.budget - position.approved - position.committed) },
+        { label: "Available after commitments", value: available === null ? "—" : gbp(available) },
       ]} />
       <div className="detail-grid items-start">
         <Card title="Budget position">
-          <div className="stack">
-            <DetailList items={[
-              { label: "Budget baseline", value: budgetLabel(position) },
-              { label: "Spend to date", value: gbp(position.approved) },
-              { label: "Commitments still open", value: gbp(position.committed) },
-              { label: "Open invoice variance", value: gbp(position.openVariance) },
-            ]} />
-            {position.budget !== null && <progress max={position.budget} value={Math.min(position.approved, position.budget)} className="h-2 w-full accent-[#131313]" aria-label="Approved expenditure against project budget" />}
-          </div>
+          <DetailList items={[
+            { label: "Budget baseline", value: budgetLabel(position) },
+            { label: "Spend to date", value: gbp(position.approved) },
+            { label: "Commitments still open", value: gbp(position.committed) },
+            { label: "Open invoice variance", value: gbp(position.openVariance) },
+          ]} />
         </Card>
-        <Card title="Project expenditure">
-          <DataTable columns={[
-            { key: "reference", label: "Invoice", sortValue: (invoice) => invoice.reference },
-            { key: "status", label: "Status" },
-            { key: "value", label: "Invoice value", sortValue: (invoice) => invoiceValue(invoice) - invoice.credit, render: (invoice) => gbp(invoiceValue(invoice) - invoice.credit) },
-          ]} rows={position.invoices} rowKey={(invoice) => invoice.id} empty="No invoices recorded for this project" search={false} />
-        </Card>
+        <RecordsDonutChart
+          title={available !== null && available < 0 ? "Spend and commitments over budget" : "Budget allocation"}
+          data={allocation}
+          formatValue={gbp}
+          empty={available === null ? "No budget baseline for this project" : "No spend or budget to allocate"}
+        />
       </div>
+      <Card title="Project expenditure">
+        <DataTable columns={[
+          { key: "reference", label: "Invoice", sortValue: (invoice) => invoice.reference },
+          { key: "status", label: "Status" },
+          { key: "value", label: "Invoice value", sortValue: (invoice) => invoiceValue(invoice) - invoice.credit, render: (invoice) => gbp(invoiceValue(invoice) - invoice.credit) },
+        ]} rows={position.invoices} rowKey={(invoice) => invoice.id} empty="No invoices recorded for this project" search={false} />
+      </Card>
       <div className="actions">
         <ActionLink href={path("commitments")}>View purchasing commitments</ActionLink>
         <ActionLink href={path("forecast")} variant="secondary">Open forecasting concept</ActionLink>
@@ -197,15 +224,24 @@ function ProjectBudget({ position }: PositionProps) {
 
 function Commitments({ position }: PositionProps) {
   const [outstandingOnly, setOutstandingOnly] = useState(true);
-  const rows = position.commitments.filter((item) => !outstandingOnly || item.committed > 0);
+  const outstanding = position.commitments.filter((item) => item.committed > 0);
+  const rows = outstandingOnly ? outstanding : position.commitments;
+  const biggest = [...outstanding].sort((a, b) => b.committed - a.committed).slice(0, 6);
   return (
     <div className="stack">
       <PageTitle title="Commitments" subtitle="Excl. VAT" />
       <Metrics items={[
         { label: "Open order commitment", value: gbp(position.committed) },
         { label: "Material receipt value", value: gbp(position.received) },
-        { label: "Orders with open balance", value: position.commitments.filter((item) => item.committed > 0).length },
+        { label: "Orders with open balance", value: outstanding.length },
       ]} />
+      <RecordsBarChart
+        title="Largest open order balances"
+        subtitle="Up to six purchase orders by outstanding value"
+        data={biggest.map((order) => ({ label: order.reference, value: order.committed }))}
+        formatValue={gbp}
+        empty="No purchase orders with an open balance"
+      />
       <Card title="Purchase order position">
         <div className="stack">
           <div className="actions"><Button variant="secondary" aria-pressed={outstandingOnly} onClick={() => setOutstandingOnly(!outstandingOnly)}>{outstandingOnly ? "Include closed balances" : "Show open balances only"}</Button></div>
@@ -347,48 +383,82 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
       };
     })
     .filter((supplier) => supplier.scheduled > 0);
-  const complete = visits.map((visit) => ({ ...visit, minutes: turnaround(visit) })).filter((visit) => visit.minutes !== null);
+  const complete = visits.flatMap((visit) => {
+    const minutes = turnaround(visit);
+    return minutes === null ? [] : [{ ...visit, minutes }];
+  });
   const isSupplier = view === "suppliers";
   const isTurnaround = view === "turnaround";
   const isDelivery = view === "delivery";
   const title = isSupplier ? "Supplier performance" : isTurnaround ? "Vehicle turnaround" : isDelivery ? "Material deliveries" : "Reports";
+  const scheduled = isDelivery ? arrivals.filter((load) => load.purpose === "material-delivery") : arrivals;
   return (
     <div className="stack">
       <PageTitle title={title} />
       <Metrics items={[
-        { label: "Scheduled loads", value: arrivals.length },
+        { label: "Scheduled loads", value: scheduled.length },
         { label: "Visits on record", value: visits.length },
         { label: "Accepted receipt value", value: gbp(position.received) },
         { label: "Open purchasing commitment", value: gbp(position.committed) },
       ]} />
       {isSupplier ? (
-        <Card title="Scheduled and arrived by supplier">
-          <DataTable rows={supplierRows} rowKey={(row) => row.id} search placeholder="Search suppliers" columns={[
-            { key: "name", label: "Supplier" },
-            { key: "scheduled", label: "Scheduled loads" },
-            { key: "arrived", label: "Arrived loads" },
-          ]} />
-        </Card>
+        <>
+          <RecordsBarChart
+            title="Arrival rate by supplier"
+            subtitle="Arrived loads as a share of scheduled loads"
+            data={supplierRows.map((supplier) => ({ label: supplier.name, value: 100 * supplier.arrived / supplier.scheduled }))}
+            formatValue={(value) => `${Math.round(value)}%`}
+            empty={supplierRows.length ? "No scheduled supplier loads have arrived" : "No scheduled supplier loads for this project"}
+          />
+          <Card title="Scheduled and arrived by supplier">
+            <DataTable rows={supplierRows} rowKey={(row) => row.id} search placeholder="Search suppliers" columns={[
+              { key: "name", label: "Supplier" },
+              { key: "scheduled", label: "Scheduled loads" },
+              { key: "arrived", label: "Arrived loads" },
+            ]} />
+          </Card>
+        </>
       ) : isTurnaround ? (
-        <Card title="Completed vehicle visits">
-          <DataTable rows={complete} rowKey={(row) => row.id} search placeholder="Search visits" columns={[
-            { key: "reference", label: "Visit" },
-            { key: "registration", label: "Registration" },
-            { key: "arrivedAt", label: "Arrival", sortValue: (row) => row.arrivedAt, render: (row) => row.arrivedAt.replace("T", " ") },
-            { key: "departedAt", label: "Departure", sortValue: (row) => row.departedAt ?? "", render: (row) => row.departedAt?.replace("T", " ") ?? "—" },
-            { key: "minutes", label: "Turnaround", sortValue: (row) => row.minutes ?? 0, render: (row) => `${row.minutes} min` },
-          ]} />
-        </Card>
+        <>
+          <RecordsBarChart
+            title="Turnaround by vehicle visit"
+            subtitle="Up to six most recently completed visits"
+            data={[...complete].sort((a, b) => (b.departedAt ?? "").localeCompare(a.departedAt ?? ""))
+              .slice(0, 6).map((visit) => ({ label: visit.reference, value: visit.minutes }))}
+            formatValue={(value) => `${value} min`}
+            empty={complete.length ? "Recorded visits took zero minutes" : "No completed vehicle visits for this project"}
+          />
+          <Card title="Completed vehicle visits">
+            <DataTable rows={complete} rowKey={(row) => row.id} search placeholder="Search visits" columns={[
+              { key: "reference", label: "Visit" },
+              { key: "registration", label: "Registration" },
+              { key: "arrivedAt", label: "Arrival", sortValue: (row) => row.arrivedAt, render: (row) => row.arrivedAt.replace("T", " ") },
+              { key: "departedAt", label: "Departure", sortValue: (row) => row.departedAt ?? "", render: (row) => row.departedAt?.replace("T", " ") ?? "—" },
+              { key: "minutes", label: "Turnaround", sortValue: (row) => row.minutes, render: (row) => `${row.minutes} min` },
+            ]} />
+          </Card>
+        </>
       ) : (
-        <Card title="Accepted deliveries">
-          <DataTable rows={position.receipts} rowKey={(row) => row.id} search placeholder="Search receipts" columns={[
-            { key: "reference", label: "Receipt" },
-            { key: "order", label: "Purchase order" },
-            { key: "delivery", label: "Load" },
-            { key: "material", label: "Material" },
-            { key: "quantity", label: "Accepted", sortValue: (row) => row.quantity, render: (row) => `${row.quantity} ${row.unit}`.trim() },
-          ]} />
-        </Card>
+        <>
+          <RecordsDonutChart
+            title="Scheduled loads by status"
+            data={[
+              { label: "Expected", value: scheduled.filter((load) => load.status === "expected").length },
+              { label: "On site", value: scheduled.filter((load) => load.status === "on-site").length },
+              { label: "Departed", value: scheduled.filter((load) => load.status === "departed").length },
+            ]}
+            empty="No scheduled loads for this project"
+          />
+          <Card title="Accepted deliveries">
+            <DataTable rows={position.receipts} rowKey={(row) => row.id} search placeholder="Search receipts" columns={[
+              { key: "reference", label: "Receipt" },
+              { key: "order", label: "Purchase order" },
+              { key: "delivery", label: "Load" },
+              { key: "material", label: "Material" },
+              { key: "quantity", label: "Accepted", sortValue: (row) => row.quantity, render: (row) => `${row.quantity} ${row.unit}`.trim() },
+            ]} />
+          </Card>
+        </>
       )}
       <div className="actions">
         {view !== "delivery" && <ActionLink href={path("delivery")} variant="secondary">View material deliveries</ActionLink>}
