@@ -165,20 +165,20 @@ function OrderDirectory({ mode, orders }: { mode: "all" | "outstanding" | "compl
           placeholder="Search orders"
           empty={mode === "completed" ? "No matching completed orders." : "No matching orders."}
           columns={[
-            { key: "reference", label: "Order", sortValue: (row) => row.order.reference, render: (row) => <ActionLink href={page(procurement, "orderDetail", row.order.id)} variant="ghost">{row.order.reference}</ActionLink> },
-            { key: "supplier", label: "Supplier", sortValue: (row) => row.supplier, render: (row) => row.supplier },
-            { key: "total", label: "Order value", sortValue: (row) => orderValue(row.order), render: (row) => gbp(orderValue(row.order)) },
-            { key: "balance", label: "Outstanding", sortValue: (row) => row.balance, render: (row) => quantity(row.balance, row.unit) },
-            { key: "status", label: "Status", sortValue: (row) => row.status, render: (row) => <OrderStatus status={row.status} /> },
+            { key: "reference", label: "Order", minWidth: "6.5rem", wrap: "nowrap", sortValue: (row) => row.order.reference, render: (row) => <ActionLink href={page(procurement, "orderDetail", row.order.id)} variant="ghost">{row.order.reference}</ActionLink> },
+            { key: "supplier", label: "Supplier", minWidth: "13rem", wrap: "words", sortValue: (row) => row.supplier, render: (row) => row.supplier },
+            { key: "total", label: "Order value", minWidth: "7rem", wrap: "nowrap", sortValue: (row) => orderValue(row.order), render: (row) => gbp(orderValue(row.order)) },
+            { key: "balance", label: "Outstanding", minWidth: "8rem", wrap: "nowrap", sortValue: (row) => row.balance, render: (row) => quantity(row.balance, row.unit) },
+            { key: "status", label: "Status", minWidth: "9rem", wrap: "nowrap", sortValue: (row) => row.status, render: (row) => <OrderStatus status={row.status} /> },
           ]}
         />
       </Card>
       {mode === "outstanding" && <Card title="Scheduled balances">
-        <DataTable rows={rows} rowKey={(row) => row.order.id} columns={[
-          { key: "order", label: "Order", render: (row) => row.order.reference },
-          { key: "accepted", label: "Accepted", sortValue: (row) => row.accepted, render: (row) => quantity(row.accepted, row.unit) },
-          { key: "scheduled", label: "Scheduled to arrive", sortValue: (row) => row.scheduled, render: (row) => quantity(row.scheduled, row.unit) },
-          { key: "shortage", label: "Shortage", sortValue: (row) => row.shortage, render: (row) => quantity(row.shortage, row.unit) },
+        <DataTable label="Scheduled balances" rows={rows} rowKey={(row) => row.order.id} columns={[
+          { key: "order", label: "Order", minWidth: "6.5rem", wrap: "nowrap", render: (row) => row.order.reference },
+          { key: "accepted", label: "Accepted", wrap: "nowrap", sortValue: (row) => row.accepted, render: (row) => quantity(row.accepted, row.unit) },
+          { key: "scheduled", label: "Scheduled to arrive", minWidth: "9.5rem", wrap: "nowrap", sortValue: (row) => row.scheduled, render: (row) => quantity(row.scheduled, row.unit) },
+          { key: "shortage", label: "Shortage", wrap: "nowrap", sortValue: (row) => row.shortage, render: (row) => quantity(row.shortage, row.unit) },
         ]} />
       </Card>}
     </div>
@@ -317,23 +317,23 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
       ]} /></Card>
     </div>
     <Card title="Order items"><DataTable label="Order items" rows={order.items} rowKey={(item) => item.id} columns={[
-      { key: "material", label: "Material", render: (item) => item.material, sortValue: (item) => item.material },
-      { key: "specification", label: "Specification", render: (item) => item.specification || "—" },
-      { key: "quantity", label: "Ordered", render: (item) => quantity(item.quantity, item.unit), sortValue: (item) => item.quantity },
-      { key: "price", label: "Unit price", render: (item) => gbp(item.unitPrice), sortValue: (item) => item.unitPrice },
+      { key: "material", label: "Material", minWidth: "min(36vw, 12.5rem)", wrap: "words", render: (item) => item.material, sortValue: (item) => item.material },
+      { key: "specification", label: "Specification", minWidth: "16rem", wrap: "words", render: (item) => item.specification || "—" },
+      { key: "quantity", label: "Ordered", wrap: "nowrap", render: (item) => quantity(item.quantity, item.unit), sortValue: (item) => item.quantity },
+      { key: "price", label: "Unit price", wrap: "nowrap", render: (item) => gbp(item.unitPrice), sortValue: (item) => item.unitPrice },
     ]} /></Card>
     <Card title="Goods receipts">
       <DataTable label="Order goods receipts" rows={progress.receipts.map((receipt) => {
         const load = progress.loads.find((entry) => entry.id === receipt.deliveryId);
         return { ...receipt, loadReference: load?.reference ?? "—", unit: load ? loadUnit(data, load) : "" };
       })} rowKey={(receipt) => receipt.id} search={false} empty="No receipts recorded." columns={[
-        { key: "reference", label: "Receipt" },
-        { key: "loadReference", label: "Load" },
-        { key: "delivered", label: "Delivered", sortValue: (receipt) => receipt.delivered, render: (receipt) => quantity(receipt.delivered, receipt.unit) },
-        { key: "accepted", label: "Accepted", sortValue: (receipt) => receipt.accepted, render: (receipt) => quantity(receipt.accepted, receipt.unit) },
-        { key: "rejected", label: "Rejected", sortValue: (receipt) => receipt.rejected, render: (receipt) => quantity(receipt.rejected, receipt.unit) },
-        { key: "shortage", label: "Shortage", sortValue: (receipt) => receipt.shortage, render: (receipt) => quantity(receipt.shortage, receipt.unit) },
-        { key: "status", label: "Status", sortValue: (receipt) => receipt.status, render: (receipt) => <Badge tone={receipt.status === "exception" ? "warning" : "positive"}>{receipt.status === "exception" ? "Exception" : "Approved"}</Badge> },
+        { key: "reference", label: "Receipt", minWidth: "6.5rem", wrap: "nowrap" },
+        { key: "loadReference", label: "Load", minWidth: "5.5rem", wrap: "nowrap" },
+        { key: "delivered", label: "Delivered", wrap: "nowrap", sortValue: (receipt) => receipt.delivered, render: (receipt) => quantity(receipt.delivered, receipt.unit) },
+        { key: "accepted", label: "Accepted", wrap: "nowrap", sortValue: (receipt) => receipt.accepted, render: (receipt) => quantity(receipt.accepted, receipt.unit) },
+        { key: "rejected", label: "Rejected", wrap: "nowrap", sortValue: (receipt) => receipt.rejected, render: (receipt) => quantity(receipt.rejected, receipt.unit) },
+        { key: "shortage", label: "Shortage", wrap: "nowrap", sortValue: (receipt) => receipt.shortage, render: (receipt) => quantity(receipt.shortage, receipt.unit) },
+        { key: "status", label: "Status", minWidth: "7rem", wrap: "nowrap", sortValue: (receipt) => receipt.status, render: (receipt) => <Badge tone={receipt.status === "exception" ? "warning" : "positive"}>{receipt.status === "exception" ? "Exception" : "Approved"}</Badge> },
         { key: "open", label: "Details", render: (receipt) => <ActionLink href={page("/demo/supervisor", "receipt", receipt.id)} variant="ghost">Open receipt</ActionLink> },
       ]} />
     </Card>
@@ -350,6 +350,7 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
   const [editing, setEditing] = useState<Delivery>();
   const [message, setMessage] = useState(saved ? "Routing approved" : "");
   const loadRows = data.deliveries.filter((entry) => entry.projectId === order.projectId && entry.orderId === order.id);
+  const routedLoads = loadRows.filter((load) => load.instructions);
   const totalOrdered = order.items.reduce((total, item) => total + item.quantity, 0);
   const totalScheduled = loadRows.reduce((total, entry) => total + entry.quantity, 0);
   const unit = order.items.length === 1 ? order.items[0].unit : "";
@@ -421,12 +422,12 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
       </form>
     </Card>}
     <Card title="Scheduled loads">
-      <DataTable rows={loadRows} rowKey={(load) => load.id} columns={[
-        { key: "load", label: "Load", sortValue: (load) => load.reference, render: (load) => load.reference },
-        { key: "date", label: "Expected arrival", sortValue: (load) => load.scheduledAt, render: (load) => when(load.scheduledAt) },
-        { key: "quantity", label: "Quantity", sortValue: (load) => load.quantity, render: (load) => quantity(load.quantity, loadUnit(data, load)) },
-        { key: "location", label: "Unloading location", render: (load) => load.unloadingLocation || "—" },
-        { key: "routing", label: "Routing", render: (load) => <Badge tone={load.routing === "approved" ? "positive" : "warning"}>{load.routing === "approved" ? "Approved" : "Awaiting routing"}</Badge> },
+      <DataTable label="Scheduled loads" rows={loadRows} rowKey={(load) => load.id} columns={[
+        { key: "load", label: "Load", minWidth: "5.5rem", wrap: "nowrap", sortValue: (load) => load.reference, render: (load) => load.reference },
+        { key: "date", label: "Expected arrival", minWidth: "10rem", wrap: "nowrap", sortValue: (load) => load.scheduledAt, render: (load) => when(load.scheduledAt) },
+        { key: "quantity", label: "Quantity", wrap: "nowrap", sortValue: (load) => load.quantity, render: (load) => quantity(load.quantity, loadUnit(data, load)) },
+        { key: "location", label: "Unloading location", minWidth: "13rem", wrap: "words", render: (load) => load.unloadingLocation || "—" },
+        { key: "routing", label: "Routing", minWidth: "8.5rem", wrap: "nowrap", render: (load) => <Badge tone={load.routing === "approved" ? "positive" : "warning"}>{load.routing === "approved" ? "Approved" : "Awaiting routing"}</Badge> },
         { key: "action", label: "Action", render: (load) => <div className="actions">
           {load.status === "expected" && <Button variant="ghost" onClick={() => { setEditing(load); setOpen(true); setError(""); }}>Edit {load.reference}</Button>}
           {load.routing === "approved"
@@ -435,8 +436,11 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
         </div> },
       ]} />
     </Card>
-    {loadRows.some((load) => load.instructions) && <Card title="Instructions for traffic marshal">
-      <DetailList items={loadRows.filter((load) => load.instructions).map((load) => ({ label: load.reference, value: load.instructions }))} />
+    {routedLoads.length > 0 && <Card title="Instructions for traffic marshal">
+      <DataTable label="Instructions for traffic marshal" rows={routedLoads} rowKey={(load) => load.id} search={false} columns={[
+        { key: "reference", label: "Load", minWidth: "5.5rem", wrap: "nowrap" },
+        { key: "instructions", label: "Routing instructions", minWidth: "min(68vw, 23rem)", wrap: "words" },
+      ]} />
     </Card>}
     <div className="actions">
       <ActionLink href={page(procurement, "orderDetail", order.id)} variant="secondary">Back to order</ActionLink>
@@ -448,13 +452,13 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
 function SupplierDirectory({ suppliers }: { suppliers: Supplier[] }) {
   return <div className="stack">
     <PageTitle title="Suppliers" action={<ActionLink href={page(procurement, "supplierNew")}>Add supplier</ActionLink>} />
-    <Card><DataTable rows={suppliers} rowKey={(supplier) => supplier.id}
+    <Card><DataTable label="Suppliers" rows={suppliers} rowKey={(supplier) => supplier.id}
       placeholder="Search suppliers"
       columns={[
-        { key: "name", label: "Supplier", sortValue: (s) => s.name, render: (s) => <ActionLink href={page(procurement, "supplier", s.id)} variant="ghost">{s.name}</ActionLink> },
-        { key: "email", label: "Email", render: (s) => s.email, sortValue: (s) => s.email },
-        { key: "phone", label: "Phone", render: (s) => s.phone || "—" },
-        { key: "address", label: "Address", render: (s) => s.address || "—" },
+        { key: "name", label: "Supplier", minWidth: "min(36vw, 13rem)", wrap: "words", sortValue: (s) => s.name, render: (s) => <ActionLink href={page(procurement, "supplier", s.id)} variant="ghost">{s.name}</ActionLink> },
+        { key: "email", label: "Email", minWidth: "15rem", wrap: "nowrap", render: (s) => s.email, sortValue: (s) => s.email },
+        { key: "phone", label: "Phone", minWidth: "9.5rem", wrap: "nowrap", render: (s) => s.phone || "—" },
+        { key: "address", label: "Address", minWidth: "15rem", wrap: "words", render: (s) => s.address || "—" },
       ]} /></Card>
     <ActionLink href={page(procurement, "orders")} variant="secondary">Back to orders</ActionLink>
   </div>;
@@ -509,10 +513,10 @@ function SupplierDetails({ supplier, saved, orders }: { supplier: Supplier; save
       { label: "Work email", value: supplier.email },
       { label: "Phone", value: supplier.phone || "—" }, { label: "Address", value: supplier.address || "—" },
     ]} /></Card>
-    <Card title="Project orders"><DataTable rows={orders.filter((order) => order.supplierId === supplier.id)} rowKey={(order) => order.id} columns={[
-      { key: "reference", label: "Order", render: (order) => <ActionLink href={page(procurement, "orderDetail", order.id)} variant="ghost">{order.reference}</ActionLink>, sortValue: (order) => order.reference },
-      { key: "date", label: "Order date", render: (order) => formatDate(order.orderedAt), sortValue: (order) => order.orderedAt },
-      { key: "value", label: "Order value", render: (order) => gbp(orderValue(order)), sortValue: (order) => orderValue(order) },
+    <Card title="Project orders"><DataTable label="Supplier orders" rows={orders.filter((order) => order.supplierId === supplier.id)} rowKey={(order) => order.id} columns={[
+      { key: "reference", label: "Order", minWidth: "6.5rem", wrap: "nowrap", render: (order) => <ActionLink href={page(procurement, "orderDetail", order.id)} variant="ghost">{order.reference}</ActionLink>, sortValue: (order) => order.reference },
+      { key: "date", label: "Order date", minWidth: "8rem", wrap: "nowrap", render: (order) => formatDate(order.orderedAt), sortValue: (order) => order.orderedAt },
+      { key: "value", label: "Order value", minWidth: "7rem", wrap: "nowrap", render: (order) => gbp(orderValue(order)), sortValue: (order) => orderValue(order) },
     ]} /></Card>
     <div className="actions"><ActionLink href={page(procurement, "suppliers")} variant="secondary">Back to suppliers</ActionLink><ActionLink href={page(procurement, "newOrder")}>New order</ActionLink></div>
   </div>;
@@ -633,14 +637,16 @@ function ExpectedLoadsTable({ loads }: { loads: Delivery[] }) {
     return { load, order: order?.reference ?? "—", material: item?.material ?? "—", supplier: supplier?.name ?? "—" };
   });
   return <DataTable label="Expected loads" rows={rows} rowKey={({ load }) => load.id} placeholder="Search loads" empty="No matching loads." columns={[
-    { key: "reference", label: "Load", sortValue: ({ load }) => load.reference, render: ({ load }) => <ActionLink href={page(gate, "load", load.id)} variant="ghost">{load.reference}</ActionLink> },
-    { key: "scheduled", label: "Expected arrival", sortValue: ({ load }) => load.scheduledAt, render: ({ load }) => when(load.scheduledAt) },
-    { key: "purpose", label: "Purpose", sortValue: ({ load }) => purposeLabels[load.purpose], render: ({ load }) => purposeLabels[load.purpose] },
-    { key: "order", label: "Order" }, { key: "material", label: "Material" }, { key: "supplier", label: "Supplier" },
-    { key: "quantity", label: "Expected quantity", sortValue: ({ load }) => load.quantity, render: ({ load }) => load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
-    { key: "gate", label: "Gate", sortValue: ({ load }) => load.gate, render: ({ load }) => load.gate },
-    { key: "location", label: "Unloading or service location", sortValue: ({ load }) => load.routing === "approved" ? load.unloadingLocation : "", render: ({ load }) => load.routing === "approved" ? load.unloadingLocation || "—" : "—" },
-    { key: "routing", label: "Routing", render: ({ load }) => gateRouting(load) },
+    { key: "reference", label: "Load", minWidth: "5.5rem", wrap: "nowrap", sortValue: ({ load }) => load.reference, render: ({ load }) => <ActionLink href={page(gate, "load", load.id)} variant="ghost">{load.reference}</ActionLink> },
+    { key: "scheduled", label: "Expected arrival", minWidth: "10rem", wrap: "nowrap", sortValue: ({ load }) => load.scheduledAt, render: ({ load }) => when(load.scheduledAt) },
+    { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words", sortValue: ({ load }) => purposeLabels[load.purpose], render: ({ load }) => purposeLabels[load.purpose] },
+    { key: "order", label: "Order", minWidth: "6.5rem", wrap: "nowrap" },
+    { key: "material", label: "Material", minWidth: "11rem", wrap: "words" },
+    { key: "supplier", label: "Supplier", minWidth: "13rem", wrap: "words" },
+    { key: "quantity", label: "Expected quantity", minWidth: "9rem", wrap: "nowrap", sortValue: ({ load }) => load.quantity, render: ({ load }) => load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
+    { key: "gate", label: "Gate", wrap: "nowrap", sortValue: ({ load }) => load.gate, render: ({ load }) => load.gate },
+    { key: "location", label: "Unloading or service location", minWidth: "14rem", wrap: "words", sortValue: ({ load }) => load.routing === "approved" ? load.unloadingLocation : "", render: ({ load }) => load.routing === "approved" ? load.unloadingLocation || "—" : "—" },
+    { key: "routing", label: "Routing", minWidth: "10rem", wrap: "nowrap", render: ({ load }) => gateRouting(load) },
     { key: "action", label: "Action", render: ({ load }) => <ActionLink href={page(gate, "load", load.id)} variant="secondary">{load.routing === "approved" ? "Open load" : "View routing"}</ActionLink> },
   ]} />;
 }
@@ -654,8 +660,8 @@ function PurposeSelect({ name, defaultValue }: { name: string; defaultValue?: Pu
 
 function GateRecordTable({ label, entries }: { label: string; entries: { label: string; value: ReactNode }[] }) {
   return <DataTable label={label} rows={entries} rowKey={(entry) => entry.label} search={false} columns={[
-    { key: "label", label: "Field", render: (entry) => entry.label },
-    { key: "value", label: "Recorded value", render: (entry) => entry.value ?? "—" },
+    { key: "label", label: "Field", minWidth: "min(35vw, 10rem)", wrap: "words", render: (entry) => entry.label },
+    { key: "value", label: "Recorded value", minWidth: "min(56vw, 20rem)", wrap: "words", render: (entry) => entry.value ?? "—" },
   ]} />;
 }
 
@@ -671,9 +677,9 @@ function GateTiming({ load, visit }: { load?: Delivery; visit?: VehicleVisit }) 
   ];
   return <Card title="Planned and recorded times">
     <DataTable label="Planned and recorded times" rows={records} rowKey={(record) => record.event} search={false} columns={[
-      { key: "event", label: "Event", render: (record) => record.event },
-      { key: "planned", label: "Planned", render: (record) => record.planned },
-      { key: "actual", label: "Recorded", render: (record) => record.actual },
+      { key: "event", label: "Event", minWidth: "6.5rem", wrap: "words", render: (record) => record.event },
+      { key: "planned", label: "Planned", minWidth: "10rem", wrap: "nowrap", render: (record) => record.planned },
+      { key: "actual", label: "Recorded", minWidth: "10rem", wrap: "nowrap", render: (record) => record.actual },
     ]} />
   </Card>;
 }
@@ -942,16 +948,16 @@ function VisitsTable({ visits, onSiteOnly = false, label = onSiteOnly ? "Vehicle
   return <DataTable label={label} rows={rows} rowKey={({ visit }) => visit.id}
     placeholder="Search visits" empty={onSiteOnly ? "No vehicles on site." : "No matching visits."}
     columns={[
-      { key: "reference", label: "Visit", sortValue: ({ reference }) => reference, render: ({ visit }) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "visit", visit.id)} variant="ghost">{visit.reference}</ActionLink> },
-      { key: "plate", label: "Registration", render: ({ visit }) => visit.registration, sortValue: ({ visit }) => visit.registration },
-      { key: "purpose", label: "Purpose", render: ({ visit }) => purposeLabels[visit.purpose], sortValue: ({ visit }) => purposeLabels[visit.purpose] },
-      { key: "orderLoad", label: "Order / load" },
-      { key: "scheduled", label: "Planned arrival", render: ({ load }) => load ? when(load.scheduledAt) : "—", sortValue: ({ load }) => load?.scheduledAt ?? "" },
-      { key: "arrival", label: "Actual arrival", render: ({ visit }) => when(visit.arrivedAt), sortValue: ({ visit }) => visit.arrivedAt },
-      { key: "departure", label: "Departure", render: ({ visit }) => visit.departedAt ? when(visit.departedAt) : "—", sortValue: ({ visit }) => visit.departedAt ?? "" },
-      { key: "turnaround", label: "Turnaround", sortValue: ({ minutes }) => minutes ?? -1, render: ({ minutes }) => minutes === null ? "—" : minutes + " min" },
-      { key: "status", label: "Status", sortValue: ({ status }) => status, render: ({ visit, status }) => <Badge tone={visit.departedAt ? "positive" : visit.reviewStatus === "pending" ? "warning" : "neutral"}>{status}</Badge> },
-      { key: "notes", label: "Register notes", render: ({ visit }) => visit.notes ? <span style={{ whiteSpace: "pre-wrap" }}>{visit.notes}</span> : "—", sortValue: ({ visit }) => visit.notes ?? "" },
+      { key: "reference", label: "Visit", minWidth: "6.25rem", wrap: "nowrap", sortValue: ({ reference }) => reference, render: ({ visit }) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "visit", visit.id)} variant="ghost">{visit.reference}</ActionLink> },
+      { key: "plate", label: "Registration", minWidth: "7rem", wrap: "nowrap", render: ({ visit }) => visit.registration, sortValue: ({ visit }) => visit.registration },
+      { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words", render: ({ visit }) => purposeLabels[visit.purpose], sortValue: ({ visit }) => purposeLabels[visit.purpose] },
+      { key: "orderLoad", label: "Order / load", minWidth: "9rem", wrap: "nowrap" },
+      { key: "scheduled", label: "Planned arrival", minWidth: "10rem", wrap: "nowrap", render: ({ load }) => load ? when(load.scheduledAt) : "—", sortValue: ({ load }) => load?.scheduledAt ?? "" },
+      { key: "arrival", label: "Actual arrival", minWidth: "10rem", wrap: "nowrap", render: ({ visit }) => when(visit.arrivedAt), sortValue: ({ visit }) => visit.arrivedAt },
+      { key: "departure", label: "Departure", minWidth: "10rem", wrap: "nowrap", render: ({ visit }) => visit.departedAt ? when(visit.departedAt) : "—", sortValue: ({ visit }) => visit.departedAt ?? "" },
+      { key: "turnaround", label: "Turnaround", minWidth: "7rem", wrap: "nowrap", sortValue: ({ minutes }) => minutes ?? -1, render: ({ minutes }) => minutes === null ? "—" : minutes + " min" },
+      { key: "status", label: "Status", minWidth: "10rem", wrap: "nowrap", sortValue: ({ status }) => status, render: ({ visit, status }) => <Badge tone={visit.departedAt ? "positive" : visit.reviewStatus === "pending" ? "warning" : "neutral"}>{status}</Badge> },
+      { key: "notes", label: "Register notes", minWidth: "min(68vw, 23rem)", wrap: "words", render: ({ visit }) => visit.notes ? <span style={{ whiteSpace: "pre-wrap" }}>{visit.notes}</span> : "—", sortValue: ({ visit }) => visit.notes ?? "" },
       { key: "action", label: "Action", render: ({ visit }) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "onSite", visit.id)} variant="secondary">{visit.departedAt ? "View record" : "Record departure"}</ActionLink> },
     ]} />;
 }
@@ -984,12 +990,12 @@ function VehicleDirectory({ visits, initialView }: { visits: VehicleVisit[]; ini
     {initialView === "plant" && <EquipmentRegister />}
     {(initialView === "plant" || initialView === "services") && <Card title={initialView === "plant" ? "Scheduled plant movements" : "Scheduled service visits"}>
       <DataTable label={initialView === "plant" ? "Scheduled plant movements" : "Scheduled service visits"} rows={planned} rowKey={(load) => load.id} placeholder="Search scheduled visits" empty="No matching scheduled visits." columns={[
-        { key: "reference", label: "Load", render: (load) => <ActionLink href={page(gate, initialView === "plant" ? "equipment" : "load", load.id)} variant="ghost">{load.reference}</ActionLink>, sortValue: (load) => load.reference },
-        { key: "when", label: "Expected arrival", render: (load) => when(load.scheduledAt), sortValue: (load) => load.scheduledAt },
-        { key: "purpose", label: "Purpose", render: (load) => purposeLabels[load.purpose], sortValue: (load) => purposeLabels[load.purpose] },
-        { key: "gate", label: "Gate" },
-        { key: "location", label: "Unloading or service location", render: (load) => load.routing === "approved" ? load.unloadingLocation : "—", sortValue: (load) => load.routing === "approved" ? load.unloadingLocation : "" },
-        { key: "routing", label: "Routing", render: (load) => gateRouting(load) },
+        { key: "reference", label: "Load", minWidth: "5.5rem", wrap: "nowrap", render: (load) => <ActionLink href={page(gate, initialView === "plant" ? "equipment" : "load", load.id)} variant="ghost">{load.reference}</ActionLink>, sortValue: (load) => load.reference },
+        { key: "when", label: "Expected arrival", minWidth: "10rem", wrap: "nowrap", render: (load) => when(load.scheduledAt), sortValue: (load) => load.scheduledAt },
+        { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words", render: (load) => purposeLabels[load.purpose], sortValue: (load) => purposeLabels[load.purpose] },
+        { key: "gate", label: "Gate", wrap: "nowrap" },
+        { key: "location", label: "Unloading or service location", minWidth: "14rem", wrap: "words", render: (load) => load.routing === "approved" ? load.unloadingLocation : "—", sortValue: (load) => load.routing === "approved" ? load.unloadingLocation : "" },
+        { key: "routing", label: "Routing", minWidth: "10rem", wrap: "nowrap", render: (load) => gateRouting(load) },
         { key: "action", label: "Action", render: (load) => <ActionLink href={page(gate, "load", load.id)} variant="secondary">{load.routing === "approved" ? "Open load" : "View routing"}</ActionLink> },
       ]} />
     </Card>}
@@ -1098,11 +1104,11 @@ function EquipmentRegister() {
   const hires = data.orders.filter((order) => order.projectId === projectId && isPlantHire(order));
   return <Card title="Equipment hire">
     <DataTable label="Equipment hire" rows={hires} rowKey={(order) => order.id} empty="No equipment hire records yet." columns={[
-      { key: "equipment", label: "Equipment", sortValue: (order) => order.items[0].material, render: (order) => <ActionLink href={page(gate, "equipment", order.id)} variant="ghost">{order.items[0].material}</ActionLink> },
-      { key: "reference", label: "Reference", sortValue: (order) => order.reference, render: (order) => order.reference },
-      { key: "status", label: "Status", render: (order) => <Badge>{order.status === "completed" ? "Completed" : "Hire scheduled"}</Badge> },
-      { key: "rate", label: "Rate", sortValue: (order) => order.items[0].unitPrice, render: (order) => gbp(order.items[0].unitPrice) + "/week" },
-      { key: "cost", label: "Estimated cost", sortValue: orderValue, render: (order) => gbp(orderValue(order)) },
+      { key: "equipment", label: "Equipment", minWidth: "min(36vw, 12rem)", wrap: "words", sortValue: (order) => order.items[0].material, render: (order) => <ActionLink href={page(gate, "equipment", order.id)} variant="ghost">{order.items[0].material}</ActionLink> },
+      { key: "reference", label: "Reference", minWidth: "6.5rem", wrap: "nowrap", sortValue: (order) => order.reference, render: (order) => order.reference },
+      { key: "status", label: "Status", minWidth: "8.5rem", wrap: "nowrap", render: (order) => <Badge>{order.status === "completed" ? "Completed" : "Hire scheduled"}</Badge> },
+      { key: "rate", label: "Rate", minWidth: "8rem", wrap: "nowrap", sortValue: (order) => order.items[0].unitPrice, render: (order) => gbp(order.items[0].unitPrice) + "/week" },
+      { key: "cost", label: "Estimated cost", minWidth: "8rem", wrap: "nowrap", sortValue: orderValue, render: (order) => gbp(orderValue(order)) },
       { key: "action", label: "Action", render: (order) => <ActionLink href={page(gate, "equipment", order.id)} variant="secondary">View hire</ActionLink> },
     ]} />
   </Card>;

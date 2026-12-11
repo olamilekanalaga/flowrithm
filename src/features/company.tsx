@@ -84,14 +84,14 @@ function CompanyDashboard({ demo }: { demo: Demo }) {
       ? <ActionLink variant="secondary" href={companyPath("main-manager", "approvals")}>Review employee approvals</ActionLink>
       : undefined}>
       {projects.length ? <DataTable
-        rows={projects} rowKey={project => project.id} search placeholder="Search projects"
+        rows={projects} rowKey={project => project.id} label="Registered projects" search placeholder="Search projects"
         columns={[
-          { key: "name", label: "Project", sortValue: project => project.name, render: project =>
+          { key: "name", label: "Project", minWidth: 120, wrap: "words", sortValue: project => project.name, render: project =>
             <strong>{project.name}</strong> },
-          { key: "location", label: "Location", sortValue: project => project.location, render: project => project.location },
-          { key: "status", label: "Subscription", sortValue: project => companySubscription(demo, project.id)?.status ?? "",
+          { key: "location", label: "Location", minWidth: 96, wrap: "words", sortValue: project => project.location },
+          { key: "status", label: "Subscription", minWidth: 108, wrap: "nowrap", sortValue: project => companySubscription(demo, project.id)?.status ?? "",
             render: project => stateBadge(companySubscription(demo, project.id)?.status) },
-          { key: "open", label: "Workspace", render: project => <OpenProjectButton demo={demo} project={project}
+          { key: "open", label: "Workspace", minWidth: 118, wrap: "nowrap", render: project => <OpenProjectButton demo={demo} project={project}
             href={companyPath("main-manager", "project", project.id)}>Open project</OpenProjectButton> },
         ]} />
         : <EmptyState title="No registered projects" description="Create a project to start a separate workspace."
@@ -117,19 +117,20 @@ function CompanyOverview({ demo, standalone = true }: { demo: Demo; standalone?:
   return <div className="stack">
     {standalone && <PageTitle title="Operational overview" />}
     <Card title={standalone ? "Project records" : "Operational overview"}>
-      <DataTable rows={records} rowKey={project => project.id} search={standalone} empty="No project records."
+      <DataTable rows={records} rowKey={project => project.id} label={standalone ? "Project records" : "Operational overview"}
+        search={standalone} empty="No project records."
         columns={[
-          { key: "name", label: "Project", sortValue: project => project.name },
-          { key: "expected", label: "Expected loads" },
-          { key: "exceptions", label: "Open exceptions" },
-          { key: "committed", label: "Order value", sortValue: project => project.committed, render: project => gbp(project.committed) },
-          { key: "paid", label: "Paid invoices", sortValue: project => project.paid, render: project => gbp(project.paid) },
-          ...(standalone ? [{ key: "open", label: "Workspace", render: (project: Project) => <OpenProjectButton demo={demo} project={project}
+          { key: "name", label: "Project", minWidth: 120, wrap: "words", sortValue: project => project.name },
+          { key: "expected", label: "Expected loads", minWidth: 94, wrap: "nowrap" },
+          { key: "exceptions", label: "Open exceptions", minWidth: 104, wrap: "nowrap" },
+          { key: "committed", label: "Order value", minWidth: 100, wrap: "nowrap", sortValue: project => project.committed, render: project => gbp(project.committed) },
+          { key: "paid", label: "Paid invoices", minWidth: 100, wrap: "nowrap", sortValue: project => project.paid, render: project => gbp(project.paid) },
+          ...(standalone ? [{ key: "open", label: "Workspace", minWidth: 118, wrap: "nowrap" as const, render: (project: Project) => <OpenProjectButton demo={demo} project={project}
             href={companyPath("site-manager", "dashboard")}>Open project</OpenProjectButton> }] : []),
         ]} />
     </Card>
     <div className="detail-grid">
-      <RecordsBarChart title="Order value by project" subtitle="Excluding VAT"
+      <RecordsBarChart title="Order value by project" allowPie subtitle="Excluding VAT"
         data={records.map(project => ({ label: project.name, value: project.committed }))} formatValue={gbp} empty="No confirmed purchase orders." />
       <RecordsDonutChart title="Project subscriptions" data={subscriptions} empty="No registered projects." />
     </div>
@@ -170,8 +171,8 @@ function CreateProject({ demo }: { demo: Demo }) {
     <Card title="Project details">
       <form onSubmit={submit} className="stack">
         <div className="form-grid">
-          <Field label="Project name"><input name="name" placeholder="Mill Lane Depot" required maxLength={120} /></Field>
-          <Field label="Location"><input name="location" placeholder="Mill Lane, Leeds" required maxLength={120} /></Field>
+          <Field label="Project name"><input name="name" placeholder="Bridge Access Yard" required maxLength={120} /></Field>
+          <Field label="Location"><input name="location" placeholder="Leeds" required maxLength={120} /></Field>
         </div>
         {error && <Notice title="Project could not be created" tone="negative">{error}</Notice>}
         <div className="actions">
@@ -235,7 +236,7 @@ function SubscriptionPage({ demo, project }: { demo: Demo; project: Project }) {
       subtitle={project.name} eyebrow="Company billing" />
     <div className="detail-grid">
       <Card title="Subscription summary">
-        <DetailList items={[
+        <DetailList label="Subscription summary" items={[
           { label: "Project", value: project.name }, { label: "Billed to", value: demo.data.company.name },
           { label: "Subscription", value: stateBadge(current?.status) },
           { label: "Monthly subscription", value: `${gbp(amount)} / month` },
@@ -339,7 +340,7 @@ function ApprovalQueue({ demo, role, selected }: { demo: Demo; role: CompanyRole
       { label: "Approved access", value: scoped.filter(member => member.status === "approved").length },
       { label: "Action required", value: scoped.filter(member => member.status === "action-required").length },
     ]} />
-    <Card title="Requests">
+    <Card title="Requests" className="employee-approvals [&_.table-scroll_:is(th,td):first-child]:static! [&_.table-scroll_:is(th,td):first-child]:shadow-none!">
       <div className="form-grid">
         {role === "main-manager" && <Field label="Project"><select value={projectFilter} onChange={event => setProjectFilter(event.target.value)}>
           <option value="">All registered projects</option>
@@ -350,17 +351,21 @@ function ApprovalQueue({ demo, role, selected }: { demo: Demo; role: CompanyRole
           <option value="approved">Approved</option><option value="action-required">Action required</option><option value="rejected">Declined</option>
         </select></Field>
       </div>
-      <DataTable rows={display} rowKey={member => member.id} search placeholder="Search name or email"
+      <DataTable rows={display} rowKey={member => member.id} label="Employee requests" search placeholder="Search name or email"
         empty="No employee requests match these filters."
         columns={[
-          { key: "name", label: "Applicant", sortValue: member => member.name, render: member => <div>
-            <strong>{member.name}</strong><div className="text-xs text-neutral-600">{member.email}</div>
+          { key: "name", label: "Applicant", minWidth: 194, wrap: "words", sortValue: member => member.name, render: member => <div>
+            <strong>{member.name}</strong><span className="block whitespace-nowrap text-xs text-neutral-600">{member.email}</span>
           </div> },
-          { key: "project", label: "Project", render: member => projects.find(project => project.id === member.projectId)?.name ?? "—" },
-          { key: "requestedRole", label: "Requested role", render: member => roleLabels[member.requestedRole] },
-          { key: "status", label: "Status", sortValue: member => member.status, render: member => stateBadge(member.status) },
-          { key: "open", label: "Access request", render: member => <ActionLink variant="secondary"
-            href={companyPath(role, "review-employee", member.id)}>Review {member.name}</ActionLink> },
+          { key: "projectId", label: "Project", minWidth: 126, wrap: "words",
+            sortValue: member => projects.find(project => project.id === member.projectId)?.name ?? "",
+            render: member => projects.find(project => project.id === member.projectId)?.name ?? "—" },
+          { key: "requestedRole", label: "Requested role", minWidth: 136, wrap: "words",
+            sortValue: member => roleLabels[member.requestedRole], render: member => roleLabels[member.requestedRole] },
+          { key: "status", label: "Status", minWidth: 106, wrap: "nowrap",
+            sortValue: member => member.status, render: member => stateBadge(member.status) },
+          { key: "open", label: "Access request", minWidth: 104, wrap: "nowrap", render: member => <ActionLink variant="secondary"
+            href={companyPath(role, "review-employee", member.id)}>Review<span className="sr-only"> {member.name}</span></ActionLink> },
         ]} />
     </Card>
   </div>;
@@ -508,17 +513,21 @@ function ReviewEmployee({ demo, role, member, project }: { demo: Demo; role: Com
           </select></Field>
           {visibleKinds.length > 0 && <fieldset className="stack min-w-0">
             <legend className="mb-2 font-medium">Document review</legend>
-            {visibleKinds.map(kind => {
-              const document = documents.find(record => record.kind === kind);
-              return document ? <Field key={kind} label={documentLabels[kind]}
-                hint={document.expiresOn ? `Demo placeholder · expires ${formatDate(document.expiresOn)}` : "Demo placeholder"}>
-                <select value={statuses[kind] ?? document.status}
-                  onChange={event => setStatuses(current => ({ ...current, [kind]: event.target.value as ProfileDocument["status"] }))}>
-                  <option value="pending">Pending</option><option value="verified">Verified</option>
-                  <option value="action-required">Action required</option>
-                </select>
-              </Field> : <p key={kind} className="text-sm">{documentLabels[kind]} <Badge tone="warning">Missing</Badge></p>;
-            })}
+            <DataTable label="Document review" search={false}
+              rows={visibleKinds.map(kind => ({ kind, document: documents.find(record => record.kind === kind) }))}
+              rowKey={row => row.kind}
+              columns={[
+                { key: "kind", label: "Document", minWidth: 116, wrap: "words", render: ({ kind, document }) =>
+                  <>{documentLabels[kind]}{document && <span className="block text-xs text-neutral-600">Demo placeholder</span>}</> },
+                { key: "expiresOn", label: "Expires", minWidth: 94, wrap: "nowrap", render: ({ document }) =>
+                  document?.expiresOn ? formatDate(document.expiresOn) : "—" },
+                { key: "status", label: "Review", minWidth: 142, wrap: "nowrap", render: ({ kind, document }) =>
+                  document ? <select aria-label={`Review ${documentLabels[kind]}`} value={statuses[kind] ?? document.status}
+                    onChange={event => setStatuses(current => ({ ...current, [kind]: event.target.value as ProfileDocument["status"] }))}>
+                    <option value="pending">Pending</option><option value="verified">Verified</option>
+                    <option value="action-required">Action required</option>
+                  </select> : <Badge tone="warning">Missing</Badge> },
+              ]} />
           </fieldset>}
           {decision === "reject" && <Notice title="Decline this access request?" tone="warning">
             {member.name} will have no access to this project.
@@ -642,7 +651,7 @@ function SiteDashboard({ demo, project }: { demo: Demo; project: Project }) {
         ]} />
     </Card>
     <div className="detail-grid">
-      <RecordsBarChart title="Scheduled loads by purpose" data={countLabels(loads.map(load => purposeLabels[load.purpose]))}
+      <RecordsBarChart title="Scheduled loads by purpose" allowPie data={countLabels(loads.map(load => purposeLabels[load.purpose]))}
         empty="No scheduled deliveries." />
       <RecordsDonutChart title="Today's load status" data={countLabels(today.map(load => statusLabel(load.status)))}
         empty="No deliveries scheduled today." />

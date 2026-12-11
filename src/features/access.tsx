@@ -634,8 +634,8 @@ function ApplicantProfile({ demo, member, project }: { demo: Demo; member: Membe
     </div>
     <Card title="Documents">
       <DataTable label="Submitted documents" rows={person.documents} rowKey={document => document.id} search={false} empty="No documents submitted." columns={[
-        { key: "kind", label: "Document", render: document => documentLabels[document.kind] },
-        { key: "expiresOn", label: "Expiry", render: document => document.expiresOn ? formatDate(document.expiresOn) : "—" },
+        { key: "kind", label: "Document", minWidth: 140, wrap: "words", render: document => documentLabels[document.kind] },
+        { key: "expiresOn", label: "Expiry", wrap: "nowrap", render: document => document.expiresOn ? formatDate(document.expiresOn) : "—" },
         { key: "status", label: "Status", render: document => <Badge tone={document.status === "verified" ? "positive" : "warning"}>
           {document.status === "verified" ? "Verified" : document.status === "action-required" ? "Action required" : "Pending"}
         </Badge> },

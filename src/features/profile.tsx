@@ -217,11 +217,11 @@ function Activity({ data, profile, membership, category }: ProfileContext & { ca
         </Card>
       )}
       <Card>
-        <DataTable rows={rows} rowKey={(record) => record.id} placeholder={copy.search} empty={copy.empty} columns={[
-          { key: "label", label: "Record" },
+        <DataTable label="Personal activity records" rows={rows} rowKey={(record) => record.id} placeholder={copy.search} empty={copy.empty} columns={[
+          { key: "label", label: "Record", minWidth: 148, wrap: "words" },
           { key: "reference", label: "Reference" },
-          { key: "project", label: "Project", sortValue: (record) => projectName(data, record.projectId), render: (record) => projectName(data, record.projectId) },
-          { key: "createdAt", label: "Recorded", sortValue: (record) => record.createdAt, render: (record) => eventTime(record.createdAt) },
+          { key: "project", label: "Project", minWidth: 128, wrap: "words", sortValue: (record) => projectName(data, record.projectId), render: (record) => projectName(data, record.projectId) },
+          { key: "createdAt", label: "Recorded", minWidth: 136, wrap: "nowrap", sortValue: (record) => record.createdAt, render: (record) => eventTime(record.createdAt) },
         ]} />
       </Card>
     </div>
@@ -246,9 +246,9 @@ function Documents({ data, profile }: ProfileContext) {
   return (
     <Card subtitle="Demo document metadata">
       <DataTable label="My documents" rows={rows} rowKey={(document) => document.id} search={false} empty="No documents requested" columns={[
-        { key: "title", label: "Document" },
+        { key: "title", label: "Document", minWidth: 140, wrap: "words" },
         { key: "required", label: "Requested", render: (document) => document.required ? "Yes" : "Optional" },
-        { key: "expiresOn", label: "Expiry", sortValue: (document) => document.expiresOn ?? "", render: (document) => date(document.expiresOn) },
+        { key: "expiresOn", label: "Expiry", wrap: "nowrap", sortValue: (document) => document.expiresOn ?? "", render: (document) => date(document.expiresOn) },
         { key: "statusLabel", label: "Status", sortValue: (document) => document.statusLabel, render: (document) => (
           <Badge tone={document.verified ? "positive" : "warning"}>{document.statusLabel}</Badge>
         ) },

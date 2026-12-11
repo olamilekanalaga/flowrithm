@@ -162,10 +162,10 @@ function ReceivingDashboard({ data, projectId }: { data: DemoData; projectId: st
           search={false}
           rowKey={(row) => row.visit.id}
           columns={[
-            { key: "load", label: "Load", sortValue: deliveryLabel, render: (row) => <ActionLink href={href("supervisor", "approve", row.visit.id)} variant="ghost">{deliveryLabel(row)}</ActionLink> },
-            { key: "expected", label: "Expected", sortValue: (row) => row.delivery.quantity, render: (row) => quantity(row.delivery.quantity, row.item.unit) },
-            { key: "arrival", label: "Gate arrival", sortValue: (row) => row.visit.arrivedAt, render: (row) => dateTime(row.visit.arrivedAt) },
-            { key: "state", label: "Status", render: () => <Badge>Review required</Badge> },
+            { key: "load", label: "Load", minWidth: 152, wrap: "nowrap", sortValue: deliveryLabel, render: (row) => <ActionLink href={href("supervisor", "approve", row.visit.id)} variant="ghost">{deliveryLabel(row)}</ActionLink> },
+            { key: "expected", label: "Expected", minWidth: 106, wrap: "nowrap", sortValue: (row) => row.delivery.quantity, render: (row) => quantity(row.delivery.quantity, row.item.unit) },
+            { key: "arrival", label: "Gate arrival", minWidth: 176, wrap: "nowrap", sortValue: (row) => row.visit.arrivedAt, render: (row) => dateTime(row.visit.arrivedAt) },
+            { key: "state", label: "Status", minWidth: 146, wrap: "nowrap", render: () => <Badge>Review required</Badge> },
           ]}
           empty="No goods receipts awaiting approval."
         />
@@ -178,10 +178,10 @@ function ReceivingDashboard({ data, projectId }: { data: DemoData; projectId: st
       <Card title="Recent receipts"><ReceiptTable entries={recent} search={false} empty="No goods receipts recorded." /></Card>
       <Card title="Upcoming loads">
         <DataTable label="Upcoming material loads" rows={upcoming} search={false} rowKey={(load) => load.id} empty="No upcoming material deliveries." columns={[
-          { key: "reference", label: "Load" },
-          { key: "scheduledAt", label: "Expected", render: (load) => dateTime(load.scheduledAt) },
-          { key: "unloadingLocation", label: "Location" },
-          { key: "routing", label: "Status", render: (load) => <Badge>{load.routing === "approved" ? "Scheduled" : "Routing pending"}</Badge> },
+          { key: "reference", label: "Load", minWidth: 106, wrap: "nowrap" },
+          { key: "scheduledAt", label: "Expected", minWidth: 176, wrap: "nowrap", sortValue: (load) => load.scheduledAt, render: (load) => dateTime(load.scheduledAt) },
+          { key: "unloadingLocation", label: "Location", minWidth: 204, wrap: "words" },
+          { key: "routing", label: "Status", minWidth: 146, wrap: "nowrap", render: (load) => <Badge>{load.routing === "approved" ? "Scheduled" : "Routing pending"}</Badge> },
         ]} />
       </Card>
       <div className="actions">
@@ -279,7 +279,7 @@ function ReceiptApproval({ data, source }: { data: DemoData; source: ReceiptSour
         {hasException && <Notice title={draft.shortage ? quantity(draft.shortage, item.unit) + " short" : "Receiving exception"} tone="warning" />}
         {error && <p role="alert">{error}</p>}
         <Card title="Receipt summary">
-          <DetailList items={[
+          <DetailList label="Receipt summary" items={[
             { label: "Scheduled", value: quantity(delivery.quantity, item.unit) },
             { label: "Delivered", value: quantity(draft.delivered, item.unit) },
             { label: "Accepted", value: quantity(draft.accepted, item.unit) },
@@ -311,7 +311,7 @@ function ReceiptApproval({ data, source }: { data: DemoData; source: ReceiptSour
           </Card>
           <div className="stack">
             <Card title="Gate and order context">
-              <DetailList items={[
+              <DetailList label="Gate and order context" items={[
                 { label: "Supplier", value: supplierName(data, order.supplierId) },
                 { label: "Material", value: item.material },
                 { label: "Ordered for " + delivery.reference, value: quantity(delivery.quantity, item.unit) },
@@ -344,11 +344,11 @@ function ReceiptTable({ entries, search = true, empty = "No receipts match these
     placeholder="Search order, receipt or plate"
     empty={empty}
     columns={[
-      { key: "receipt", label: "Receipt", sortValue: ({ receipt }) => receipt.reference, render: ({ receipt }) => <ActionLink href={href("supervisor", "receipt", receipt.id)} variant="ghost">{receipt.reference}</ActionLink> },
-      { key: "load", label: "Order and load", sortValue: deliveryLabel, render: deliveryLabel },
-      { key: "plate", label: "Vehicle", sortValue: ({ visit }) => visit.registration, render: ({ visit }) => visit.registration },
-      { key: "accepted", label: "Accepted", sortValue: ({ receipt }) => receipt.accepted, render: ({ receipt, item }) => quantity(receipt.accepted, item.unit) },
-      { key: "status", label: "Status", sortValue: ({ receipt }) => receipt.status, render: ({ receipt }) => receipt.status === "exception" ? <Badge tone="warning">Exception recorded</Badge> : <Badge>Approved</Badge> },
+      { key: "receipt", label: "Receipt", minWidth: 118, wrap: "nowrap", sortValue: ({ receipt }) => receipt.reference, render: ({ receipt }) => <ActionLink href={href("supervisor", "receipt", receipt.id)} variant="ghost">{receipt.reference}</ActionLink> },
+      { key: "load", label: "Order and load", minWidth: 152, wrap: "nowrap", sortValue: deliveryLabel, render: deliveryLabel },
+      { key: "plate", label: "Vehicle", minWidth: 114, wrap: "nowrap", sortValue: ({ visit }) => visit.registration, render: ({ visit }) => visit.registration },
+      { key: "accepted", label: "Accepted", minWidth: 106, wrap: "nowrap", sortValue: ({ receipt }) => receipt.accepted, render: ({ receipt, item }) => quantity(receipt.accepted, item.unit) },
+      { key: "status", label: "Status", minWidth: 160, wrap: "nowrap", sortValue: ({ receipt }) => receipt.status, render: ({ receipt }) => receipt.status === "exception" ? <Badge tone="warning">Exception recorded</Badge> : <Badge>Approved</Badge> },
     ]}
   />;
 }
@@ -380,7 +380,7 @@ function ReceiptDetails({ entry, data }: { entry: ReceiptEntry; data: DemoData }
       <PageTitle title={"Receipt " + receipt.reference} subtitle={deliveryLabel(entry)} />
       <div className="detail-grid">
         <Card title="Received quantity">
-          <DetailList items={[
+          <DetailList label="Received quantities" items={[
             { label: "Scheduled", value: quantity(delivery.quantity, item.unit) },
             { label: "Delivered", value: quantity(receipt.delivered, item.unit) },
             { label: "Accepted", value: quantity(receipt.accepted, item.unit) },
@@ -393,7 +393,7 @@ function ReceiptDetails({ entry, data }: { entry: ReceiptEntry; data: DemoData }
           ]} />
         </Card>
         <Card title="Source records">
-          <DetailList items={[
+          <DetailList label="Receipt source records" items={[
             { label: "Purchase order", value: order.reference },
             { label: "Scheduled load", value: delivery.reference },
             { label: "Gate visit", value: visit.reference },
@@ -418,11 +418,11 @@ function ReceiptDetails({ entry, data }: { entry: ReceiptEntry; data: DemoData }
 
 function InvoiceTable({ data, invoices, search = true, empty = "No supplier invoices match these filters." }: { data: DemoData; invoices: Invoice[]; search?: boolean; empty?: string }) {
   return <DataTable label="Supplier invoices" rows={invoices} rowKey={(invoice) => invoice.id} search={search} placeholder="Search invoices" empty={empty} columns={[
-    { key: "reference", label: "Invoice", sortValue: (invoice) => invoice.reference, render: (invoice) => <ActionLink href={href("finance", "reconcile", invoice.id)} variant="ghost">{invoice.reference}</ActionLink> },
-    { key: "supplier", label: "Supplier", sortValue: (invoice) => supplierName(data, invoice.supplierId), render: (invoice) => supplierName(data, invoice.supplierId) },
-    { key: "issuedAt", label: "Received", sortValue: (invoice) => invoice.issuedAt, render: (invoice) => formatDate(invoice.issuedAt) },
-    { key: "net", label: "Net excl. VAT", sortValue: invoiceValue, render: (invoice) => gbp(invoiceValue(invoice)) },
-    { key: "status", label: "Status", sortValue: (invoice) => invoiceStatus(data, invoice).label, render: (invoice) => {
+    { key: "reference", label: "Invoice", minWidth: 125, wrap: "nowrap", sortValue: (invoice) => invoice.reference, render: (invoice) => <ActionLink href={href("finance", "reconcile", invoice.id)} variant="ghost">{invoice.reference}</ActionLink> },
+    { key: "supplier", label: "Supplier", minWidth: 196, wrap: "words", sortValue: (invoice) => supplierName(data, invoice.supplierId), render: (invoice) => supplierName(data, invoice.supplierId) },
+    { key: "issuedAt", label: "Received", minWidth: 138, wrap: "nowrap", sortValue: (invoice) => invoice.issuedAt, render: (invoice) => formatDate(invoice.issuedAt) },
+    { key: "net", label: "Net excl. VAT", minWidth: 134, wrap: "nowrap", sortValue: invoiceValue, render: (invoice) => gbp(invoiceValue(invoice)) },
+    { key: "status", label: "Status", minWidth: 210, wrap: "nowrap", sortValue: (invoice) => invoiceStatus(data, invoice).label, render: (invoice) => {
       const status = invoiceStatus(data, invoice);
       return <Badge tone={status.tone}>{status.label}</Badge>;
     } },
@@ -609,7 +609,7 @@ function InvoiceRegistration({ data, entries, projectId, selected }: { data: Dem
                   {available.map((row) => <option key={row.receipt.id} value={row.receipt.id}>{row.receipt.reference} · {deliveryLabel(row)}</option>)}
                 </select>
               </Field>
-              <div className="mt-3"><DetailList items={[
+              <div className="mt-3"><DetailList label="Linked purchase order and load" items={[
                 { label: "Purchase order", value: entry.order.reference },
                 { label: "Scheduled load", value: entry.delivery.reference },
                 { label: "Accepted quantity", value: quantity(entry.receipt.accepted, entry.item.unit) },
@@ -617,7 +617,7 @@ function InvoiceRegistration({ data, entries, projectId, selected }: { data: Dem
               <div className="actions mt-3"><ActionLink href={href("supervisor", "receipt", entry.receipt.id)} variant="secondary">View accepted receipt</ActionLink></div>
             </Card>
             <Card title="Invoice totals">
-              <DetailList items={[{ label: "Net", value: gbp(estimate) }, { label: "VAT", value: gbp(vat) }, { label: "Invoice total", value: gbp(estimate + vat) }]} />
+              <DetailList label="Invoice totals" items={[{ label: "Net", value: gbp(estimate) }, { label: "VAT", value: gbp(vat) }, { label: "Invoice total", value: gbp(estimate + vat) }]} />
             </Card>
           </div>
         </div>
@@ -637,6 +637,16 @@ function matchRows(invoice: Invoice, entry?: ReceiptEntry) {
   ];
 }
 
+function InvoiceMatchTable({ rows }: { rows: ReturnType<typeof matchRows> }) {
+  return <DataTable label="Invoice match records" rows={rows} rowKey={(row) => row.id} search={false} columns={[
+    { key: "source", label: "Source", minWidth: 152, wrap: "words", render: (row) => row.source },
+    { key: "record", label: "Record", minWidth: 165, wrap: "nowrap", render: (row) => row.record },
+    { key: "quantity", label: "Quantity", minWidth: 105, wrap: "nowrap", render: (row) => row.quantity },
+    { key: "rate", label: "Unit price", minWidth: 122, wrap: "nowrap", render: (row) => row.rate },
+    { key: "net", label: "Net", minWidth: 120, wrap: "nowrap", render: (row) => row.net },
+  ]} />;
+}
+
 function Reconcile({ data, invoice, entry }: { data: DemoData; invoice: Invoice; entry?: ReceiptEntry }) {
   const difference = variance(data, invoice);
   const mismatched = difference !== null && Math.abs(difference) >= 0.01;
@@ -654,20 +664,14 @@ function Reconcile({ data, invoice, entry }: { data: DemoData; invoice: Invoice;
         { label: "Open difference", value: difference === null ? "—" : gbp(Math.abs(difference)), detail: mismatched ? (difference > 0 ? "Invoiced above accepted value" : "Invoiced below accepted value") : (difference === 0 ? "Three-way match cleared" : "Pending source record") },
       ]} />
       <Card title="Match detail · excl. VAT">
-        <DataTable label="Invoice match records" rows={rows} rowKey={(row) => row.id} search={false} columns={[
-          { key: "source", label: "Source", render: (row) => row.source },
-          { key: "record", label: "Record", render: (row) => row.record },
-          { key: "quantity", label: "Quantity", render: (row) => row.quantity },
-          { key: "rate", label: "Unit price", render: (row) => row.rate },
-          { key: "net", label: "Net", render: (row) => row.net },
-        ]} />
+        <InvoiceMatchTable rows={rows} />
         <div className="actions mt-3"><ActionLink href={href("finance", "trace", invoice.id)} variant="secondary">View record references and rates</ActionLink></div>
       </Card>
       {mismatched && <Notice title={entry && entry.receipt.accepted !== invoice.quantity ? "Quantity mismatch" : "Rate mismatch"} tone="warning">
         {entry ? quantity(invoice.quantity, unit) + " billed, " + quantity(entry.receipt.accepted, unit) + " accepted for " + entry.delivery.reference + "." : "Review the invoice and receipt."}
       </Notice>}
       {difference === null && <Notice title="Awaiting accepted receipt">Link an approved receipt before clearing the invoice.</Notice>}
-      <Card title="Payment status"><DetailList items={[
+      <Card title="Payment status"><DetailList label="Payment status" items={[
         { label: "Status", value: <Badge tone={status.tone}>{mismatched ? "On hold" : status.label}</Badge> },
         ...(invoice.resolution ? [{ label: "Resolution", value: invoice.resolution }] : []),
         { label: "Paid to date", value: gbp(invoice.status === "paid" ? invoice.paymentAmount ?? payable : 0) },
@@ -683,23 +687,24 @@ function Reconcile({ data, invoice, entry }: { data: DemoData; invoice: Invoice;
 }
 
 function InvoiceTrace({ invoice, entry }: { invoice: Invoice; entry?: ReceiptEntry }) {
-  const rows = matchRows(invoice, entry);
   return (
     <div className="stack">
       <PageTitle title="Source records" subtitle={invoice.reference + (entry ? " · " + entry.delivery.reference : "")} />
-      <div className="detail-grid">
-        {rows.map((row) => <Card title={row.source} key={row.id}>
-          <DetailList items={[{ label: "Record", value: row.record }, { label: "Quantity", value: row.quantity }, { label: "Unit price excl. VAT", value: row.rate }, { label: "Net excl. VAT", value: row.net }]} />
-          {row.id === "order" && entry && <div className="actions mt-3"><ActionLink href={operationRecord("procurement", "orderDetail", entry.order.id)} variant="secondary">Open purchase order</ActionLink></div>}
-          {row.id === "receipt" && entry && <div className="actions mt-3"><ActionLink href={href("supervisor", "receipt", entry.receipt.id)} variant="secondary">Open accepted receipt</ActionLink></div>}
-        </Card>)}
-        {entry && <Card title="Gate visit"><DetailList items={[
+      <Card title="Match detail · excl. VAT">
+        <InvoiceMatchTable rows={matchRows(invoice, entry)} />
+        {entry && <div className="actions mt-3">
+          <ActionLink href={operationRecord("procurement", "orderDetail", entry.order.id)} variant="secondary">Open purchase order</ActionLink>
+          <ActionLink href={href("supervisor", "receipt", entry.receipt.id)} variant="secondary">Open accepted receipt</ActionLink>
+        </div>}
+      </Card>
+      {entry && <Card title="Gate visit" action={<ActionLink href={operationRecord("traffic-marshal", "historyRecord", entry.visit.id)} variant="secondary">Open gate visit</ActionLink>}>
+        <DetailList label="Gate visit" items={[
           { label: "Visit", value: entry.visit.reference },
           { label: "Registration", value: entry.visit.registration },
           { label: "Arrival", value: dateTime(entry.visit.arrivedAt) },
           { label: "Departure", value: dateTime(entry.visit.departedAt) },
-        ]} /><div className="actions mt-3"><ActionLink href={operationRecord("traffic-marshal", "historyRecord", entry.visit.id)} variant="secondary">Open gate visit</ActionLink></div></Card>}
-      </div>
+        ]} />
+      </Card>}
       <div className="actions"><ActionLink href={href("finance", "reconcile", invoice.id)}>Back to reconciliation</ActionLink></div>
     </div>
   );
@@ -761,7 +766,7 @@ function ResolveInvoice({ data, invoice }: { data: DemoData; invoice: Invoice })
             </div>
           </Card>
           <div className="stack">
-            <Card title="Comparison"><DetailList items={[
+            <Card title="Comparison"><DetailList label="Credit note comparison" items={[
               { label: "Invoiced net", value: gbp(original) },
               { label: "Total credit net", value: gbp(invoice.credit + amount) },
               { label: "Adjusted net", value: gbp(original - invoice.credit - amount) },
@@ -819,7 +824,7 @@ function Payment({ data, invoice, resolved }: { data: DemoData; invoice: Invoice
     return <div className="stack">
       <PageTitle title={paid ? "Payment recorded" : "Discrepancy resolved"} subtitle={invoice.reference} />
       {!paid && <Notice title="Three-way match cleared" tone="positive" />}
-      <Card title={paid ? "Payment record" : "Payable balance"}><DetailList items={[
+      <Card title={paid ? "Payment record" : "Payable balance"}><DetailList label={paid ? "Payment record" : "Payable balance"} items={[
         { label: "Supplier", value: supplierName(data, invoice.supplierId) },
         { label: "Adjusted net", value: gbp(invoiceValue(invoice) - invoice.credit) },
         { label: paid ? "Amount paid" : "Amount due", value: gbp(invoice.paymentAmount ?? payable) },
@@ -834,7 +839,7 @@ function Payment({ data, invoice, resolved }: { data: DemoData; invoice: Invoice
       <PageTitle title="Payment" subtitle={invoice.reference + " · " + supplierName(data, invoice.supplierId)} />
       <form className="stack" onSubmit={record}>
         <div className="detail-grid">
-          <Card title="Invoice payment"><DetailList items={[
+          <Card title="Invoice payment"><DetailList label="Invoice payment" items={[
             { label: "Status", value: "Approved · unpaid" },
             { label: "Invoice gross", value: gbp(invoiceValue(invoice) * (1 + (invoice.vatRate ?? 0.2))) },
             { label: "Credit note gross", value: gbp(invoice.credit * (1 + (invoice.vatRate ?? 0.2))) },
@@ -862,11 +867,11 @@ function PaymentHistory({ data, invoices }: { data: DemoData; invoices: Invoice[
     <div className="stack">
       <PageTitle title="Payments" />
       <Card><DataTable label="Supplier payments" rows={paid} rowKey={(invoice) => invoice.id} search placeholder="Search invoice or payment reference" empty="No supplier payments recorded." columns={[
-        { key: "reference", label: "Invoice", render: (invoice) => <ActionLink href={href("finance", "payment", invoice.id)} variant="ghost">{invoice.reference}</ActionLink> },
-        { key: "supplier", label: "Supplier", sortValue: (invoice) => supplierName(data, invoice.supplierId), render: (invoice) => supplierName(data, invoice.supplierId) },
-        { key: "paidAt", label: "Payment date", render: (invoice) => invoice.paidAt ? formatDate(invoice.paidAt) : "—" },
-        { key: "paymentReference", label: "Payment reference" },
-        { key: "paymentAmount", label: "Amount incl. VAT", render: (invoice) => gbp(invoice.paymentAmount ?? moneyRound((invoiceValue(invoice) - invoice.credit) * (1 + (invoice.vatRate ?? 0.2)))) },
+        { key: "reference", label: "Invoice", minWidth: 125, wrap: "nowrap", render: (invoice) => <ActionLink href={href("finance", "payment", invoice.id)} variant="ghost">{invoice.reference}</ActionLink> },
+        { key: "supplier", label: "Supplier", minWidth: 196, wrap: "words", sortValue: (invoice) => supplierName(data, invoice.supplierId), render: (invoice) => supplierName(data, invoice.supplierId) },
+        { key: "paidAt", label: "Payment date", minWidth: 138, wrap: "nowrap", render: (invoice) => invoice.paidAt ? formatDate(invoice.paidAt) : "—" },
+        { key: "paymentReference", label: "Payment reference", minWidth: 163, wrap: "nowrap" },
+        { key: "paymentAmount", label: "Amount incl. VAT", minWidth: 154, wrap: "nowrap", render: (invoice) => gbp(invoice.paymentAmount ?? moneyRound((invoiceValue(invoice) - invoice.credit) * (1 + (invoice.vatRate ?? 0.2)))) },
       ]} /></Card>
       <div className="actions"><ActionLink href={href("finance", "invoices")} variant="secondary">View outstanding invoices</ActionLink></div>
     </div>
@@ -883,14 +888,14 @@ function Budget({ data, projectId, invoices }: { data: DemoData; projectId: stri
         <Card><EmptyState title="No budget recorded" /></Card>
       ) : <>
         <Card title="Spend by category"><DataTable label="Spend by category" rows={rows} rowKey={(row) => row.category} search={false} columns={[
-          { key: "category", label: "Category" },
-          { key: "budget", label: "Budget", sortValue: (row) => row.budget, render: (row) => gbp(row.budget) },
-          { key: "actual", label: "Actual", sortValue: (row) => row.actual, render: (row) => gbp(row.actual) },
-          { key: "remaining", label: "Remaining", sortValue: (row) => row.budget - row.actual, render: (row) => gbp(row.budget - row.actual) },
+          { key: "category", label: "Category", minWidth: 164, wrap: "words" },
+          { key: "budget", label: "Budget", minWidth: 138, wrap: "nowrap", sortValue: (row) => row.budget, render: (row) => gbp(row.budget) },
+          { key: "actual", label: "Actual", minWidth: 138, wrap: "nowrap", sortValue: (row) => row.actual, render: (row) => gbp(row.actual) },
+          { key: "remaining", label: "Remaining", minWidth: 138, wrap: "nowrap", sortValue: (row) => row.budget - row.actual, render: (row) => gbp(row.budget - row.actual) },
         ]} /></Card>
         <Metrics items={[{ label: "Approved project budget", value: gbp(budget) }, { label: "Approved actual spend", value: gbp(spent) }, { label: remaining < 0 ? "Over budget" : "Budget remaining", value: gbp(Math.abs(remaining)) }]} />
         <div className="detail-grid">
-          <RecordsBarChart title="Approved spend by category" data={rows.map((row) => ({ label: row.category, value: row.actual }))} formatValue={gbp} />
+          <RecordsBarChart title="Approved spend by category" data={rows.map((row) => ({ label: row.category, value: row.actual }))} formatValue={gbp} allowPie />
           <RecordsDonutChart title="Budget utilisation" data={[
             { label: "Approved within budget", value: Math.min(spent, budget) },
             { label: "Remaining budget", value: Math.max(0, remaining) },

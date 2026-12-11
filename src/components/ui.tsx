@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { canAccessRole, isRole } from "@/lib/navigation";
 import { useDemoSession } from "@/lib/session";
-import { useId, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useId, useMemo, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "ghost";
 type Tone = "neutral" | "positive" | "warning" | "negative";
@@ -67,11 +67,33 @@ export function Notice({ title, children, tone = "neutral" }: { title: string; c
   return <div className={`notice notice-${tone}`} role={tone === "negative" ? "alert" : undefined}><strong>{title}</strong>{children && <div>{children}</div>}</div>;
 }
 
-export function DetailList({ items }: { items: { label: string; value: ReactNode }[] }) {
-  return <dl className="details">{items.map(({ label, value }) => <div key={label} className="detail-line"><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>;
+export function DetailList({ items, label = "Record details" }: { items: { label: string; value: ReactNode }[]; label?: string }) {
+  return <div className="table-scroll detail-table" role="region" aria-label={`${label} table`} tabIndex={0}>
+    <table aria-label={label}>
+      <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+      <tbody>{items.map(({ label, value }) => <tr key={label}>
+        <th scope="row">{label}</th><td>{value ?? "—"}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
-export type Column<T> = { key: string; label: string; render?: (row: T) => ReactNode; sortValue?: (row: T) => string | number };
+export type Column<T> = {
+  key: string;
+  label: string;
+  render?: (row: T) => ReactNode;
+  sortValue?: (row: T) => string | number;
+  minWidth?: CSSProperties["minWidth"];
+  wrap?: "words" | "nowrap";
+};
+
+function columnStyle<T>({ minWidth, wrap }: Column<T>): CSSProperties {
+  return {
+    minWidth,
+    whiteSpace: wrap === "words" ? "normal" : wrap,
+    overflowWrap: wrap ? "normal" : undefined,
+  };
+}
 function dataValue<T>(row: T, column: Column<T>) {
   return column.sortValue?.(row) ?? (row as Record<string, unknown>)[column.key];
 }
@@ -108,10 +130,10 @@ export function DataTable<T>({ columns, rows, rowKey, search = true, placeholder
     </div>}
     <div className="table-scroll" role="region" aria-label={`${label} table`} tabIndex={0}>
       <table aria-label={label}>
-        <thead><tr>{columns.map(c => <th key={c.key} scope="col" aria-sort={sort?.key === c.key ? sort.direction : undefined}>
+        <thead><tr>{columns.map(c => <th key={c.key} scope="col" style={columnStyle(c)} aria-sort={sort?.key === c.key ? sort.direction : undefined}>
           {c.sortValue || !c.render ? <button className="sort-button" type="button" onClick={() => setSort({ key: c.key, direction: sort?.key === c.key && sort.direction === "ascending" ? "descending" : "ascending" })}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.direction === "ascending" ? " ↑" : " ↓"}</span>}</button> : c.label}
         </th>)}</tr></thead>
-        <tbody>{visible.length ? visible.map(row => <tr key={rowKey(row)}>{columns.map(c => <td key={c.key}>{renderValue(row, c)}</td>)}</tr>) :
+        <tbody>{visible.length ? visible.map(row => <tr key={rowKey(row)}>{columns.map(c => <td key={c.key} style={columnStyle(c)}>{renderValue(row, c)}</td>)}</tr>) :
           <tr><td className="table-empty" colSpan={columns.length}>{empty}</td></tr>}
         </tbody>
       </table>

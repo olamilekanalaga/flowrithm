@@ -193,7 +193,7 @@ function ProjectBudget({ position }: PositionProps) {
       ]} />
       <div className="detail-grid items-start">
         <Card title="Budget position">
-          <DetailList items={[
+          <DetailList label="Budget position" items={[
             { label: "Budget baseline", value: budgetLabel(position) },
             { label: "Spend to date", value: gbp(position.approved) },
             { label: "Commitments still open", value: gbp(position.committed) },
@@ -208,10 +208,10 @@ function ProjectBudget({ position }: PositionProps) {
         />
       </div>
       <Card title="Project expenditure">
-        <DataTable columns={[
+        <DataTable label="Project expenditure" columns={[
           { key: "reference", label: "Invoice", sortValue: (invoice) => invoice.reference },
-          { key: "status", label: "Status" },
-          { key: "value", label: "Invoice value", sortValue: (invoice) => invoiceValue(invoice) - invoice.credit, render: (invoice) => gbp(invoiceValue(invoice) - invoice.credit) },
+          { key: "status", label: "Status", wrap: "nowrap" },
+          { key: "value", label: "Invoice value", wrap: "nowrap", sortValue: (invoice) => invoiceValue(invoice) - invoice.credit, render: (invoice) => gbp(invoiceValue(invoice) - invoice.credit) },
         ]} rows={position.invoices} rowKey={(invoice) => invoice.id} empty="No invoices recorded for this project" search={false} />
       </Card>
       <div className="actions">
@@ -245,13 +245,13 @@ function Commitments({ position }: PositionProps) {
       <Card title="Purchase order position">
         <div className="stack">
           <div className="actions"><Button variant="secondary" aria-pressed={outstandingOnly} onClick={() => setOutstandingOnly(!outstandingOnly)}>{outstandingOnly ? "Include closed balances" : "Show open balances only"}</Button></div>
-          <DataTable rows={rows} rowKey={(row) => row.id} placeholder="Search purchase orders" empty="No orders match these filters" columns={[
+          <DataTable label="Purchase order position" rows={rows} rowKey={(row) => row.id} placeholder="Search purchase orders" empty="No orders match these filters" columns={[
             { key: "reference", label: "Purchase order" },
-            { key: "supplier", label: "Supplier" },
-            { key: "orderedAt", label: "Order date", sortValue: (row) => row.orderedAt, render: (row) => formatDate(row.orderedAt) },
-            { key: "orderedValue", label: "Order value", sortValue: (row) => row.orderedValue, render: (row) => gbp(row.orderedValue) },
-            { key: "acceptedValue", label: "Accepted value", sortValue: (row) => row.acceptedValue, render: (row) => gbp(row.acceptedValue) },
-            { key: "committed", label: "Outstanding", sortValue: (row) => row.committed, render: (row) => gbp(row.committed) },
+            { key: "supplier", label: "Supplier", minWidth: 170, wrap: "words" },
+            { key: "orderedAt", label: "Order date", wrap: "nowrap", sortValue: (row) => row.orderedAt, render: (row) => formatDate(row.orderedAt) },
+            { key: "orderedValue", label: "Order value", wrap: "nowrap", sortValue: (row) => row.orderedValue, render: (row) => gbp(row.orderedValue) },
+            { key: "acceptedValue", label: "Accepted value", wrap: "nowrap", sortValue: (row) => row.acceptedValue, render: (row) => gbp(row.acceptedValue) },
+            { key: "committed", label: "Outstanding", wrap: "nowrap", sortValue: (row) => row.committed, render: (row) => gbp(row.committed) },
           ]} />
         </div>
       </Card>
@@ -357,10 +357,10 @@ function Predictive() {
     <div className="stack">
       <PageTitle title="Predictive intelligence" eyebrow={conceptLabel} />
       <Card title="Candidate signals and evidence">
-        <DataTable rows={predictiveConcepts} rowKey={(row) => row.signal} search={false} columns={[
-          { key: "signal", label: "Potential signal" },
-          { key: "evidence", label: "Evidence needed" },
-          { key: "validation", label: "Validation step" },
+        <DataTable label="Candidate signals and evidence" rows={predictiveConcepts} rowKey={(row) => row.signal} search={false} columns={[
+          { key: "signal", label: "Potential signal", minWidth: 134, wrap: "words" },
+          { key: "evidence", label: "Evidence needed", minWidth: 216, wrap: "words" },
+          { key: "validation", label: "Validation step", minWidth: 200, wrap: "words" },
         ]} />
       </Card>
       <div className="actions"><ActionLink href={path("forecast")} variant="secondary">Back to forecast</ActionLink></div>
@@ -411,8 +411,8 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
             empty={supplierRows.length ? "No scheduled supplier loads have arrived" : "No scheduled supplier loads for this project"}
           />
           <Card title="Scheduled and arrived by supplier">
-            <DataTable rows={supplierRows} rowKey={(row) => row.id} search placeholder="Search suppliers" columns={[
-              { key: "name", label: "Supplier" },
+            <DataTable label="Scheduled and arrived by supplier" rows={supplierRows} rowKey={(row) => row.id} search placeholder="Search suppliers" columns={[
+              { key: "name", label: "Supplier", minWidth: 160, wrap: "words" },
               { key: "scheduled", label: "Scheduled loads" },
               { key: "arrived", label: "Arrived loads" },
             ]} />
@@ -429,11 +429,11 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
             empty={complete.length ? "Recorded visits took zero minutes" : "No completed vehicle visits for this project"}
           />
           <Card title="Completed vehicle visits">
-            <DataTable rows={complete} rowKey={(row) => row.id} search placeholder="Search visits" columns={[
+            <DataTable label="Completed vehicle visits" rows={complete} rowKey={(row) => row.id} search placeholder="Search visits" columns={[
               { key: "reference", label: "Visit" },
-              { key: "registration", label: "Registration" },
-              { key: "arrivedAt", label: "Arrival", sortValue: (row) => row.arrivedAt, render: (row) => row.arrivedAt.replace("T", " ") },
-              { key: "departedAt", label: "Departure", sortValue: (row) => row.departedAt ?? "", render: (row) => row.departedAt?.replace("T", " ") ?? "—" },
+              { key: "registration", label: "Registration", wrap: "nowrap" },
+              { key: "arrivedAt", label: "Arrival", minWidth: 148, wrap: "nowrap", sortValue: (row) => row.arrivedAt, render: (row) => row.arrivedAt.replace("T", " ") },
+              { key: "departedAt", label: "Departure", minWidth: 148, wrap: "nowrap", sortValue: (row) => row.departedAt ?? "", render: (row) => row.departedAt?.replace("T", " ") ?? "—" },
               { key: "minutes", label: "Turnaround", sortValue: (row) => row.minutes, render: (row) => `${row.minutes} min` },
             ]} />
           </Card>
@@ -450,11 +450,11 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
             empty="No scheduled loads for this project"
           />
           <Card title="Accepted deliveries">
-            <DataTable rows={position.receipts} rowKey={(row) => row.id} search placeholder="Search receipts" columns={[
+            <DataTable label="Accepted deliveries" rows={position.receipts} rowKey={(row) => row.id} search placeholder="Search receipts" columns={[
               { key: "reference", label: "Receipt" },
               { key: "order", label: "Purchase order" },
               { key: "delivery", label: "Load" },
-              { key: "material", label: "Material" },
+              { key: "material", label: "Material", minWidth: 170, wrap: "words" },
               { key: "quantity", label: "Accepted", sortValue: (row) => row.quantity, render: (row) => `${row.quantity} ${row.unit}`.trim() },
             ]} />
           </Card>

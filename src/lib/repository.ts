@@ -1,6 +1,6 @@
 import type { DemoData } from './models';
 import { withPeople } from './people';
-import { makeSeed, type DemoScenario } from './seed';
+import { makeSeed, migrateProjectExamples, type DemoScenario } from './seed';
 import { validateDemoData } from './validation';
 
 export type DemoChange = (draft: DemoData) => DemoData | void;
@@ -23,13 +23,26 @@ export function createBrowserRepository(): DemoRepository {
   let persistenceAvailable = true;
   const listeners = new Set<() => void>();
 
+  function persist(data: DemoData) {
+    if (typeof window === 'undefined' || !persistenceAvailable) return;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(data));
+    } catch {
+      // Keep the demonstration usable within this tab if storage is disabled.
+      persistenceAvailable = false;
+    }
+  }
+
   function loadStoredValue(): DemoData | undefined {
     if (typeof window === 'undefined' || !persistenceAvailable) return undefined;
     try {
       const raw = window.localStorage.getItem(storageKey);
       if (!raw) return undefined;
-      const stored = withPeople(JSON.parse(raw) as DemoData);
+      const previous = JSON.parse(raw) as DemoData;
+      const migrated = migrateProjectExamples(previous);
+      const stored = withPeople(migrated);
       validateDemoData(stored);
+      if (migrated !== previous) persist(stored);
       return stored;
     } catch {
       // Stale or malformed local data must not prevent the workspace opening.
@@ -57,14 +70,7 @@ export function createBrowserRepository(): DemoRepository {
     const data = withPeople(next);
     validateDemoData(data);
     current = data;
-    if (typeof window !== 'undefined' && persistenceAvailable) {
-      try {
-        window.localStorage.setItem(storageKey, JSON.stringify(data));
-      } catch {
-        // Keep the demonstration usable within this tab if storage is disabled.
-        persistenceAvailable = false;
-      }
-    }
+    persist(data);
     publish();
     return current;
   }

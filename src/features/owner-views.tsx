@@ -15,6 +15,17 @@ const billingStatuses = ["Paying", "Registered", "Past due", "Pending payment", 
 type CompanyRow = Company & { activeProjects: number; mrr: number; billingStatus: (typeof billingStatuses)[number] };
 type NotificationType = Notification["type"];
 
+const columnSpace = {
+  company: { minWidth: 174, wrap: "words" },
+  project: { minWidth: "clamp(124px, 39vw, 170px)", wrap: "words" },
+  event: { minWidth: "clamp(132px, 43vw, 174px)", wrap: "words" },
+  reference: { minWidth: 122, wrap: "nowrap" },
+  status: { minWidth: 106, wrap: "nowrap" },
+  date: { minWidth: 108, wrap: "nowrap" },
+  timestamp: { minWidth: 158, wrap: "nowrap" },
+  amount: { minWidth: 94, wrap: "nowrap" },
+} as const;
+
 const notificationLabels: Record<NotificationType, string> = {
   registration: "Company registered",
   activation: "Subscription activated",
@@ -163,11 +174,27 @@ function Companies({ data }: { data: DemoData }) {
             </Field>
           </div>
           <DataTable rows={rows} rowKey={(company) => company.id} label="Companies" search placeholder="Search companies" empty="No companies match these filters" columns={[
-            { key: "name", label: "Company", sortValue: (company) => company.name, render: (company) => <ActionLink href={ownerPath("company", company.id)} variant="ghost">{company.name}</ActionLink> },
-            { key: "billingStatus", label: "Status", sortValue: (company) => company.billingStatus, render: (company) => <Badge tone={company.billingStatus === "Paying" ? "positive" : "neutral"}>{company.billingStatus}</Badge> },
+            {
+              key: "name", label: "Company", minWidth: "clamp(146px, calc(100vw - 176px), 205px)", wrap: "words",
+              sortValue: (company) => company.name,
+              render: (company) => (
+                <ActionLink href={ownerPath("company", company.id)} variant="ghost">
+                  <span className="break-normal text-left whitespace-normal">{company.name}</span>
+                </ActionLink>
+              ),
+            },
+            {
+              key: "billingStatus", label: "Status", ...columnSpace.status,
+              sortValue: (company) => company.billingStatus,
+              render: (company) => <Badge tone={company.billingStatus === "Paying" ? "positive" : "neutral"}>{company.billingStatus}</Badge>,
+            },
             { key: "activeProjects", label: "Paid projects", sortValue: (company) => company.activeProjects },
-            { key: "mrr", label: "MRR", sortValue: (company) => company.mrr, render: (company) => gbp(company.mrr) },
-            { key: "registeredAt", label: "Registered", sortValue: (company) => company.registeredAt, render: (company) => formatDate(company.registeredAt) },
+            { key: "mrr", label: "MRR", ...columnSpace.amount, sortValue: (company) => company.mrr, render: (company) => gbp(company.mrr) },
+            {
+              key: "registeredAt", label: "Registered", ...columnSpace.date,
+              sortValue: (company) => company.registeredAt,
+              render: (company) => formatDate(company.registeredAt),
+            },
           ]} />
         </div>
       </Card>
@@ -178,12 +205,12 @@ function Companies({ data }: { data: DemoData }) {
 function SubscriptionTable({ data, rows }: { data: DemoData; rows: Subscription[] }) {
   return (
     <DataTable rows={rows} rowKey={(subscription) => subscription.id} label="Subscriptions" search placeholder="Search subscriptions" empty="No subscriptions match these filters" columns={[
-      { key: "project", label: "Project", sortValue: (subscription) => projectName(data, subscription.projectId), render: (subscription) => projectName(data, subscription.projectId) },
-      { key: "company", label: "Company", sortValue: (subscription) => companyName(data, subscription.companyId), render: (subscription) => companyName(data, subscription.companyId) },
-      { key: "status", label: "Status", sortValue: (subscription) => subscriptionLabels[subscription.status], render: (subscription) => subscriptionBadge(subscription.status) },
-      { key: "monthlyAmount", label: "Monthly", sortValue: (subscription) => subscription.monthlyAmount, render: (subscription) => gbp(subscription.monthlyAmount) },
+      { key: "project", label: "Project", ...columnSpace.project, sortValue: (subscription) => projectName(data, subscription.projectId), render: (subscription) => projectName(data, subscription.projectId) },
+      { key: "company", label: "Company", ...columnSpace.company, sortValue: (subscription) => companyName(data, subscription.companyId), render: (subscription) => companyName(data, subscription.companyId) },
+      { key: "status", label: "Status", ...columnSpace.status, sortValue: (subscription) => subscriptionLabels[subscription.status], render: (subscription) => subscriptionBadge(subscription.status) },
+      { key: "monthlyAmount", label: "Monthly", ...columnSpace.amount, sortValue: (subscription) => subscription.monthlyAmount, render: (subscription) => gbp(subscription.monthlyAmount) },
       { key: "activatedAt", label: "Duration", sortValue: (subscription) => subscription.activatedAt, render: (subscription) => duration(subscription.activatedAt, subscription.status === "cancelled" ? subscription.cancelledAt : undefined) },
-      { key: "renewsAt", label: "Renewal", sortValue: (subscription) => subscription.renewsAt ?? "", render: (subscription) => dateLabel(subscription.renewsAt) },
+      { key: "renewsAt", label: "Renewal", ...columnSpace.date, sortValue: (subscription) => subscription.renewsAt ?? "", render: (subscription) => dateLabel(subscription.renewsAt) },
       { key: "detail", label: "Details", render: (subscription) => <ActionLink href={ownerPath(subscription.status === "cancelling" || subscription.status === "cancelled" ? "cancel" : "activation", subscription.id)} variant="ghost">Open details</ActionLink> },
     ]} />
   );
@@ -262,17 +289,17 @@ function OwnerPaymentTable({ data, rows, showCompany = true, search = true, empt
   data: DemoData; rows: OwnerPayment[]; showCompany?: boolean; search?: boolean; empty?: string;
 }) {
   const companyColumn: Column<OwnerPayment> = {
-    key: "company", label: "Company",
+    key: "company", label: "Company", ...columnSpace.company,
     sortValue: (payment) => companyName(data, payment.companyId), render: (payment) => companyName(data, payment.companyId),
   };
   return (
     <DataTable rows={rows} rowKey={(payment) => payment.id} label="Payments" search={search} placeholder="Search payments" empty={empty} columns={[
-      { key: "reference", label: "Reference", sortValue: (payment) => payment.reference },
+      { key: "reference", label: "Reference", ...columnSpace.reference, sortValue: (payment) => payment.reference },
       ...(showCompany ? [companyColumn] : []),
-      { key: "project", label: "Project", sortValue: (payment) => projectName(data, payment.projectId), render: (payment) => projectName(data, payment.projectId) },
-      { key: "date", label: "Date", sortValue: (payment) => payment.date, render: (payment) => dateLabel(payment.date) },
-      { key: "amount", label: "Amount", sortValue: (payment) => payment.amount, render: (payment) => gbp(payment.amount) },
-      { key: "status", label: "Status", sortValue: (payment) => payment.status, render: (payment) => <Badge tone={payment.status === "paid" ? "positive" : "warning"}>{payment.status === "paid" ? "Paid" : "Failed"}</Badge> },
+      { key: "project", label: "Project", ...columnSpace.project, sortValue: (payment) => projectName(data, payment.projectId), render: (payment) => projectName(data, payment.projectId) },
+      { key: "date", label: "Date", ...columnSpace.date, sortValue: (payment) => payment.date, render: (payment) => dateLabel(payment.date) },
+      { key: "amount", label: "Amount", ...columnSpace.amount, sortValue: (payment) => payment.amount, render: (payment) => gbp(payment.amount) },
+      { key: "status", label: "Status", ...columnSpace.status, sortValue: (payment) => payment.status, render: (payment) => <Badge tone={payment.status === "paid" ? "positive" : "warning"}>{payment.status === "paid" ? "Paid" : "Failed"}</Badge> },
       { key: "detail", label: "Details", render: (payment) => <ActionLink href={ownerPath(payment.status === "failed" ? "payment-failure" : "payment", payment.id)} variant="ghost">Open payment</ActionLink> },
     ]} />
   );
@@ -332,11 +359,11 @@ function NotificationTable({ data, rows, search = true, empty }: {
 
   return (
     <DataTable rows={rows} rowKey={(event) => event.id} label="Notifications" search={search} placeholder="Search notifications" empty={empty} columns={[
-      { key: "type", label: "Event", sortValue: (event) => notificationLabels[event.type], render: (event) => notificationLabels[event.type] },
-      { key: "company", label: "Company", sortValue: (event) => companyName(data, event.companyId), render: (event) => companyName(data, event.companyId) },
-      { key: "project", label: "Project", sortValue: (event) => projectName(data, event.projectId), render: (event) => projectName(data, event.projectId) },
-      { key: "createdAt", label: "Received", sortValue: (event) => event.createdAt, render: (event) => receivedAt(event.createdAt) },
-      { key: "read", label: "Status", sortValue: (event) => event.read ? "Read" : "Unread", render: (event) => <Badge tone={event.read ? "neutral" : "warning"}>{event.read ? "Read" : "Unread"}</Badge> },
+      { key: "type", label: "Event", ...columnSpace.event, sortValue: (event) => notificationLabels[event.type], render: (event) => notificationLabels[event.type] },
+      { key: "company", label: "Company", ...columnSpace.company, sortValue: (event) => companyName(data, event.companyId), render: (event) => companyName(data, event.companyId) },
+      { key: "project", label: "Project", ...columnSpace.project, sortValue: (event) => projectName(data, event.projectId), render: (event) => projectName(data, event.projectId) },
+      { key: "createdAt", label: "Received", ...columnSpace.timestamp, sortValue: (event) => event.createdAt, render: (event) => receivedAt(event.createdAt) },
+      { key: "read", label: "Status", ...columnSpace.status, sortValue: (event) => event.read ? "Read" : "Unread", render: (event) => <Badge tone={event.read ? "neutral" : "warning"}>{event.read ? "Read" : "Unread"}</Badge> },
       { key: "review", label: "Review", render: (event) => <Button variant="ghost" onClick={() => review(event)}>{notificationActions[event.type]}</Button> },
     ]} />
   );
@@ -383,11 +410,11 @@ function CancellationTable({ data, rows, search = true, empty = "No cancellation
 }) {
   return (
     <DataTable rows={rows} rowKey={(subscription) => subscription.id} label="Cancellations" search={search} placeholder="Search cancellations" empty={empty} columns={[
-      { key: "project", label: "Project", sortValue: (subscription) => projectName(data, subscription.projectId), render: (subscription) => projectName(data, subscription.projectId) },
-      { key: "company", label: "Company", sortValue: (subscription) => companyName(data, subscription.companyId), render: (subscription) => companyName(data, subscription.companyId) },
-      { key: "status", label: "Status", sortValue: (subscription) => subscriptionLabels[subscription.status], render: (subscription) => subscriptionBadge(subscription.status) },
-      { key: "effectiveDate", label: "Effective date", sortValue: (subscription) => subscription.cancelledAt ?? subscription.renewsAt ?? "", render: (subscription) => dateLabel(subscription.cancelledAt ?? subscription.renewsAt) },
-      { key: "monthlyAmount", label: "Monthly charge", sortValue: (subscription) => subscription.monthlyAmount, render: (subscription) => gbp(subscription.monthlyAmount) },
+      { key: "project", label: "Project", ...columnSpace.project, sortValue: (subscription) => projectName(data, subscription.projectId), render: (subscription) => projectName(data, subscription.projectId) },
+      { key: "company", label: "Company", ...columnSpace.company, sortValue: (subscription) => companyName(data, subscription.companyId), render: (subscription) => companyName(data, subscription.companyId) },
+      { key: "status", label: "Status", ...columnSpace.status, sortValue: (subscription) => subscriptionLabels[subscription.status], render: (subscription) => subscriptionBadge(subscription.status) },
+      { key: "effectiveDate", label: "Effective date", ...columnSpace.date, sortValue: (subscription) => subscription.cancelledAt ?? subscription.renewsAt ?? "", render: (subscription) => dateLabel(subscription.cancelledAt ?? subscription.renewsAt) },
+      { key: "monthlyAmount", label: "Monthly charge", ...columnSpace.amount, sortValue: (subscription) => subscription.monthlyAmount, render: (subscription) => gbp(subscription.monthlyAmount) },
       { key: "review", label: "Review", render: (subscription) => <ActionLink href={ownerPath("cancel", subscription.id)} variant="ghost">Review cancellation</ActionLink> },
     ]} />
   );

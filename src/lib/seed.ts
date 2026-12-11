@@ -16,10 +16,49 @@ const company: Company = {
   registeredAt: '2026-09-01',
 };
 
-const customerProjects: Project[] = [
-  { id: 'project-northbank', companyId: company.id, name: 'Northbank Works', location: 'Leeds', createdAt: '2026-09-03' },
-  { id: 'project-mill-lane', companyId: company.id, name: 'Mill Lane Depot', location: 'Wakefield', createdAt: '2026-10-28' },
+const customerProjectExamples: { current: Project; legacy: Pick<Project, 'name' | 'location'> }[] = [
+  {
+    current: { id: 'project-northbank', companyId: company.id, name: 'Capstone Vistry', location: 'Chatham', createdAt: '2026-09-03' },
+    legacy: { name: 'Northbank Works', location: 'Leeds' },
+  },
+  {
+    current: { id: 'project-mill-lane', companyId: company.id, name: 'Rochester DJ', location: 'Rochester', createdAt: '2026-10-28' },
+    legacy: { name: 'Mill Lane Depot', location: 'Wakefield' },
+  },
 ];
+
+const [activeExample, cancellationExample] = customerProjectExamples;
+const customerProjects = customerProjectExamples.map(({ current }) => current);
+
+function cancellationMessage(cancelled: string, active: string) {
+  return `${company.name} requested cancellation for ${cancelled} on 31 December. ${active} remains active.`;
+}
+
+const legacyCancellationMessage = cancellationMessage(cancellationExample.legacy.name, activeExample.legacy.name);
+
+/** Refresh untouched fixture labels in a saved browser snapshot without changing its records or IDs. */
+export function migrateProjectExamples(data: DemoData): DemoData {
+  let changed = false;
+  const projects = data.projects.map((project) => {
+    const example = customerProjectExamples.find(({ current }) => current.id === project.id && current.companyId === project.companyId);
+    if (!example) return project;
+    const name = project.name === example.legacy.name ? example.current.name : project.name;
+    const location = project.location === example.legacy.location ? example.current.location : project.location;
+    if (name === project.name && location === project.location) return project;
+    changed = true;
+    return { ...project, name, location };
+  });
+  const notifications = data.notifications.map((notification) => {
+    if (notification.id !== 'notification-cancel' || notification.companyId !== company.id
+      || notification.projectId !== cancellationExample.current.id || notification.body !== legacyCancellationMessage) return notification;
+    const cancelled = projects.find((project) => project.id === cancellationExample.current.id)?.name;
+    const active = projects.find((project) => project.id === activeExample.current.id)?.name;
+    if (!cancelled || !active) return notification;
+    changed = true;
+    return { ...notification, body: cancellationMessage(cancelled, active) };
+  });
+  return changed ? { ...data, projects, notifications } : data;
+}
 
 const customerSubscriptions: Subscription[] = [
   { id: 'sub-northbank', companyId: company.id, projectId: 'project-northbank', monthlyAmount: 50, activatedAt: '2026-09-03', renewsAt: '2027-01-03', status: 'active' },
@@ -131,7 +170,7 @@ const base: DemoData = {
     { id: 'activity-jamie-access', profileId: 'user-membership-jamie', projectId: 'project-northbank', category: 'submission', label: 'Submitted a project access request', createdAt: '2026-12-10T15:42:00' },
   ],
   notifications: [
-    { id: 'notification-cancel', companyId: company.id, projectId: 'project-mill-lane', type: 'cancellation', title: 'Cancellation requested', body: 'Alderfield Civils Ltd requested cancellation for Mill Lane Depot on 31 December. Northbank Works remains active.', createdAt: '2026-12-11T08:15:00', referenceId: 'sub-mill-lane', read: false },
+    { id: 'notification-cancel', companyId: company.id, projectId: 'project-mill-lane', type: 'cancellation', title: 'Cancellation requested', body: cancellationMessage(cancellationExample.current.name, activeExample.current.name), createdAt: '2026-12-11T08:15:00', referenceId: 'sub-mill-lane', read: false },
     { id: 'notification-payment-failed', companyId: 'company-bramble', projectId: 'project-bramble-fen', type: 'payment-failed', title: 'Payment failed', body: 'Bramble Earthworks Ltd’s £50 renewal for Fen Lane was declined in the demo.', createdAt: '2026-12-10T14:35:00', referenceId: 'payment-bramble-dec', read: false },
     { id: 'notification-registration', companyId: 'company-tealford', type: 'registration', title: 'Company registered', body: 'Tealford Groundworks Ltd registered a company account.', createdAt: '2026-12-10T09:10:00', referenceId: 'company-tealford', read: false },
     { id: 'notification-activation', companyId: 'company-loambridge', projectId: 'project-loambridge-1', type: 'activation', title: 'Project subscription activated', body: 'Loambridge Construction Ltd activated Harbour Access at £50/month.', createdAt: '2026-12-09T12:25:00', referenceId: 'sub-loambridge-1', read: true },
