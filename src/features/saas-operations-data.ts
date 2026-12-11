@@ -1,0 +1,230 @@
+import "server-only";
+
+import { serverClient } from "@/lib/saas/supabase";
+
+export const operationalResources = ["orders", "gate", "receipts", "invoices", "reconciliation"] as const;
+export type OperationalResource = typeof operationalResources[number];
+
+export const operations = [
+  "create_supplier", "create_order", "add_order_item", "schedule_load", "approve_load", "record_arrival",
+  "record_departure", "record_receipt", "record_invoice", "resolve_invoice",
+] as const;
+
+export type Operation = typeof operations[number];
+
+export const resourceTitles: Record<OperationalResource, string> = {
+  orders: "Purchase orders",
+  gate: "Gate and logistics",
+  receipts: "Goods receiving",
+  invoices: "Supplier invoices",
+  reconciliation: "Invoice reconciliation",
+};
+
+const aliases: Record<string, OperationalResource | undefined> = {
+  procurement: "orders", suppliers: "orders", deliveries: "orders", "gate-operations": "gate",
+  logistics: "gate", history: "gate", receiving: "receipts", "goods-receiving": "receipts", finance: "invoices",
+};
+
+export function operationalResource(value: string): OperationalResource | undefined {
+  if (operationalResources.some(resource => value === resource)) return value as OperationalResource;
+  return Object.hasOwn(aliases, value) ? aliases[value] : undefined;
+}
+
+export function operationsPath(projectId: string, resource: OperationalResource) {
+  return "/app/projects/" + projectId + "/" + resource;
+}
+
+export function isOperationId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+}
+
+type RecordId = { id: string };
+export type Supplier = RecordId & { name: string };
+export type PurchaseOrder = RecordId & { supplier_id: string; reference: string; created_at: string };
+export type OrderItem = RecordId & {
+  order_id: string; material: string; specification: string; quantity: number; unit: string; unit_rate_pence: number;
+};
+export type Load = RecordId & {
+  order_id: string; item_id: string; reference: string; order_reference: string; supplier_name: string; material: string;
+  unit: string; quantity: number; scheduled_for: string; gate: string; unloading_location: string; marshal_instructions: string;
+  site_contact: string; approved_at: string | null;
+};
+export type Visit = RecordId & {
+  load_id: string | null; vehicle_plate: string; purpose: string; gate: string; notes: string; arrived_at: string; departed_at: string | null;
+};
+export type Receipt = RecordId & {
+  order_id: string; item_id: string; load_id: string; visit_id: string; reference: string; scheduled_quantity: number;
+  delivered_quantity: number; accepted_quantity: number; rejected_quantity: number; shortage_quantity: number;
+  damage: string; evidence_reference: string; exception_note: string; approved_at: string;
+};
+export type Invoice = RecordId & {
+  order_id: string; item_id: string; receipt_id: string; reference: string; invoice_date: string; quantity: number;
+  unit_rate_pence: number; accepted_quantity: number; ordered_unit_rate_pence: number; subtotal_pence: number;
+  accepted_value_pence: number; variance_pence: number; matched: boolean;
+};
+export type Resolution = RecordId & {
+  invoice_id: string; decision: "supplier_credit" | "accepted_variance"; credit_pence: number; details: string; resolved_at: string;
+};
+
+export type OperationPermissions = {
+  project_readable: boolean;
+  project_writable: boolean;
+  orders: boolean;
+  gate: boolean;
+  receipts: boolean;
+  invoices: boolean;
+  actions: Operation[];
+};
+
+export type OperationalRecords = {
+  permissions: OperationPermissions;
+  suppliers: Supplier[];
+  orders: PurchaseOrder[];
+  items: OrderItem[];
+  loads: Load[];
+  visits: Visit[];
+  receipts: Receipt[];
+  invoices: Invoice[];
+  resolutions: Resolution[];
+};
+
+type Supabase = Awaited<ReturnType<typeof serverClient>>;
+
+async function projectRows<T extends RecordId>(
+  client: Supabase, projectId: string, table: string, columns: string, sortBy?: keyof T,
+): Promise<T[]> {
+  const size = 500;
+  const rows: T[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const query = client.from(table).select(columns).eq("project_id", projectId).order("id", { ascending: false }).limit(size);
+    const { data, error } = await (cursor ? query.lt("id", cursor) : query);
+    if (error) throw new Error("Project records are unavailable.");
+    const batch = (data ?? []) as unknown as T[];
+    rows.push(...batch);
+    if (batch.length < size) break;
+    cursor = batch.at(-1)?.id;
+  }
+  return sortBy ? rows.sort((a, b) => String(b[sortBy]).localeCompare(String(a[sortBy]))) : rows;
+}
+
+/** The caller uses the user's SSR client so database scope is also enforced for exports. */
+export async function readOperationalRecords(
+  client: Supabase, projectId: string, resource: OperationalResource,
+): Promise<OperationalRecords | null> {
+  return readProjectRecords(client, projectId, resource);
+}
+
+export async function readOperationalReportRecords(
+  client: Supabase, projectId: string, includeInvoices: boolean,
+): Promise<OperationalRecords | null> {
+  return readProjectRecords(client, projectId, "report", includeInvoices);
+}
+
+async function readProjectRecords(
+  client: Supabase, projectId: string, resource: OperationalResource | "report", includeInvoices = false,
+): Promise<OperationalRecords | null> {
+  if (!isOperationId(projectId)) return null;
+  const { data, error } = await client.rpc("project_operations_permissions", { target_project_id: projectId });
+  if (error) throw new Error("Project permissions are unavailable.");
+  const permissions = data as OperationPermissions | null;
+  if (!permissions?.project_readable || (resource !== "report" && !permissions[resource === "reconciliation" ? "invoices" : resource])) return null;
+
+  const finance = resource === "reconciliation" || resource === "invoices" || (resource === "report" && includeInvoices);
+  const orders = finance || resource === "orders" || resource === "report";
+  const visits = finance || resource === "gate" || resource === "receipts" || resource === "report";
+  const [supplierRows, orderRows, items, loads, visitRows, receipts, invoices, resolutions] = await Promise.all([
+    orders && permissions.orders
+      ? projectRows<Supplier>(client, projectId, "op_suppliers", "id,name") : [],
+    orders && permissions.orders
+      ? projectRows<PurchaseOrder>(client, projectId, "op_orders", "id,supplier_id,reference,created_at", "created_at") : [],
+    orders && permissions.orders
+      ? projectRows<OrderItem>(client, projectId, "op_order_items", "id,order_id,material,specification,quantity,unit,unit_rate_pence") : [],
+    permissions.gate ? projectRows<Load>(client, projectId, "op_loads",
+      "id,order_id,item_id,reference,order_reference,supplier_name,material,unit,quantity,scheduled_for,gate,unloading_location,marshal_instructions,site_contact,approved_at",
+      "scheduled_for") : [],
+    visits && permissions.gate
+      ? projectRows<Visit>(client, projectId, "op_visits", "id,load_id,vehicle_plate,purpose,gate,notes,arrived_at,departed_at", "arrived_at") : [],
+    resource !== "gate" && permissions.receipts
+      ? projectRows<Receipt>(client, projectId, "op_receipts",
+        "id,order_id,item_id,load_id,visit_id,reference,scheduled_quantity,delivered_quantity,accepted_quantity,rejected_quantity,shortage_quantity,damage,evidence_reference,exception_note,approved_at", "approved_at") : [],
+    finance && permissions.invoices
+      ? projectRows<Invoice>(client, projectId, "op_invoices",
+        "id,order_id,item_id,receipt_id,reference,invoice_date,quantity,unit_rate_pence,accepted_quantity,ordered_unit_rate_pence,subtotal_pence,accepted_value_pence,variance_pence,matched",
+        "invoice_date") : [],
+    finance && permissions.invoices
+      ? projectRows<Resolution>(client, projectId, "op_invoice_resolutions", "id,invoice_id,decision,credit_pence,details,resolved_at", "resolved_at") : [],
+  ]);
+
+  return { permissions, suppliers: supplierRows, orders: orderRows, items, loads, visits: visitRows, receipts, invoices, resolutions };
+}
+
+export function invoiceSource(records: OperationalRecords, invoice: Invoice) {
+  const order = records.orders.find(row => row.id === invoice.order_id);
+  const receipt = records.receipts.find(row => row.id === invoice.receipt_id);
+  return {
+    order,
+    receipt,
+    item: records.items.find(row => row.id === invoice.item_id),
+    load: records.loads.find(row => row.id === receipt?.load_id),
+    visit: records.visits.find(row => row.id === receipt?.visit_id),
+    supplier: records.suppliers.find(row => row.id === order?.supplier_id),
+    resolution: records.resolutions.find(row => row.invoice_id === invoice.id),
+  };
+}
+
+export function turnaroundMinutes(visit: Visit) {
+  if (!visit.departed_at) return null;
+  const difference = Date.parse(visit.departed_at) - Date.parse(visit.arrived_at);
+  return Number.isFinite(difference) && difference >= 0 ? Math.round(difference / 60_000) : null;
+}
+
+type CsvCell = string | number | boolean | null | undefined;
+
+function csvCell(input: CsvCell) {
+  let value = String(input ?? "");
+  if (typeof input === "string" && /^[\u0000-\u0020]*[=+@-]/.test(value)) value = "'" + value;
+  return '"' + value.replaceAll('"', '""') + '"';
+}
+
+function csv(columns: string[], records: CsvCell[][]) {
+  return [columns, ...records].map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+export function operationalCsv(rows: OperationalRecords, resource: OperationalResource) {
+  if (resource === "orders") {
+    return csv(["Order", "Supplier", "Material", "Specification", "Ordered quantity", "Unit", "Unit rate (pence)"],
+      rows.items.map(item => {
+        const order = rows.orders.find(row => row.id === item.order_id);
+        return [order?.reference, rows.suppliers.find(supplier => supplier.id === order?.supplier_id)?.name,
+          item.material, item.specification, item.quantity, item.unit, item.unit_rate_pence];
+      }));
+  }
+  if (resource === "gate") {
+    return csv(["Visit ID", "Vehicle", "Purpose", "Order", "Load", "Gate", "Unloading location", "Arrived at", "Departed at", "Turnaround (minutes)", "Notes"],
+      rows.visits.map(visit => {
+        const load = rows.loads.find(row => row.id === visit.load_id);
+        return [visit.id, visit.vehicle_plate, visit.purpose, load?.order_reference, load?.reference, visit.gate,
+          load?.unloading_location, visit.arrived_at, visit.departed_at, turnaroundMinutes(visit), visit.notes];
+      }));
+  }
+  if (resource === "receipts") {
+    return csv(["Receipt", "Order", "Load", "Visit ID", "Scheduled", "Delivered", "Accepted", "Rejected", "Shortage", "Unit", "Damage", "Evidence reference", "Exception", "Approved at"],
+      rows.receipts.map(receipt => {
+        const load = rows.loads.find(row => row.id === receipt.load_id);
+        return [receipt.reference, load?.order_reference, load?.reference, receipt.visit_id, receipt.scheduled_quantity,
+          receipt.delivered_quantity, receipt.accepted_quantity, receipt.rejected_quantity, receipt.shortage_quantity,
+          load?.unit, receipt.damage, receipt.evidence_reference, receipt.exception_note, receipt.approved_at];
+      }));
+  }
+
+  return csv(["Invoice", "Date", "Supplier", "Order", "Load", "Visit ID", "Receipt", "Invoiced quantity", "Invoiced rate (pence)", "Accepted quantity",
+    "Order rate (pence)", "Subtotal (pence)", "Accepted value (pence)", "Variance (pence)", "Status", "Decision", "Credit (pence)", "Resolution note"],
+    rows.invoices.map(invoice => {
+      const { order, load, visit, receipt, supplier, resolution } = invoiceSource(rows, invoice);
+      return [invoice.reference, invoice.invoice_date, supplier?.name, order?.reference, load?.reference, visit?.id, receipt?.reference,
+        invoice.quantity, invoice.unit_rate_pence, invoice.accepted_quantity, invoice.ordered_unit_rate_pence, invoice.subtotal_pence,
+        invoice.accepted_value_pence, invoice.variance_pence, invoice.matched ? "Matched" : resolution ? "Resolved" : "Open discrepancy",
+        resolution?.decision, resolution?.credit_pence, resolution?.details];
+    }));
+}

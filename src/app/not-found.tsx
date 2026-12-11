@@ -1,8 +1,8 @@
-import { Header } from "@/components/workspace";
-import { ActionLink, Card, PageTitle } from "@/components/ui";
+import Link from "next/link";
+import { AuthScreen } from "@/features/saas/shell";
 
 export default function NotFound() {
-  return <><Header /><main className="site-container"><PageTitle title="Workspace not found" />
-    <Card><ActionLink href="/">Return to demo workspaces</ActionLink></Card>
-  </main></>;
+  return <AuthScreen title="Page unavailable">
+    <Link className="button button-secondary" href="/app">Open workspace</Link>
+  </AuthScreen>;
 }

@@ -1,2 +1,5 @@
-import Launcher from "@/components/launcher";
-export default function Page() { return <Launcher />; }
+import { redirect } from "next/navigation";
+
+export default function Page() {
+  redirect("/login");
+}
