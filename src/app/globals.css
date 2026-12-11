@@ -204,3 +204,19 @@ body:has(.workspace-drawer[open]) { overflow: hidden; }
   height: 7px;
   border-radius: 8px 8px 3px 3px;
 }
+
+.brand-splash {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--paper);
+}
+.brand-splash-logo { display: block; width: min(76vw, 260px); height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .brand-splash-logo { animation: brand-splash-in 220ms ease-out both; }
+}
+@keyframes brand-splash-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
