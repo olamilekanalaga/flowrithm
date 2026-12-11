@@ -127,3 +127,53 @@ td a,.details a,.text-link { text-decoration: underline; text-underline-offset: 
   .table-search { width: 100%; }
   .metric { min-height: 96px; }
 }
+
+.top-utilities .account-link {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+}
+.top-utilities .account-link:hover {
+  background: var(--line);
+  text-decoration: none;
+}
+.role-card { min-height: 62px; }
+.role-card h2 { margin: 0; }
+.top-utilities .account-link-outline {
+  border: 2px solid var(--control);
+  background: var(--paper);
+}
+.account-silhouette {
+  position: relative;
+  width: 18px;
+  height: 18px;
+}
+.account-silhouette::before,
+.account-silhouette::after {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1.5px solid currentColor;
+  content: "";
+}
+.account-silhouette::before {
+  top: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.account-silhouette::after {
+  bottom: 0;
+  width: 14px;
+  height: 7px;
+  border-radius: 8px 8px 3px 3px;
+}

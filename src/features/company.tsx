@@ -8,8 +8,10 @@ import {
   PageTitle,
 } from "@/components/ui";
 import { DEMO_DATE, formatDate, gbp, invoiceValue, newId, orderValue, purposeLabels, useDemo } from "@/lib/demo";
-import type { Delivery, Membership, Project, Role, Subscription, VehicleVisit } from "@/lib/models";
+import type { Delivery, DocumentKind, Membership, ProfileDocument, Project, Role, Subscription, VehicleVisit } from "@/lib/models";
 import { roleNames as roleLabels } from "@/lib/navigation";
+import { documentLabels, getPerson, personName } from "@/lib/people";
+import { useDemoSession } from "@/lib/session";
 
 type Demo = ReturnType<typeof useDemo>;
 type CompanyRole = "main-manager" | "site-manager";
@@ -39,7 +41,7 @@ function formatSchedule(value: string) {
 function stateBadge(value: string | undefined) {
   return <Badge tone={value === "active" || value === "approved" ? "positive"
     : value === "rejected" || value === "cancelled" ? "negative"
-      : value === "pending" || value === "pending-payment" || value === "past-due" ? "warning" : "neutral"}>
+      : value === "pending" || value === "action-required" || value === "pending-payment" || value === "past-due" ? "warning" : "neutral"}>
     {statusLabel(value)}
   </Badge>;
 }
@@ -71,7 +73,7 @@ function CompanyDashboard({ demo }: { demo: Demo }) {
   const active = projects.filter(project => companySubscription(demo, project.id)?.status === "active");
   const pending = demo.data.memberships.filter(member => ids.has(member.projectId) && member.status === "pending");
   return <div className="stack">
-    <PageTitle title="Company workspace" subtitle={demo.data.company.name} eyebrow="Main Manager"
+    <PageTitle title="Projects"
       action={<ActionLink href={companyPath("main-manager", "create-project")}>Create project</ActionLink>} />
     <Metrics items={[
       { label: "Registered projects", value: projects.length },
@@ -109,7 +111,7 @@ function CompanyOverview({ demo, standalone = true }: { demo: Demo; standalone?:
       .reduce((total, invoice) => total + invoiceValue(invoice) - invoice.credit, 0),
   }));
   return <div className="stack">
-    {standalone && <PageTitle title="Operational overview" subtitle={demo.data.company.name} eyebrow="Company workspace" />}
+    {standalone && <PageTitle title="Operational overview" />}
     {standalone && <Card title="Order value and paid invoices" subtitle="Confirmed project records · Excluding VAT">
       {comparison.length ? <div className="min-w-0" style={{ height: Math.max(180, comparison.length * 52 + 64) }}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -171,7 +173,7 @@ function CreateProject({ demo }: { demo: Demo }) {
     }
   }
   return <div className="stack">
-    <PageTitle title="Create project" subtitle={demo.data.company.name} eyebrow="Company workspace" />
+    <PageTitle title="Create project" />
     <Card title="Project details">
       <form onSubmit={submit} className="stack">
         <div className="form-grid">
@@ -299,7 +301,7 @@ function ProjectDetail({ demo, project }: { demo: Demo; project: Project }) {
 }
 
 function RegistrationLink({ demo, project, role }: { demo: Demo; project: Project; role: CompanyRole }) {
-  const href = `/access/employee?project=${encodeURIComponent(project.id)}`;
+  const href = `/access/employee?${new URLSearchParams({ project: project.id, invite: "demo-" + project.id })}`;
   const [feedback, setFeedback] = useState("");
   async function copyLink() {
     try {
@@ -337,13 +339,12 @@ function ApprovalQueue({ demo, role, selected }: { demo: Demo; role: CompanyRole
   const display = scoped.filter(member => (!projectFilter || member.projectId === projectFilter)
     && (!statusFilter || member.status === statusFilter));
   return <div className="stack">
-    <PageTitle title="Employee approval waiting list" subtitle={selected?.name ?? demo.data.company.name}
-      eyebrow="Project access" action={selected ? <ActionLink href={companyPath(role, "registration-link", selected.id)}
+    <PageTitle title="Approvals" subtitle={selected?.name} action={selected ? <ActionLink href={companyPath(role, "registration-link", selected.id)}
         variant="secondary">Registration link</ActionLink> : undefined} />
     <Metrics items={[
       { label: "Pending requests", value: scoped.filter(member => member.status === "pending").length },
       { label: "Approved access", value: scoped.filter(member => member.status === "approved").length },
-      { label: "Declined requests", value: scoped.filter(member => member.status === "rejected").length },
+      { label: "Action required", value: scoped.filter(member => member.status === "action-required").length },
     ]} />
     <Card title="Requests">
       <div className="form-grid">
@@ -353,7 +354,7 @@ function ApprovalQueue({ demo, role, selected }: { demo: Demo; role: CompanyRole
         </select></Field>}
         <Field label="Status"><select value={statusFilter} onChange={event => setStatusFilter(event.target.value as Membership["status"] | "")}>
           <option value="">All statuses</option><option value="pending">Pending</option>
-          <option value="approved">Approved</option><option value="rejected">Declined</option>
+          <option value="approved">Approved</option><option value="action-required">Action required</option><option value="rejected">Declined</option>
         </select></Field>
       </div>
       <DataTable rows={display} rowKey={member => member.id} search placeholder="Search name or email"
@@ -372,45 +373,137 @@ function ApprovalQueue({ demo, role, selected }: { demo: Demo; role: CompanyRole
   </div>;
 }
 
-function ReviewEmployee({ demo, role, member, project }: { demo: Demo; role: CompanyRole; member: Membership; project: Project }) {
-  const [assigned, setAssigned] = useState<Role>(() => member.role ?? member.requestedRole);
-  const [verified, setVerified] = useState(member.status === "approved");
-  const [confirmDecline, setConfirmDecline] = useState(false);
-  const [feedback, setFeedback] = useState("");
+const documentKinds = Object.keys(documentLabels) as DocumentKind[];
+
+function CompanySettings({ demo }: { demo: Demo }) {
+  const companyId = demo.data.company.id;
+  const [selected, setSelected] = useState<DocumentKind[]>(demo.data.documentRequirements?.[companyId] ?? []);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const allowed = projectRoles.filter(item => item !== "site-manager" || role === "main-manager");
-  function review(status: "approved" | "rejected") {
-    setError("");
-    if (status === "approved" && (!verified || !allowed.includes(assigned))) {
-      return setError("Confirm the identity check and choose an authorised project role.");
-    }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     try {
       demo.update(draft => {
-        const item = draft.memberships.find(candidate => candidate.id === member.id && candidate.projectId === project.id);
-        if (!item) throw new Error("The access request is no longer available.");
-        item.status = status;
-        item.role = status === "approved" ? assigned : undefined;
-        item.reviewedAt = new Date().toISOString();
+        if (draft.company.id !== companyId) throw new Error("This company is no longer active.");
+        (draft.documentRequirements ??= {})[companyId] = selected;
       });
-      setConfirmDecline(false);
-      setFeedback(status === "approved" ? `Access approved as ${roleLabels[assigned]}.` : "Access request declined.");
-    } catch (error) {
-      setError(failure(error));
+      setSaved(true);
+      setError("");
+    } catch (problem) {
+      setError(failure(problem));
     }
   }
+
   return <div className="stack">
-    <PageTitle title={member.status === "approved" ? "Change approved role" : "Review access request"}
-      subtitle={`${member.name} / ${project.name}`} eyebrow="Employee access" />
+    <PageTitle title="Settings" />
+    <Card title="Employee document requirements">
+      <form method="post" className="stack" onSubmit={save}>
+        <p className="subtle">Applies to new and resubmitted project access requests.</p>
+        {documentKinds.map(kind => <label key={kind} className="flex items-center gap-3">
+          <input className="w-auto shrink-0" type="checkbox" checked={selected.includes(kind)}
+            onChange={event => {
+              setSaved(false);
+              setSelected(items => event.target.checked ? [...items, kind] : items.filter(item => item !== kind));
+            }} />
+          <span>{documentLabels[kind]}</span>
+        </label>)}
+        {saved && <p className="subtle" role="status">Requirements saved.</p>}
+        {error && <Notice title="Could not save requirements" tone="negative">{error}</Notice>}
+        <Button type="submit">Save requirements</Button>
+      </form>
+    </Card>
+  </div>;
+}
+
+const changeReasons = [
+  "Confirm your personal details.",
+  "Confirm your employment details or requested role.",
+  "Replace the selected document placeholders.",
+] as const;
+
+function ReviewEmployee({ demo, role, member, project }: { demo: Demo; role: CompanyRole; member: Membership; project: Project }) {
+  const { session } = useDemoSession();
+  const [assigned, setAssigned] = useState<Role>(() => member.role ?? member.requestedRole);
+  const [verified, setVerified] = useState(member.status === "approved");
+  const [decision, setDecision] = useState<"reject" | "request" | null>(null);
+  const [actionNote, setActionNote] = useState<string>(changeReasons[0]);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+  const person = demo.data.profiles?.find(profile => profile.id === member.userId && profile.companyId === project.companyId);
+  const reviewer = getPerson(demo.data, role, project.id, session);
+  const reviewedBy = demo.data.profiles?.find(profile => profile.id === member.reviewedById);
+  const requirements = demo.data.documentRequirements?.[project.companyId] ?? [];
+  const documents = person?.documents ?? [];
+  const [statuses, setStatuses] = useState<Partial<Record<DocumentKind, ProfileDocument["status"]>>>(
+    () => Object.fromEntries(documents.map(document => [document.kind, document.status])),
+  );
+  const visibleKinds = [...new Set([...requirements, ...documents.map(document => document.kind)])];
+  const allowed = projectRoles.filter(item => item !== "site-manager" || role === "main-manager");
+
+  function review(status: Extract<Membership["status"], "approved" | "rejected" | "action-required">) {
+    setError("");
+    if (!reviewer) return setError("A manager profile is required.");
+    if (status === "approved" && (!verified || !allowed.includes(assigned))) {
+      return setError("Confirm the identity check and select a role.");
+    }
+    if (status === "approved" && requirements.some(kind => !documents.some(document => document.kind === kind
+      && (statuses[kind] ?? document.status) === "verified"))) {
+      return setError("Verify every required demo document before granting access.");
+    }
+    const reviewedAt = new Date().toISOString();
+    try {
+      demo.update(draft => {
+        const scope = draft.projects.find(item => item.id === project.id && item.companyId === draft.company.id);
+        const item = draft.memberships.find(candidate => candidate.id === member.id && candidate.projectId === scope?.id);
+        if (!item) throw new Error("This access request is unavailable.");
+        const employee = draft.profiles?.find(profile => profile.id === item.userId && profile.companyId === scope?.companyId);
+        if (employee) employee.documents = employee.documents.map(document => ({
+          ...document, status: statuses[document.kind] ?? document.status,
+        }));
+        item.status = status;
+        item.role = status === "approved" ? assigned : undefined;
+        item.reviewedAt = reviewedAt;
+        item.reviewedById = reviewer.id;
+        item.actionNote = status === "action-required" ? actionNote : undefined;
+        if (item.userId) (draft.activity ??= []).push({
+          id: newId("activity"), profileId: item.userId, projectId: project.id, category: "approval",
+          label: status === "approved" ? "Project access approved" : status === "action-required" ? "Changes requested"
+            : "Access request declined",
+          reference: item.id, createdAt: reviewedAt,
+        });
+      });
+      setDecision(null);
+      setFeedback(status === "approved" ? `Access approved as ${roleLabels[assigned]}.`
+        : status === "action-required" ? "Changes requested." : "Access request declined.");
+    } catch (problem) {
+      setError(failure(problem));
+    }
+  }
+
+  const employmentLabels = { direct: "Direct employee", agency: "Agency worker", subcontractor: "Subcontractor" };
+  return <div className="stack">
+    <PageTitle title={member.status === "approved" ? "Change approved role" : "Review access request"} subtitle={`${member.name} / ${project.name}`} />
     <div className="detail-grid">
-      <Card title="Employee request">
-        <DetailList items={[
-          { label: "Applicant", value: member.name }, { label: "Work email", value: member.email },
-          { label: "Project", value: project.name }, { label: "Requested role", value: roleLabels[member.requestedRole] },
-          { label: "Approved role", value: member.role ? roleLabels[member.role] : "—" }, { label: "Status", value: stateBadge(member.status) },
-        ]} />
-      </Card>
+      <div className="stack">
+        <Card title="Employee request">
+          <DetailList items={[
+            { label: "Applicant", value: member.name }, { label: "Work email", value: member.email },
+            { label: "Project", value: project.name }, { label: "Requested role", value: roleLabels[member.requestedRole] },
+            { label: "Approved role", value: member.role ? roleLabels[member.role] : "—" },
+            { label: "Status", value: stateBadge(member.status) },
+            ...(member.employment ? [
+              { label: "Employment", value: employmentLabels[member.employment.type] },
+              { label: "Employer", value: member.employment.employer || "—" },
+              { label: "Start date", value: member.employment.startDate ? formatDate(member.employment.startDate) : "—" },
+            ] : []),
+            ...(reviewedBy ? [{ label: "Reviewed by", value: personName(reviewedBy) }] : []),
+          ]} />
+        </Card>
+        {member.actionNote && <Notice title="Action required" tone="warning">{member.actionNote}</Notice>}
+      </div>
       <Card title="Assign project role">
-        <form className="stack" onSubmit={event => { event.preventDefault(); review("approved"); }}>
+        <form method="post" className="stack" onSubmit={event => { event.preventDefault(); review("approved"); }}>
           <Field label="Identity check"><select value={verified ? "verified" : "pending"}
             onChange={event => setVerified(event.target.value === "verified")}>
             <option value="pending">Pending verification</option><option value="verified">Verified</option>
@@ -420,19 +513,40 @@ function ReviewEmployee({ demo, role, member, project }: { demo: Demo; role: Com
             <option value="" disabled>Select role</option>
             {allowed.map(item => <option value={item} key={item}>{roleLabels[item]}</option>)}
           </select></Field>
-          {confirmDecline && <Notice title="Decline this access request?" tone="warning">
-            {member.name} will have no approved role in {project.name}.
+          {visibleKinds.length > 0 && <fieldset className="stack min-w-0">
+            <legend className="mb-2 font-medium">Document review</legend>
+            {visibleKinds.map(kind => {
+              const document = documents.find(record => record.kind === kind);
+              return document ? <Field key={kind} label={documentLabels[kind]}
+                hint={document.expiresOn ? `Demo placeholder · expires ${formatDate(document.expiresOn)}` : "Demo placeholder"}>
+                <select value={statuses[kind] ?? document.status}
+                  onChange={event => setStatuses(current => ({ ...current, [kind]: event.target.value as ProfileDocument["status"] }))}>
+                  <option value="pending">Pending</option><option value="verified">Verified</option>
+                  <option value="action-required">Action required</option>
+                </select>
+              </Field> : <p key={kind} className="text-sm">{documentLabels[kind]} <Badge tone="warning">Missing</Badge></p>;
+            })}
+          </fieldset>}
+          {decision === "reject" && <Notice title="Decline this access request?" tone="warning">
+            {member.name} will have no access to this project.
           </Notice>}
+          {decision === "request" && <Field label="Reason"><select value={actionNote} onChange={event => setActionNote(event.target.value)}>
+            {changeReasons.map(reason => <option key={reason}>{reason}</option>)}
+          </select></Field>}
           {error && <Notice title="Could not update access" tone="negative">{error}</Notice>}
-          {feedback && <Notice title="Request updated" tone={member.status === "rejected" ? "neutral" : "positive"}>{feedback}</Notice>}
+          {feedback && <p className="text-sm" role="status">{feedback}</p>}
           <div className="actions">
-            {confirmDecline ? <>
-              <Button type="button" onClick={() => review("rejected")}>Confirm decline</Button>
-              <Button type="button" variant="secondary" onClick={() => setConfirmDecline(false)}>Keep request</Button>
+            {decision ? <>
+              <Button type="button" onClick={() => review(decision === "reject" ? "rejected" : "action-required")}>
+                {decision === "reject" ? "Confirm decline" : "Send request"}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setDecision(null)}>Cancel</Button>
             </> : <>
               <Button type="submit">{member.status === "approved" ? "Save role assignment" : "Approve project access"}</Button>
-              {member.status !== "rejected" && <Button type="button" variant="secondary"
-                onClick={() => { setConfirmDecline(true); setFeedback(""); }}>Decline access</Button>}
+              {member.status !== "rejected" && <>
+                <Button type="button" variant="secondary" onClick={() => { setDecision("request"); setFeedback(""); }}>Request changes</Button>
+                <Button type="button" variant="secondary" onClick={() => { setDecision("reject"); setFeedback(""); }}>Decline access</Button>
+              </>}
             </>}
           </div>
         </form>
@@ -452,8 +566,7 @@ function SiteDashboard({ demo, project }: { demo: Demo; project: Project }) {
   const exceptions = demo.data.visits.filter(visit => visit.projectId === project.id && visit.reviewStatus === "pending");
   const receipts = demo.data.receipts.filter(receipt => receipt.projectId === project.id && receipt.status === "exception");
   return <div className="stack">
-    <PageTitle title="Site manager dashboard" subtitle={`${demo.data.company.name} / ${project.name} / ${formatDate(DEMO_DATE)}`}
-      eyebrow="Site management" />
+    <PageTitle title="Overview" subtitle={formatDate(DEMO_DATE)} />
     <Metrics items={[
       { label: "Expected today", value: today.length, detail: upcoming?.gate },
       { label: "Routing approvals", value: loads.filter(load => load.routing === "pending").length, detail: route?.reference },
@@ -534,7 +647,7 @@ function SiteDeliveries({ demo, project, routingOnly }: { demo: Demo; project: P
     && (!routingOnly || load.routing === "pending") && (!date || load.scheduledAt.slice(0, 10) === date)
     && (!status || load.status === status));
   return <div className="stack">
-    <PageTitle title={routingOnly ? "Routing approvals" : "Expected deliveries"} subtitle={project.name} eyebrow="Site management" />
+    <PageTitle title={routingOnly ? "Routing approvals" : "Expected deliveries"} subtitle={project.name}  />
     <Card title="Scheduled loads">
       <div className="form-grid">
         <Field label="Scheduled date"><input type="date" value={date} onChange={event => setDate(event.target.value)} /></Field>
@@ -584,7 +697,7 @@ function RoutingForm({ demo, project, load }: { demo: Demo; project: Project; lo
   }
   const order = demo.data.orders.find(item => item.id === load.orderId && item.projectId === project.id);
   return <div className="stack">
-    <PageTitle title="Approve unloading location" subtitle={`${load.reference} / ${project.name}`} eyebrow="Site management" />
+    <PageTitle title="Approve unloading location" subtitle={`${load.reference} / ${project.name}`}  />
     <div className="detail-grid">
       <Card title="Scheduled load">
         <DetailList items={[
@@ -675,7 +788,7 @@ function SiteRecords({ demo, project, outstanding, exceptions }: {
   const accepted = relatedReceipts.reduce((sum, receipt) => sum + receipt.accepted, 0);
   return <div className="stack">
     <PageTitle title={outstanding ? "Outstanding orders" : exceptions ? "Operational exceptions" : "Project records and reports"}
-      subtitle={project.name} eyebrow="Site management" />
+      subtitle={project.name}  />
     {!outstanding && !exceptions && <Metrics items={[
       { label: "Expected loads", value: expected }, { label: "Recorded visits", value: visits.length },
       { label: "Approved receipts", value: relatedReceipts.filter(receipt => receipt.status === "approved").length },
@@ -733,6 +846,7 @@ const aliases: Record<string, string> = {
   reviewRejection: "review-employee", confirmRejection: "review-employee", rejectionRecorded: "review-employee",
   "expected-deliveries": "deliveries", "outstanding-orders": "outstanding", "routing-approval": "routing",
   "project-records": "records", reports: "records", overview: "company-overview",
+  documentRequirements: "settings", "document-requirements": "settings",
 };
 
 export function CompanyFeature({ role, view }: { role: Role; view: string }) {
@@ -754,6 +868,7 @@ export function CompanyFeature({ role, view }: { role: Role; view: string }) {
   }
   if (screen === "create-project" && allowedRole === "main-manager") return <CreateProject demo={demo} />;
   if (screen === "company-overview" && allowedRole === "main-manager") return <CompanyOverview demo={demo} />;
+  if (screen === "settings" && allowedRole === "main-manager") return <CompanySettings key={demo.data.company.id} demo={demo} />;
   if (screen === "project" && allowedRole === "main-manager") return project ? <ProjectDetail demo={demo} project={project} /> : missing;
   if (screen === "subscriptions" && allowedRole === "main-manager") return project ? <SubscriptionPage key={project.id} demo={demo} project={project} /> : missing;
   if (screen === "approvals") return <ApprovalQueue key={project?.id ?? ""} demo={demo} role={allowedRole} selected={id || allowedRole === "site-manager" ? project : undefined} />;

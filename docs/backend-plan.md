@@ -7,7 +7,8 @@ Phase 1 runs on fictional seed data and a browser-local repository. Changes pers
 | Records | Relationships and constraints |
 |---|---|
 | Companies, profiles and company members | A registered company owns its identity, contacts and projects. Profiles reference Supabase Auth users. Company membership grants organisational roles. |
-| Projects and project memberships | Each project belongs to one company. Membership joins a user to a project with a requested role, an approved role, and a review status. Preserve the reviewer, decision time, and previous values in an audit event. |
+| Projects and project memberships | Each project belongs to one company. Membership joins a user to a project with a requested role, an approved role, and a review status. Record the reviewer, decision time, and previous values in an audit event. Support pending, action-required, approved and rejected decisions. |
+| Onboarding requirements and personal documents | A company policy specifies the document kinds applicable to an invitation. Keep employee contact/address fields and document metadata in restricted tables. Use a separate private store for any future document objects, indexed by company and owner profile. |
 | Suppliers, purchase orders and order items | Suppliers belong to the company. Orders belong to a project and reference a company supplier. Order items capture the agreed material, unit, quantity and rate. |
 | Scheduled deliveries and vehicle visits | One order item can have many scheduled loads. A visit references a load when pre-booked. Unexpected operational visits can be recorded without a load and reviewed for routing. Capture the approved unloading location and marshal instructions per load. |
 | Goods receipts and evidence | A receipt references a load and its corresponding visit. Record the actual, accepted, rejected and short quantities, damage, evidence, recorder and approval. Evidence objects sit in private storage under a company/project path. |
@@ -20,9 +21,11 @@ Use database-generated UUIDs for records and separate human-facing references su
 ## Permissions
 
 - Enable row-level security on all client-accessible tenant tables. Derive the actor from the verified Supabase session. Use persisted memberships and the target record’s company and project in policies. A browser role selector grants no privileges.
-- Approve, change or reject a requested project role through a scoped manager action. Pending and rejected requests grant no operational access. Multiple approved roles can coexist where explicitly assigned.
+- Approve, change or reject a requested project role through a scoped manager action. Pending, action-required and rejected requests grant no operational access. Multiple approved roles can coexist where explicitly assigned.
 - Grant each role only its operations. Procurement creates orders, site managers approve routing, marshals record visits, supervisors approve receipts, and finance reviews invoices and discrepancies. Company-wide reporting requires organisational authority. Shared references must preserve the underlying project scope.
 - Keep platform-owner billing, contacts and subscription information in a separate administrative API. Owner access does not automatically include project operational records. Keep privileged keys and provider credentials on the server.
+- Grant profile owners access to their own personal data and activity. Grant designated employment reviewers only the applicant fields and document metadata applicable to their review. Keep identity-document access separate from operational roles, general manager access, platform billing and goods-receipt evidence. Audit reads and writes for this restricted area.
+- Before collecting real identity documents, establish the documented purpose, lawful basis, UK data protection review, retention/deletion rules and access controls. Keep the policy configurable so an invitation requests only the relevant evidence. The current mock uses fixed fictional details and placeholder metadata.
 - Restrict evidence uploads and reads to authorised project members. Use private storage, short-lived signed downloads, file type and size validation, and reviewable retention rules.
 
 ## Transaction boundaries

@@ -93,14 +93,14 @@ function Missing({ title, base, view, label }: { title: string; base: string; vi
     <>
       <PageTitle title={title} />
       <Card>
-        <EmptyState title="No record found" description="Choose a record in this project." action={<ActionLink href={page(base, view)}>{label}</ActionLink>} />
+        <EmptyState title="Record unavailable" action={<ActionLink href={page(base, view)}>{label}</ActionLink>} />
       </Card>
     </>
   );
 }
 
 function SubmitError({ error }: { error: string }) {
-  return error ? <Notice title="Check this entry" tone="negative">{error}</Notice> : null;
+  return error ? <Notice title="Unable to save" tone="negative">{error}</Notice> : null;
 }
 
 function ProcurementFeature({ view, id }: { view: string; id: string | null }) {
@@ -108,7 +108,7 @@ function ProcurementFeature({ view, id }: { view: string; id: string | null }) {
   const project = data.projects.find((entry) => entry.id === projectId);
   const orders = data.orders.filter((order) => order.projectId === projectId);
   const suppliers = data.suppliers.filter((supplier) => supplier.companyId === project?.companyId);
-  if (!project) return <Missing title="Procurement" base="/demo/main-manager" view="dashboard" label="Go to projects" />;
+  if (!project) return <Missing title="Orders" base="/demo/main-manager" view="dashboard" label="Projects" />;
 
   if (view === "suppliers") return <SupplierDirectory suppliers={suppliers} />;
   if (view === "supplierNew") return <SupplierForm projectId={project.id} />;
@@ -118,7 +118,7 @@ function ProcurementFeature({ view, id }: { view: string; id: string | null }) {
     return <SupplierDetails supplier={supplier} orders={orders} saved={view === "supplierSaved"} />;
   }
   if (view === "newOrder" || view === "new" || view === "create") {
-    return <OrderForm projectId={project.id} suppliers={suppliers} projectName={project.name} />;
+    return <OrderForm projectId={project.id} suppliers={suppliers} />;
   }
   if (["orderDetail", "order", "schedule", "routing", "routeTwo", "scheduled", "loadNew"].includes(view)) {
     const order = selectRecord(orders, id);
@@ -128,10 +128,10 @@ function ProcurementFeature({ view, id }: { view: string; id: string | null }) {
     }
     return <OrderDetails order={order} />;
   }
-  return <OrderDirectory mode={view === "completed" ? "completed" : view === "outstanding" ? "outstanding" : "all"} projectName={project.name} orders={orders} />;
+  return <OrderDirectory mode={view === "completed" ? "completed" : view === "outstanding" ? "outstanding" : "all"} orders={orders} />;
 }
 
-function OrderDirectory({ mode, projectName, orders }: { mode: "all" | "outstanding" | "completed"; projectName: string; orders: PurchaseOrder[] }) {
+function OrderDirectory({ mode, orders }: { mode: "all" | "outstanding" | "completed"; orders: PurchaseOrder[] }) {
   const { data } = useDemo();
   const [status, setStatus] = useState("");
   const stats = orders.map((order) => ({
@@ -140,22 +140,16 @@ function OrderDirectory({ mode, projectName, orders }: { mode: "all" | "outstand
     supplier: data.suppliers.find((supplier) => supplier.id === order.supplierId)?.name ?? "—",
   }));
   const rows = stats.filter((row) => (mode === "completed" ? row.status === "Completed" : mode === "outstanding" ? row.status !== "Completed" : true) && (!status || row.status === status));
-  const title = mode === "completed" ? "Completed orders" : mode === "outstanding" ? "Outstanding orders" : "Purchase orders";
+  const title = mode === "completed" ? "Completed orders" : mode === "outstanding" ? "Outstanding orders" : "Orders";
   return (
     <div className="stack">
-      <PageTitle title={title} subtitle={projectName} action={<ActionLink href={page(procurement, "newOrder")}>Create purchase order</ActionLink>} />
+      <PageTitle title={title} action={<ActionLink href={page(procurement, "newOrder")}>New order</ActionLink>} />
       <Metrics items={[
-        { label: "Open orders", value: stats.filter((row) => row.status !== "Completed").length, detail: projectName },
-        { label: "Scheduled to arrive", value: stats.reduce((total, row) => total + row.expected.length, 0), detail: "Individual vehicle loads" },
-        { label: "Open delivery exceptions", value: stats.reduce((total, row) => total + row.receipts.filter((receipt) => receipt.status === "exception").length, 0), detail: "Receipt follow-up" },
+        { label: "Open orders", value: stats.filter((row) => row.status !== "Completed").length },
+        { label: "Scheduled loads", value: stats.reduce((total, row) => total + row.expected.length, 0) },
+        { label: "Delivery exceptions", value: stats.reduce((total, row) => total + row.receipts.filter((receipt) => receipt.status === "exception").length, 0) },
       ]} />
-      <div className="actions">
-        <ActionLink href={page(procurement, "orders")} variant="secondary">All orders</ActionLink>
-        <ActionLink href={page(procurement, "outstanding")} variant="secondary">Outstanding</ActionLink>
-        <ActionLink href={page(procurement, "completed")} variant="secondary">Completed</ActionLink>
-        <ActionLink href={page(procurement, "suppliers")} variant="secondary">Suppliers</ActionLink>
-      </div>
-      <Card title={mode === "outstanding" ? "Open commitments" : "Orders"}>
+      <Card title={mode === "outstanding" ? "Open commitments" : undefined}>
         <div className="toolbar">
           <Field label="Status">
             <select value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -167,8 +161,8 @@ function OrderDirectory({ mode, projectName, orders }: { mode: "all" | "outstand
         <DataTable
           rows={rows}
           rowKey={(row) => row.order.id}
-          placeholder="Search order reference or supplier"
-          empty={mode === "completed" ? "No completed orders match these filters." : "No purchase orders match these filters."}
+          placeholder="Search orders"
+          empty={mode === "completed" ? "No matching completed orders." : "No matching orders."}
           columns={[
             { key: "reference", label: "Order", sortValue: (row) => row.order.reference, render: (row) => <ActionLink href={page(procurement, "orderDetail", row.order.id)} variant="ghost">{row.order.reference}</ActionLink> },
             { key: "supplier", label: "Supplier", sortValue: (row) => row.supplier, render: (row) => row.supplier },
@@ -190,7 +184,7 @@ function OrderDirectory({ mode, projectName, orders }: { mode: "all" | "outstand
   );
 }
 
-function OrderForm({ projectId, suppliers, projectName }: { projectId: string; suppliers: Supplier[]; projectName: string }) {
+function OrderForm({ projectId, suppliers }: { projectId: string; suppliers: Supplier[] }) {
   const { data, update } = useDemo();
   const router = useRouter();
   const [error, setError] = useState("");
@@ -211,7 +205,7 @@ function OrderForm({ projectId, suppliers, projectName }: { projectId: string; s
     });
   }
   if (!suppliers.length) {
-    return <><PageTitle title="Create purchase order" subtitle={projectName} /><Card><EmptyState title="Add a supplier first" action={<ActionLink href={page(procurement, "supplierNew")}>Add supplier</ActionLink>} /></Card></>;
+    return <><PageTitle title="New order" /><Card><EmptyState title="A supplier is required" action={<ActionLink href={page(procurement, "supplierNew")}>Add supplier</ActionLink>} /></Card></>;
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -248,7 +242,7 @@ function OrderForm({ projectId, suppliers, projectName }: { projectId: string; s
   }
   return (
     <div className="stack">
-      <PageTitle title="Create purchase order" subtitle={projectName} />
+      <PageTitle title="New order" />
       <form className="stack" onSubmit={save}>
         <div className="detail-grid">
           <Card title="Order details">
@@ -264,7 +258,7 @@ function OrderForm({ projectId, suppliers, projectName }: { projectId: string; s
               <Field label="Order notes"><textarea name="notes" rows={3} /></Field>
             </div>
           </Card>
-          <Card title="Material and price">
+          <Card title="Order items">
             <div className="stack">
               {lines.map((line, index) => <fieldset key={line} className="stack">
                 {lines.length > 1 && <legend className="mb-2 text-sm font-semibold">Item {index + 1}</legend>}
@@ -281,14 +275,14 @@ function OrderForm({ projectId, suppliers, projectName }: { projectId: string; s
                 </div>
                 {lines.length > 1 && <Button type="button" variant="ghost" onClick={() => removeLine(line)}>Remove item {index + 1}</Button>}
               </fieldset>)}
-              <Button type="button" variant="secondary" onClick={() => setLines((previous) => [...previous, Math.max(...previous) + 1])}>Add order item</Button>
+              <Button type="button" variant="secondary" onClick={() => setLines((previous) => [...previous, Math.max(...previous) + 1])}>Add item</Button>
               <DetailList items={[{ label: "Subtotal excluding VAT", value: gbp(subtotal) }]} />
             </div>
           </Card>
         </div>
         <SubmitError error={error} />
         <div className="actions">
-          <Button type="submit">Schedule vehicle loads</Button>
+          <Button type="submit">Save and schedule loads</Button>
           <ActionLink href={page(procurement, "orders")} variant="secondary">Back to orders</ActionLink>
         </div>
       </form>
@@ -301,11 +295,11 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
   const progress = orderProgress(data, order);
   const supplier = data.suppliers.find((entry) => entry.id === order.supplierId);
   return <div className="stack">
-    <PageTitle title={"Purchase order " + order.reference} subtitle={supplier?.name} action={<ActionLink href={page(procurement, "schedule", order.id)}>View load schedule</ActionLink>} />
+    <PageTitle title={order.reference} action={<ActionLink href={page(procurement, "schedule", order.id)}>Load schedule</ActionLink>} />
     <Metrics items={[
       { label: "Order value", value: gbp(orderValue(order)), detail: "Excluding VAT" },
-      { label: "Accepted", value: quantity(progress.accepted, progress.unit), detail: "Approved receipts" },
-      { label: "Outstanding", value: quantity(progress.balance, progress.unit), detail: "Order balance" },
+      { label: "Accepted", value: quantity(progress.accepted, progress.unit) },
+      { label: "Outstanding", value: quantity(progress.balance, progress.unit) },
     ]} />
     <div className="detail-grid">
       <Card title="Order details"><DetailList items={[
@@ -321,7 +315,7 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
         { label: "Shortage", value: quantity(progress.shortage, progress.unit) },
       ]} /></Card>
     </div>
-    <Card title="Material and price"><DataTable rows={order.items} rowKey={(item) => item.id} columns={[
+    <Card title="Order items"><DataTable rows={order.items} rowKey={(item) => item.id} columns={[
       { key: "material", label: "Material", render: (item) => item.material, sortValue: (item) => item.material },
       { key: "specification", label: "Specification", render: (item) => item.specification || "—" },
       { key: "quantity", label: "Ordered", render: (item) => quantity(item.quantity, item.unit), sortValue: (item) => item.quantity },
@@ -329,8 +323,7 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
     ]} /></Card>
     <div className="actions">
       <ActionLink href={page(procurement, "orders")} variant="secondary">Back to orders</ActionLink>
-      <ActionLink href={page(procurement, "schedule", order.id)}>View load schedule</ActionLink>
-      {progress.receipts.length > 0 && <ActionLink href={page("/demo/supervisor", "receipt", progress.receipts[0].id)} variant="secondary">View accepted receipt</ActionLink>}
+      {progress.receipts.length > 0 && <ActionLink href={page("/demo/supervisor", "receipt", progress.receipts[0].id)} variant="secondary">Accepted receipt</ActionLink>}
     </div>
   </div>;
 }
@@ -340,8 +333,7 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
   const [error, setError] = useState("");
   const [open, setOpen] = useState(expanded);
   const [editing, setEditing] = useState<Delivery>();
-  const [message, setMessage] = useState(saved ? "The approved load is visible to the traffic marshal." : "");
-  const supplier = data.suppliers.find((entry) => entry.id === order.supplierId);
+  const [message, setMessage] = useState(saved ? "Routing approved" : "");
   const loadRows = data.deliveries.filter((entry) => entry.projectId === order.projectId && entry.orderId === order.id);
   const totalOrdered = order.items.reduce((total, item) => total + item.quantity, 0);
   const totalScheduled = loadRows.reduce((total, entry) => total + entry.quantity, 0);
@@ -377,21 +369,21 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
         else if (draft.deliveries[prior].status === "expected") draft.deliveries[prior] = record;
         else throw new Error("A load can only be rescheduled before arrival.");
       });
-      setMessage(reference + " saved. The site manager can now approve the routing.");
+      setMessage(reference + " saved · Routing pending");
       setOpen(false);
       setEditing(undefined);
       setError("");
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title="Schedule vehicle loads" subtitle={[order.reference, supplier?.name].filter(Boolean).join(" · ")} action={<Button onClick={() => { setOpen(true); setEditing(undefined); setError(""); }}>Add scheduled load</Button>} />
-    {message && <Notice title="Schedule updated" tone="positive">{message}</Notice>}
-    <Card title="Quantity check"><DetailList items={[
+    <PageTitle title="Load schedule" subtitle={order.reference} action={<Button onClick={() => { setOpen(true); setEditing(undefined); setError(""); }}>Add load</Button>} />
+    {message && <Notice title={message} tone="positive" />}
+    <Card title="Quantities"><DetailList items={[
       { label: "Ordered", value: quantity(totalOrdered, unit || "across order items") },
       { label: "Scheduled", value: quantity(totalScheduled, unit || "across order items") },
       { label: "Unscheduled", value: quantity(Math.max(0, totalOrdered - totalScheduled), unit || "across order items") },
     ]} /></Card>
-    {open && <Card title={editing ? "Edit scheduled load" : "Add a vehicle load"}>
+    {open && <Card title={editing ? "Edit load" : "New load"}>
       <form key={editing?.id ?? "new"} className="stack" onSubmit={save}>
         <div className="form-grid">
           <Field label="Load reference"><input name="reference" defaultValue={editing?.reference ?? defaultRef} required /></Field>
@@ -408,12 +400,12 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
         <Field label="Instructions for traffic marshal"><textarea name="instructions" placeholder="Direct the vehicle to Zone B, Plot 45." defaultValue={editing?.instructions} rows={3} required /></Field>
         <SubmitError error={error} />
         <div className="actions">
-          <Button type="submit">Save load and request routing approval</Button>
+          <Button type="submit">Save and request approval</Button>
           <Button type="button" variant="secondary" onClick={() => { setOpen(false); setEditing(undefined); setError(""); }}>Cancel</Button>
         </div>
       </form>
     </Card>}
-    <Card title="Load schedule">
+    <Card title="Scheduled loads">
       <DataTable rows={loadRows} rowKey={(load) => load.id} columns={[
         { key: "load", label: "Load", sortValue: (load) => load.reference, render: (load) => load.reference },
         { key: "date", label: "Expected arrival", sortValue: (load) => load.scheduledAt, render: (load) => when(load.scheduledAt) },
@@ -423,8 +415,8 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
         { key: "action", label: "Action", render: (load) => <div className="actions">
           {load.status === "expected" && <Button variant="ghost" onClick={() => { setEditing(load); setOpen(true); setError(""); }}>Edit {load.reference}</Button>}
           {load.routing === "approved"
-            ? <ActionLink href={page(gate, "load", load.id)} variant="ghost">Open gate load</ActionLink>
-            : <ActionLink href={page(site, "routing", load.id)} variant="ghost">Review routing as site manager</ActionLink>}
+            ? <ActionLink href={page(gate, "load", load.id)} variant="ghost">Gate record</ActionLink>
+            : <ActionLink href={page(site, "routing", load.id)} variant="ghost">Review routing</ActionLink>}
         </div> },
       ]} />
     </Card>
@@ -432,8 +424,8 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
       <DetailList items={loadRows.filter((load) => load.instructions).map((load) => ({ label: load.reference, value: load.instructions }))} />
     </Card>}
     <div className="actions">
-      <ActionLink href={page(procurement, "orderDetail", order.id)} variant="secondary">Back to order details</ActionLink>
-      <ActionLink href={page(gate, "gate")} variant="secondary">Open gate operations</ActionLink>
+      <ActionLink href={page(procurement, "orderDetail", order.id)} variant="secondary">Back to order</ActionLink>
+      <ActionLink href={page(gate, "gate")} variant="secondary">Gate</ActionLink>
     </div>
   </div>;
 }
@@ -441,8 +433,8 @@ function OrderSchedule({ order, expanded, saved }: { order: PurchaseOrder; expan
 function SupplierDirectory({ suppliers }: { suppliers: Supplier[] }) {
   return <div className="stack">
     <PageTitle title="Suppliers" action={<ActionLink href={page(procurement, "supplierNew")}>Add supplier</ActionLink>} />
-    <Card title="Supplier directory"><DataTable rows={suppliers} rowKey={(supplier) => supplier.id}
-      placeholder="Search supplier directory"
+    <Card><DataTable rows={suppliers} rowKey={(supplier) => supplier.id}
+      placeholder="Search suppliers"
       columns={[
         { key: "name", label: "Supplier", sortValue: (s) => s.name, render: (s) => <ActionLink href={page(procurement, "supplier", s.id)} variant="ghost">{s.name}</ActionLink> },
         { key: "email", label: "Email", render: (s) => s.email, sortValue: (s) => s.email },
@@ -496,10 +488,10 @@ function SupplierForm({ projectId }: { projectId: string }) {
 
 function SupplierDetails({ supplier, saved, orders }: { supplier: Supplier; saved: boolean; orders: PurchaseOrder[] }) {
   return <div className="stack">
-    <PageTitle title={supplier.name} subtitle="Supplier details" />
-    {saved && <Notice title="Supplier saved" tone="positive">You can select this supplier when creating a purchase order.</Notice>}
+    <PageTitle title={supplier.name} />
+    {saved && <Notice title="Supplier saved" tone="positive" />}
     <Card title="Contact details"><DetailList items={[
-      { label: "Company", value: supplier.name }, { label: "Work email", value: supplier.email },
+      { label: "Work email", value: supplier.email },
       { label: "Phone", value: supplier.phone || "—" }, { label: "Address", value: supplier.address || "—" },
     ]} /></Card>
     <Card title="Project orders"><DataTable rows={orders.filter((order) => order.supplierId === supplier.id)} rowKey={(order) => order.id} columns={[
@@ -507,7 +499,7 @@ function SupplierDetails({ supplier, saved, orders }: { supplier: Supplier; save
       { key: "date", label: "Order date", render: (order) => formatDate(order.orderedAt), sortValue: (order) => order.orderedAt },
       { key: "value", label: "Order value", render: (order) => gbp(orderValue(order)), sortValue: (order) => orderValue(order) },
     ]} /></Card>
-    <div className="actions"><ActionLink href={page(procurement, "suppliers")} variant="secondary">Back to suppliers</ActionLink><ActionLink href={page(procurement, "newOrder")}>Create purchase order</ActionLink></div>
+    <div className="actions"><ActionLink href={page(procurement, "suppliers")} variant="secondary">Back to suppliers</ActionLink><ActionLink href={page(procurement, "newOrder")}>New order</ActionLink></div>
   </div>;
 }
 
@@ -516,24 +508,24 @@ function GateFeature({ view, id }: { view: string; id: string | null }) {
   const project = data.projects.find((entry) => entry.id === projectId);
   const loads = data.deliveries.filter((load) => load.projectId === projectId);
   const visits = data.visits.filter((visit) => visit.projectId === projectId);
-  if (!project) return <Missing title="Gate and logistics" base="/demo/main-manager" view="dashboard" label="Go to projects" />;
+  if (!project) return <Missing title="Deliveries" base="/demo/main-manager" view="dashboard" label="Projects" />;
 
-  if (view === "unexpected") return <UnexpectedArrival key={project.id} projectId={project.id} projectName={project.name} />;
-  if (view === "movement" || view === "serviceForm") return <OperationalSchedule key={view} projectId={project.id} projectName={project.name} service={view === "serviceForm"} />;
+  if (view === "unexpected") return <UnexpectedArrival key={project.id} projectId={project.id} />;
+  if (view === "movement" || view === "serviceForm") return <OperationalSchedule key={view} projectId={project.id} service={view === "serviceForm"} />;
   if (view === "hire") return <PlantHireForm projectId={project.id} projectName={project.name} />;
   if (view === "hireSaved" || view === "equipment") {
     const hires = data.orders.filter((order) => order.projectId === projectId && isPlantHire(order));
     const hire = selectRecord(hires, id);
     if (!hire && view === "equipment" && id) {
       const movement = loads.find((load) => load.id === id && load.purpose.startsWith("plant"));
-      if (movement) return <EquipmentMovementDetails load={movement} projectName={project.name} />;
+      if (movement) return <EquipmentMovementDetails load={movement} />;
     }
     if (!hire) return <Missing title="Equipment hire" base={gate} view="plant" label="Go to plant and services" />;
-    return <PlantHireDetails order={hire} saved={view === "hireSaved"} projectName={project.name} />;
+    return <PlantHireDetails order={hire} saved={view === "hireSaved"} />;
   }
   if (view === "onSite" && !id) return <div className="stack">
-    <PageTitle title="Vehicles on site" subtitle={project.name} action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
-    <Card title="Active visits"><VisitsTable visits={visits.filter((visit) => !visit.departedAt)} showDepartureAction /></Card>
+    <PageTitle title="Vehicles" action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
+    <Card title="On site"><VisitsTable visits={visits.filter((visit) => !visit.departedAt)} showDepartureAction /></Card>
     <ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink>
   </div>;
   if (["onSite", "arrivalSaved", "departureSaved", "reviewPending", "reviewSaved", "review", "historyRecord", "departure"].includes(view)) {
@@ -545,18 +537,18 @@ function GateFeature({ view, id }: { view: string; id: string | null }) {
           ? visits.find((visit) => !visit.departedAt)
           : selectRecord(visits, id);
     if (!target) return <Missing title="Vehicle visit" base={gate} view="gate" label="Go to gate" />;
-    return <VisitDetails key={target.id + "-" + view} visit={target} view={view} projectName={project.name} />;
+    return <VisitDetails key={target.id + "-" + view} visit={target} view={view} />;
   }
   if (["load", "scan", "matched", "noRead", "arrival", "expected"].includes(view)) {
     const target = selectRecord(id ? loads : loads.filter((load) => load.routing === "approved" && load.status === "expected"), id);
     if (!target) return <Missing title="Expected load" base={gate} view="gate" label="Go to gate" />;
-    if (view === "arrival") return <ExpectedArrival key={target.id} load={target} projectName={project.name} />;
-    return <GateLoad load={target} view={view} projectName={project.name} />;
+    if (view === "arrival") return <ExpectedArrival key={target.id} load={target} />;
+    return <GateLoad load={target} view={view} />;
   }
   if (["history", "historyEmpty", "visits", "plant", "services"].includes(view)) {
-    return <VehicleDirectory key={view} visits={visits} initialView={view} projectName={project.name} />;
+    return <VehicleDirectory key={view} visits={visits} initialView={view} />;
   }
-  return <GateDashboard key={project.id} visits={visits} loads={loads} projectName={project.name} />;
+  return <GateDashboard key={project.id} visits={visits} loads={loads} />;
 }
 
 function gateRouting(load: Delivery | VehicleVisit): ReactNode {
@@ -565,7 +557,7 @@ function gateRouting(load: Delivery | VehicleVisit): ReactNode {
   return <Badge tone="positive">Approved routing</Badge>;
 }
 
-function GateDashboard({ visits, loads, projectName }: { visits: VehicleVisit[]; loads: Delivery[]; projectName: string }) {
+function GateDashboard({ visits, loads }: { visits: VehicleVisit[]; loads: Delivery[] }) {
   const { data } = useDemo();
   const [date, setDate] = useState(DEMO_DATE);
   const [purpose, setPurpose] = useState("");
@@ -575,38 +567,32 @@ function GateDashboard({ visits, loads, projectName }: { visits: VehicleVisit[];
   const onSite = visits.filter((visit) => !visit.departedAt);
   const departed = visits.filter((visit) => visit.departedAt && (!date || visit.departedAt.startsWith(date)));
   const next = expected.find((load) => load.routing === "approved");
-  const statusSubtitle = date ? projectName + " · " + formatDate(date) : projectName;
   return <div className="stack">
-    <PageTitle title="Gate and logistics" subtitle={statusSubtitle} action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
+    <PageTitle title="Deliveries" action={<ActionLink href={page(gate, "unexpected")}>Log unexpected vehicle</ActionLink>} />
     <Metrics items={[
       { label: "Expected loads", value: expected.length },
       { label: "On site", value: onSite.length },
       { label: "Departed", value: departed.length },
       { label: "Awaiting direction", value: onSite.filter((visit) => visit.reviewStatus === "pending").length },
     ]} />
-    <div className="actions">
-      <ActionLink href={page(gate, "history")} variant="secondary">Vehicle history</ActionLink>
-      <ActionLink href={page(gate, "plant")} variant="secondary">Plant movements</ActionLink>
-      <ActionLink href={page(gate, "services")} variant="secondary">Service vehicles</ActionLink>
-    </div>
     <div className="detail-grid">
       <Card title="Expected loads">
         <div className="form-grid">
           <Field label="Schedule date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
           <Field label="Purpose"><select value={purpose} onChange={(event) => setPurpose(event.target.value)}>
-            <option value="">All operational purposes</option>
+            <option value="">All purposes</option>
             {operationsPurposes.map((entry) => <option key={entry} value={entry}>{purposeLabels[entry]}</option>)}
           </select></Field>
         </div>
         <DataTable rows={expected} rowKey={(load) => load.id}
-          placeholder="Search expected loads" empty="No expected operational vehicles match these filters." columns={[
+          placeholder="Search loads" empty="No matching loads." columns={[
             { key: "time", label: "Time", render: (load) => date ? time(load.scheduledAt) : when(load.scheduledAt), sortValue: (load) => load.scheduledAt },
             { key: "load", label: "Load", render: (load) => <ActionLink href={page(gate, "load", load.id)} variant="ghost">{load.reference}</ActionLink>, sortValue: (load) => load.reference },
             { key: "purpose", label: "Purpose", render: (load) => purposeLabels[load.purpose], sortValue: (load) => purposeLabels[load.purpose] },
             { key: "quantity", label: "Expected", render: (load) => load.purpose === "service" ? "—" : quantity(load.quantity, loadUnit(data, load)) },
             { key: "location", label: "Unloading location", render: (load) => load.routing === "approved" ? load.unloadingLocation : "Awaiting routing" },
           ]} />
-        <Button variant="ghost" onClick={() => { setDate(""); setPurpose(""); }}>Show all scheduled dates</Button>
+        <Button variant="ghost" onClick={() => { setDate(""); setPurpose(""); }}>Clear filters</Button>
       </Card>
       <div className="stack">
         {next && <Card title={"Next approved load · " + next.reference}>
@@ -617,17 +603,16 @@ function GateDashboard({ visits, loads, projectName }: { visits: VehicleVisit[];
           ]} />
           <ActionLink href={page(gate, "load", next.id)}>Open expected load</ActionLink>
         </Card>}
-        <Card title="Gate status"><DetailList items={[
+        <Card title="Gate"><DetailList items={[
           { label: "Gate", value: "Gate 1" },
           { label: "Number plate capture", value: "Simulated ANPR" },
-          { label: "Operational purposes", value: "Material, plant and service vehicles" },
         ]} /></Card>
       </div>
     </div>
-    <Card title="On-site vehicles">
+    <Card title="On site">
       <VisitsTable visits={onSite} showDepartureAction />
     </Card>
-    <Card title="Completed vehicle visits">
+    <Card title="Departed">
       <VisitsTable visits={departed} />
     </Card>
   </div>;
@@ -635,12 +620,12 @@ function GateDashboard({ visits, loads, projectName }: { visits: VehicleVisit[];
 
 function PurposeSelect({ name, defaultValue }: { name: string; defaultValue?: Purpose }) {
   return <select name={name} defaultValue={defaultValue ?? ""} required>
-    <option value="" disabled>Select an operational purpose</option>
+    <option value="" disabled>Select purpose</option>
     {operationsPurposes.map((purpose) => <option key={purpose} value={purpose}>{purposeLabels[purpose]}</option>)}
   </select>;
 }
 
-function GateLoad({ load, view, projectName }: { load: Delivery; view: string; projectName: string }) {
+function GateLoad({ load, view }: { load: Delivery; view: string }) {
   const { data } = useDemo();
   const order = data.orders.find((entry) => entry.id === load.orderId && entry.projectId === load.projectId);
   const item = order?.items.find((entry) => entry.id === load.itemId);
@@ -652,15 +637,14 @@ function GateLoad({ load, view, projectName }: { load: Delivery; view: string; p
   const noRead = eligible && view === "noRead";
   const title = scan ? "Scan number plate" : match ? "Number plate matched" : noRead ? "Number plate not read" : "Expected load " + load.reference;
   return <div className="stack">
-    <PageTitle title={title} subtitle={projectName + " · " + [order?.reference, load.reference].filter(Boolean).join(" · ")} />
-    {scan && <Notice title="Reading number plate">Choose a simulated result to test the match and manual-entry journeys.</Notice>}
-    {match && <Card title="Check match">
+    <PageTitle title={title} />
+    {scan && <Notice title="Simulated scan" />}
+    {match && <Card title="Plate match">
       <DetailList items={[
         { label: "Plate read", value: fakePlate(load) },
         { label: "Capture", value: "Simulated ANPR" },
       ]} />
     </Card>}
-    {noRead && <Notice title="No plate read" tone="warning">Enter the registration manually or retry the demonstration scan.</Notice>}
     <div className="detail-grid">
       <Card title="Scheduled load"><DetailList items={[
         { label: "Order / load", value: [order?.reference, load.reference].filter(Boolean).join(" · ") },
@@ -678,12 +662,12 @@ function GateLoad({ load, view, projectName }: { load: Delivery; view: string; p
           <ActionLink href={page(gate, "matched", load.id)}>Simulate matched plate</ActionLink>
           <ActionLink href={page(gate, "noRead", load.id)} variant="secondary">Simulate no read</ActionLink>
         </> : match
-          ? <ActionLink href={page(gate, "arrival", load.id) + "&capture=simulated-anpr"}>Confirm matched arrival</ActionLink>
+          ? <ActionLink href={page(gate, "arrival", load.id) + "&capture=simulated-anpr"}>Review arrival</ActionLink>
           : <ActionLink href={page(gate, "scan", load.id)}>{noRead ? "Retry scan" : "Scan number plate"}</ActionLink>}
         <ActionLink href={page(gate, "arrival", load.id)} variant="secondary">{match ? "Correct registration manually" : "Enter registration manually"}</ActionLink>
       </>}
       {priorVisit && <ActionLink href={page(gate, priorVisit.departedAt ? "historyRecord" : "onSite", priorVisit.id)}>Open vehicle visit</ActionLink>}
-      {load.routing === "pending" && <ActionLink href={page(site, "routing", load.id)}>Review routing as site manager</ActionLink>}
+      {load.routing === "pending" && <ActionLink href={page(site, "routing", load.id)}>Review routing</ActionLink>}
       {order && <ActionLink href={page(procurement, "orderDetail", order.id)} variant="secondary">Purchase order</ActionLink>}
       <ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink>
     </div>
@@ -704,7 +688,7 @@ function fakePlate(load: Delivery) {
   return load.purpose === "service" ? "HG26 PXL" : load.purpose.startsWith("plant") ? "KM26 TLP" : "FN26 WHM";
 }
 
-function ExpectedArrival({ load, projectName }: { load: Delivery; projectName: string }) {
+function ExpectedArrival({ load }: { load: Delivery }) {
   const { data, update } = useDemo();
   const query = useSearchParams();
   const router = useRouter();
@@ -713,13 +697,13 @@ function ExpectedArrival({ load, projectName }: { load: Delivery; projectName: s
   const prior = data.visits.find((visit) => visit.projectId === load.projectId && visit.deliveryId === load.id);
   if (prior || load.status !== "expected" || load.routing !== "approved") {
     return <div className="stack">
-      <PageTitle title="Record vehicle arrival" subtitle={load.reference} />
+      <PageTitle title="Record arrival" subtitle={load.reference} />
       <Notice title={prior ? "Arrival already recorded" : "Routing approval required"} tone="warning">
-        {prior ? "Open the existing visit to inspect or record its departure." : "The site manager must approve routing before the marshal can direct this load."}
+        {prior ? undefined : "Hold the vehicle at the gate until routing is approved."}
       </Notice>
       {prior
-        ? <ActionLink href={page(gate, prior.departedAt ? "historyRecord" : "onSite", prior.id)}>Open existing visit</ActionLink>
-        : <ActionLink href={page(site, "routing", load.id)}>Review routing as site manager</ActionLink>}
+        ? <ActionLink href={page(gate, prior.departedAt ? "historyRecord" : "onSite", prior.id)}>Open visit</ActionLink>
+        : <ActionLink href={page(site, "routing", load.id)}>Review routing</ActionLink>}
       <ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink>
     </div>;
   }
@@ -751,7 +735,7 @@ function ExpectedArrival({ load, projectName }: { load: Delivery; projectName: s
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title="Record vehicle arrival" subtitle={projectName + " · " + load.gate + " · " + load.reference} />
+    <PageTitle title="Record arrival" subtitle={load.reference + " · " + load.gate} />
     <div className="detail-grid">
       <Card title="Arrival details">
         <form className="stack" onSubmit={save}>
@@ -769,7 +753,7 @@ function ExpectedArrival({ load, projectName }: { load: Delivery; projectName: s
   </div>;
 }
 
-function UnexpectedArrival({ projectId, projectName }: { projectId: string; projectName: string }) {
+function UnexpectedArrival({ projectId }: { projectId: string }) {
   const { update } = useDemo();
   const [error, setError] = useState("");
   const router = useRouter();
@@ -798,7 +782,7 @@ function UnexpectedArrival({ projectId, projectName }: { projectId: string; proj
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title="Log unexpected vehicle" subtitle={projectName} />
+    <PageTitle title="Log unexpected vehicle" />
     <div className="detail-grid">
       <Card title="Arrival details"><form className="stack" onSubmit={save}>
         <div className="form-grid">
@@ -813,17 +797,12 @@ function UnexpectedArrival({ projectId, projectName }: { projectId: string; proj
         <SubmitError error={error} />
         <div className="actions"><Button type="submit">Record and request review</Button><ActionLink href={page(gate, "gate")} variant="secondary">Back to gate</ActionLink></div>
       </form></Card>
-      <div className="stack">
-        <Notice title="Awaiting routing" tone="warning">Hold the vehicle at the gate and ask the site manager to confirm the location.</Notice>
-        <Card title="Operational purposes"><DetailList items={[
-          { label: "Materials", value: "Delivery or collection" }, { label: "Plant", value: "Delivery or collection" }, { label: "Service", value: "Service vehicle" },
-        ]} /></Card>
-      </div>
+      <Notice title="Awaiting routing" tone="warning">Hold the vehicle at the gate until the site manager approves routing.</Notice>
     </div>
   </div>;
 }
 
-function VisitDetails({ visit, view, projectName }: { visit: VehicleVisit; view: string; projectName: string }) {
+function VisitDetails({ visit, view }: { visit: VehicleVisit; view: string }) {
   const { data, update } = useDemo();
   const router = useRouter();
   const [error, setError] = useState("");
@@ -839,7 +818,7 @@ function VisitDetails({ visit, view, projectName }: { visit: VehicleVisit; view:
   const [departureAt, setDepartureAt] = useState(defaultDeparture);
   const previewMinutes = departureAt ? turnaround({ ...visit, departedAt: departureAt }) : null;
   const title = view === "arrivalSaved" ? "Arrival recorded" : view === "departureSaved" ? "Departure recorded" :
-    review ? "Routing review pending" : showDeparture ? "Record vehicle departure" : view === "reviewSaved" ? "Routing approved" : "Vehicle record " + visit.reference;
+    review ? "Routing review pending" : showDeparture ? "Record departure" : view === "reviewSaved" ? "Routing approved" : visit.reference;
   function depart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -861,16 +840,15 @@ function VisitDetails({ visit, view, projectName }: { visit: VehicleVisit; view:
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title={title} subtitle={[projectName, visit.gate, visit.reference].join(" · ")} />
-    {view === "arrivalSaved" && <Notice title="Vehicle on site" tone="positive">The visit is available to goods receiving.</Notice>}
-    {visit.departedAt && view === "departureSaved" && <Notice title="Visit closed" tone="positive">The departure and turnaround are visible in vehicle history.</Notice>}
-    {review && <Notice title="Pending site manager review" tone="warning">Hold the vehicle at the gate until routing is approved.</Notice>}
+    <PageTitle title={title} />
+    {review && <Notice title="Hold at gate" tone="warning">Wait for site manager approval.</Notice>}
     <div className="detail-grid">
       <Card title="Vehicle visit"><DetailList items={[
         { label: "Gate record", value: visit.reference },
         { label: "Number plate", value: visit.registration },
         { label: "Capture method", value: visit.capture === "simulated-anpr" ? "Simulated ANPR" : "Manual" },
         { label: "Purpose", value: purposeLabels[visit.purpose] },
+        { label: "Gate", value: visit.gate },
         { label: "Order / load", value: [order?.reference, load?.reference].filter(Boolean).join(" · ") || "Unexpected visit" },
         { label: "Arrival", value: when(visit.arrivedAt) },
         { label: "Departure", value: visit.departedAt ? when(visit.departedAt) : "On site" },
@@ -890,8 +868,8 @@ function VisitDetails({ visit, view, projectName }: { visit: VehicleVisit; view:
       ) : <RoutingDetails route={visit} />}
     </div>
     <div className="actions">
-      {open && !showDeparture && <ActionLink href={page(gate, "onSite", visit.id)}>{review ? "Record departure" : "Open on-site visit"}</ActionLink>}
-      {review && <ActionLink href={page(site, "exceptions", visit.id)} variant="secondary">Review routing as site manager</ActionLink>}
+      {open && !showDeparture && <ActionLink href={page(gate, "onSite", visit.id)}>Record departure</ActionLink>}
+      {review && <ActionLink href={page(site, "exceptions", visit.id)} variant="secondary">Review routing</ActionLink>}
       {load && <ActionLink href={page("/demo/supervisor", "receiving")} variant="secondary">Goods receiving</ActionLink>}
       {order && <ActionLink href={page(procurement, "orderDetail", order.id)} variant="secondary">Purchase order</ActionLink>}
       <ActionLink href={page(gate, "history")} variant="secondary">Vehicle history</ActionLink>
@@ -902,7 +880,7 @@ function VisitDetails({ visit, view, projectName }: { visit: VehicleVisit; view:
 
 function VisitsTable({ visits, showDepartureAction = false }: { visits: VehicleVisit[]; showDepartureAction?: boolean }) {
   return <DataTable rows={visits} rowKey={(visit) => visit.id}
-    placeholder="Search registration or visit" empty={showDepartureAction ? "No vehicles currently on site." : "No vehicle visits match these filters."}
+    placeholder="Search visits" empty={showDepartureAction ? "No vehicles on site." : "No matching visits."}
     columns={[
       { key: "reference", label: "Visit", sortValue: (visit) => visit.reference, render: (visit) => <ActionLink href={page(gate, visit.departedAt ? "historyRecord" : "onSite", visit.id)} variant="ghost">{visit.reference}</ActionLink> },
       { key: "plate", label: "Registration", render: (visit) => visit.registration, sortValue: (visit) => visit.registration },
@@ -913,7 +891,7 @@ function VisitsTable({ visits, showDepartureAction = false }: { visits: VehicleV
     ]} />;
 }
 
-function VehicleDirectory({ visits, initialView, projectName }: { visits: VehicleVisit[]; initialView: string; projectName: string }) {
+function VehicleDirectory({ visits, initialView }: { visits: VehicleVisit[]; initialView: string }) {
   const { data, projectId } = useDemo();
   const [date, setDate] = useState(initialView === "historyEmpty" ? "2026-12-01" : "");
   const [purpose, setPurpose] = useState<Purpose | "">(initialView === "services" ? "service" : "");
@@ -924,15 +902,15 @@ function VehicleDirectory({ visits, initialView, projectName }: { visits: Vehicl
     (!purpose || visit.purpose === purpose) && (!status || (status === "departed" ? !!visit.departedAt : !visit.departedAt)));
   const planned = data.deliveries.filter((load) => load.projectId === projectId && allowed(load.purpose) && load.status === "expected" && (!date || load.scheduledAt.startsWith(date)));
   return <div className="stack">
-    <PageTitle title={title} subtitle={projectName} action={
+    <PageTitle title={title} action={
       <ActionLink href={page(gate, initialView === "plant" ? "hire" : initialView === "services" ? "serviceForm" : "unexpected")}>
-        {initialView === "plant" ? "Create plant hire" : initialView === "services" ? "Schedule service visit" : "Log unexpected vehicle"}
+        {initialView === "plant" ? "New plant hire" : initialView === "services" ? "Schedule service" : "Log unexpected vehicle"}
       </ActionLink>
     } />
     {(initialView === "plant" || initialView === "services") && <div className="actions">
-      <ActionLink href={page(gate, "plant")} variant="secondary">Plant movements</ActionLink>
-      {initialView === "plant" && <ActionLink href={page(gate, "movement")} variant="secondary">Schedule plant movement</ActionLink>}
-      <ActionLink href={page(gate, "services")} variant="secondary">Service vehicles</ActionLink>
+      {initialView === "plant"
+        ? <><ActionLink href={page(gate, "movement")} variant="secondary">Schedule movement</ActionLink><ActionLink href={page(gate, "services")} variant="secondary">Service vehicles</ActionLink></>
+        : <ActionLink href={page(gate, "plant")} variant="secondary">Plant and services</ActionLink>}
       <ActionLink href={page(gate, "unexpected")} variant="secondary">Log unexpected vehicle</ActionLink>
     </div>}
     {initialView === "plant" && <EquipmentRegister />}
@@ -947,7 +925,7 @@ function VehicleDirectory({ visits, initialView, projectName }: { visits: Vehicl
     <Card title="Filters"><div className="form-grid">
       <Field label="Arrival date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
       <Field label="Purpose"><select value={purpose} onChange={(event) => setPurpose(event.target.value as Purpose | "")}>
-        <option value="">All operational purposes</option>
+        <option value="">All purposes</option>
         {operationsPurposes.filter(allowed).map((item) => <option key={item} value={item}>{purposeLabels[item]}</option>)}
       </select></Field>
       <Field label="Status"><select value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -959,7 +937,7 @@ function VehicleDirectory({ visits, initialView, projectName }: { visits: Vehicl
   </div>;
 }
 
-function OperationalSchedule({ projectId, projectName, service }: { projectId: string; projectName: string; service: boolean }) {
+function OperationalSchedule({ projectId, service }: { projectId: string; service: boolean }) {
   const { data, update } = useDemo();
   const router = useRouter();
   const [error, setError] = useState("");
@@ -992,7 +970,7 @@ function OperationalSchedule({ projectId, projectName, service }: { projectId: s
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title={service ? "Schedule service visit" : "Schedule plant movement"} subtitle={projectName} />
+    <PageTitle title={service ? "Schedule service" : "Schedule movement"} />
     <Card title="Movement details">
       <form className="stack" onSubmit={save}>
         <div className="form-grid">
@@ -1008,7 +986,7 @@ function OperationalSchedule({ projectId, projectName, service }: { projectId: s
         <Field label="Instructions for traffic marshal"><textarea name="instructions" rows={3} placeholder="Direct the vehicle to the allocated bay." required /></Field>
         <SubmitError error={error} />
         <div className="actions">
-          <Button type="submit">Save and request routing approval</Button>
+          <Button type="submit">Save and request approval</Button>
           <ActionLink href={page(gate, service ? "services" : "plant")} variant="secondary">Cancel</ActionLink>
         </div>
       </form>
@@ -1020,11 +998,11 @@ function isPlantHire(order: PurchaseOrder) {
   return order.reference.startsWith("PH-") || order.items.some((item) => item.unit === "week" && /hire/i.test(item.material));
 }
 
-function EquipmentMovementDetails({ load, projectName }: { load: Delivery; projectName: string }) {
+function EquipmentMovementDetails({ load }: { load: Delivery }) {
   const { data } = useDemo();
   const visits = data.visits.filter((visit) => visit.deliveryId === load.id && visit.projectId === load.projectId);
   return <div className="stack">
-    <PageTitle title={"Equipment " + load.reference} subtitle={projectName + " · " + purposeLabels[load.purpose]} />
+    <PageTitle title={load.reference} />
     <div className="detail-grid">
       <Card title="Equipment movement"><DetailList items={[
         { label: "Reference", value: load.reference },
@@ -1039,8 +1017,8 @@ function EquipmentMovementDetails({ load, projectName }: { load: Delivery; proje
       <VisitsTable visits={visits} />
     </Card>
     <div className="actions">
-      <ActionLink href={page(gate, "load", load.id)}>Open gate schedule record</ActionLink>
-      <ActionLink href={page(gate, "movement")} variant="secondary">Record equipment movement</ActionLink>
+      <ActionLink href={page(gate, "load", load.id)}>Gate record</ActionLink>
+      <ActionLink href={page(gate, "movement")} variant="secondary">Schedule movement</ActionLink>
       <ActionLink href={page(gate, "plant")} variant="secondary">Back to plant and services</ActionLink>
     </div>
   </div>;
@@ -1097,7 +1075,7 @@ function PlantHireForm({ projectId, projectName }: { projectId: string; projectN
     } catch (error) { setError(errorText(error)); }
   }
   return <div className="stack">
-    <PageTitle title="Create plant hire" subtitle={projectName} />
+    <PageTitle title="New plant hire" />
     <div className="detail-grid">
       <Card title="Plant hire details">
         <form className="stack" onSubmit={save}>
@@ -1130,13 +1108,12 @@ function PlantHireForm({ projectId, projectName }: { projectId: string; projectN
   </div>;
 }
 
-function PlantHireDetails({ order, saved, projectName }: { order: PurchaseOrder; saved: boolean; projectName: string }) {
+function PlantHireDetails({ order, saved }: { order: PurchaseOrder; saved: boolean }) {
   const { data } = useDemo();
   const line = order.items[0];
   const supplier = data.suppliers.find((entry) => entry.id === order.supplierId);
   return <div className="stack">
-    <PageTitle title={saved ? "Hire record saved" : "Equipment " + order.reference} subtitle={projectName + " · " + order.reference} />
-    {saved && <Notice title="Hire added" tone="positive">{line.material} · {gbp(line.unitPrice)}/week</Notice>}
+    <PageTitle title={saved ? "Hire saved" : order.reference} subtitle={saved ? order.reference : undefined} />
     <Card title="Hire and equipment"><DetailList items={[
       { label: "Equipment", value: line.material }, { label: "Supplier", value: supplier?.name ?? "—" },
       { label: "Hire period", value: line.specification || "—" }, { label: "Rate", value: gbp(line.unitPrice) + "/week" },
@@ -1144,8 +1121,8 @@ function PlantHireDetails({ order, saved, projectName }: { order: PurchaseOrder;
       { label: "Status", value: order.status === "completed" ? "Completed" : "Hire scheduled" },
     ]} /></Card>
     <div className="actions">
-      <ActionLink href={page(gate, "plant")}>Open plant and services</ActionLink>
-      <ActionLink href={page(gate, "movement")} variant="secondary">Record equipment movement</ActionLink>
+      <ActionLink href={page(gate, "plant")}>Plant and services</ActionLink>
+      <ActionLink href={page(gate, "movement")} variant="secondary">Schedule movement</ActionLink>
     </div>
   </div>;
 }

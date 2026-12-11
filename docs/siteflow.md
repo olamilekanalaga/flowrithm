@@ -21,12 +21,18 @@ npm run build
 
 ## Review the workflows
 
-- For the completed scenario, open **Inspect reconciliation** on the workspace chooser. Compare PO-1042, load L-01, receipt GR-0291 and invoice INV-2081. The invoice charges for 20 t at £25/t and the receipt accepts 18 t. The open variance is £50 before VAT.
-- For the live replay, choose **Replay the workflow**. Create PO-1042 for Fenwick Aggregates, enter 100 t of 6F5 at £25/t, schedule a 20 t load, approve its unloading instructions as Site Manager, then record the visit, accept 18 t, record departure and raise the 20 t invoice. The related screens use the same browser records.
-- For onboarding, use **Register a company**, create a project, activate its demo subscription, copy the project registration link and submit a role request. Return to **Employee approvals** as the Main Manager to approve or correct the requested role.
+- For the completed scenario, open **Reconciliation** on the workspace chooser. Compare PO-1042, load L-01, receipt GR-0291 and invoice INV-2081. The invoice charges for 20 t at £25/t and the receipt accepts 18 t. The open variance is £50 before VAT.
+- For the live replay, choose **Replay workflow**. Create PO-1042 for Fenwick Aggregates, enter 100 t of 6F5 at £25/t, schedule a 20 t load, approve its unloading instructions as Site Manager, then record the visit, accept 18 t, record departure and raise the 20 t invoice. The related screens use the same browser records.
+- For onboarding, use **Register company**, create a project, activate its demo subscription, copy the project registration link and submit a role request. Return to **Employee approvals** as the Main Manager to approve or correct the requested role.
 - Open **Private Platform Owner** separately to review company accounts, project subscriptions, payments, cancellations and notifications. Billing and notification actions have local effects only.
 
-Use **Reset demo data** to restore the seeded review scenario in the current browser.
+Use **Reset demo** on the workspace chooser to restore the seeded review scenario in the current browser.
+
+## Profiles and registration
+
+Open the account icon in any workspace. The profile shows the signed-in fixture, assigned role, project access and that person’s own activity. Demo sign-in restricts the available routes to the approved role; the workspace chooser is available for role previews when signed out.
+
+In the company workspace, use **Settings** to choose applicable document kinds. A project invitation sets the company and project. Applicants submit only fictional contact details and placeholder document metadata. In **Approvals**, a manager can correct the requested role, verify applicable placeholders, approve, decline or request changes. No identity files or actual right-to-work codes are collected.
 
 ## Source of truth
 

@@ -4,17 +4,25 @@ import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { useDemo } from "@/lib/demo";
 import type { Role } from "@/lib/models";
-import { roleLink, roleNames, roleNav } from "@/lib/navigation";
+import { canAccessRole, roleLink, roleNav } from "@/lib/navigation";
+import { getPerson } from "@/lib/people";
+import { useDemoSession } from "@/lib/session";
 import { ActionLink, Badge, Card, EmptyState, PageTitle } from "./ui";
 
-export function Header({ context = "Product demonstration", workspace = "SiteFlow", desktopWorkspace }: { context?: string; workspace?: string; desktopWorkspace?: string }) {
+export function Header({ workspace = "SiteFlow", desktopWorkspace, account }: {
+  workspace?: string;
+  desktopWorkspace?: string;
+  account?: { href: string; initials: string; avatar?: string };
+}) {
   return <header className="workspace-header">
     <div className="workspace-bar">
       <Link href="/" className="workspace-brand"><span className={desktopWorkspace ? "workspace-brand-name sm:hidden" : "workspace-brand-name"}>{workspace}</span>{desktopWorkspace && <span className="workspace-brand-name hidden sm:inline">{desktopWorkspace}</span>}</Link>
       <div className="top-utilities">
-        <span className="subtle hidden sm:inline">{context}</span>
         <Badge>Demo</Badge>
         <Link href="/">Workspaces</Link>
+        {account && <Link href={account.href} className={`account-link ${account.avatar === "ring" ? "account-link-outline" : ""}`} aria-label="My profile" title="My profile">
+          {account.avatar === "silhouette" ? <span className="account-silhouette" aria-hidden="true" /> : <span aria-hidden="true">{account.initials}</span>}
+        </Link>}
       </div>
     </div>
   </header>;
@@ -22,7 +30,7 @@ export function Header({ context = "Product demonstration", workspace = "SiteFlo
 
 function RoleNavigation({ role, view }: { role: Role; view: string }) {
   const page = view.split("/")[0];
-  return <nav className="workspace-navigation" aria-label={`${roleNames[role]} navigation`}>
+  return <nav className="workspace-navigation" aria-label="Workspace">
     {roleNav[role].map(item => <Link
       key={item.view}
       className="workspace-nav-link"
@@ -34,24 +42,41 @@ function RoleNavigation({ role, view }: { role: Role; view: string }) {
 
 export function Workspace({ role, view, children }: { role: Role; view: string; children: ReactNode }) {
   const { data, projectId, setProjectId } = useDemo();
+  const { session, signedOut, setSession } = useDemoSession();
   const owner = role === "platform-owner";
   const company = role === "main-manager";
-  const manager = company || role === "site-manager";
+  const profileView = view === "profile" || view.startsWith("profile/");
+  const preview = session?.mode !== "signed-in";
+  const person = getPerson(data, role, projectId, preview && session?.role !== role ? null : session);
+  const roleAllowed = !signedOut && canAccessRole(session, role);
+  const tenantAllowed = preview || owner || person?.companyId === data.company.id;
+  const allProjectsAllowed = preview ? company || role === "site-manager" : session.role === "main-manager";
   const projects = owner ? [] : data.projects.filter(project => project.companyId === data.company.id && (
-    manager || data.memberships.some(member => member.projectId === project.id && member.role === role && member.status === "approved")
+    allProjectsAllowed || data.memberships.some(member => member.projectId === project.id && member.role === role &&
+      member.status === "approved" && (preview || (member.userId
+        ? member.userId === person?.id
+        : member.email.toLowerCase() === person?.email.toLowerCase())))
   ));
   const current = projects.find(project => project.id === projectId);
-  const firstProject = projects[0]?.id;
-  const needsSelection = !company && !owner && !current && !!firstProject;
+  const assigned = projects.find(project => project.id === session?.projectId)?.id ?? projects[0]?.id;
+  const needsSelection = roleAllowed && tenantAllowed && !company && !owner && !current && !!assigned;
+  const profileId = person?.id;
+  const previewSelection = !signedOut && preview && !!profileId && (session?.role !== role || session.profileId !== profileId);
 
   useEffect(() => {
-    if (needsSelection && firstProject) setProjectId(firstProject);
-  }, [firstProject, needsSelection, setProjectId]);
+    if (needsSelection && assigned) setProjectId(assigned);
+  }, [assigned, needsSelection, setProjectId]);
 
-  const context = owner ? "Private owner workspace" : company ? "Company workspace" : "Project workspace";
-  const title = owner ? "Platform administration" : company ? data.company.name : (current?.name ?? data.company.name);
-  const companyProjects = (className: string) => !owner && projects.length > 1 ? (
-    <label className={`project-select ${className}`}>
+  useEffect(() => {
+    if (previewSelection && profileId) setSession({ profileId, role, mode: "preview" });
+  }, [previewSelection, profileId, role, setSession]);
+
+  const title = owner ? "SiteFlow" : company ? data.company.name : (current?.name ?? data.company.name);
+  const accountRole = roleAllowed ? role : session?.role ?? role;
+  const initials = [person?.firstName[0], person?.lastName[0]].filter(Boolean).join("").toUpperCase() || "ME";
+  const account = { initials, href: roleLink(accountRole, "profile"), avatar: person?.avatar };
+  const companyProjects = !owner && projects.length > 1 ? (
+    <label className="project-select">
       <span>Project</span>
       <select aria-label="Current project" value={current?.id ?? ""} onChange={event => setProjectId(event.target.value)}>
         {!current && <option value="">Select a project</option>}
@@ -59,25 +84,25 @@ export function Workspace({ role, view, children }: { role: Role; view: string; 
       </select>
     </label>
   ) : null;
+  const canView = roleAllowed && tenantAllowed && (owner || company || !!current || (profileView && !!person));
+  const permissionMessage = signedOut ? "Sign in required" : !roleAllowed || !tenantAllowed ? "Workspace unavailable" : "No assigned projects";
 
   return <>
-    <Header workspace={title} context={context} desktopWorkspace={!owner && !company && current ? `${data.company.name} / ${current.name}` : undefined} />
+    <Header workspace={roleAllowed && tenantAllowed ? title : "SiteFlow"} account={roleAllowed && tenantAllowed ? account : undefined} desktopWorkspace={roleAllowed && tenantAllowed && !owner && !company && current ? `${data.company.name} / ${current.name}` : undefined} />
     <div className="workspace-shell">
-      <aside className="workspace-sidebar">
-        <p className="eyebrow">{roleNames[role]}</p>
-        {role === "site-manager" && <p className="subtle">{data.company.contactName} · Dual-role demo</p>}
+      {roleAllowed && tenantAllowed && <aside className="workspace-sidebar">
         <RoleNavigation role={role} view={view} />
-        {companyProjects("")}
-        {company && current && <Link className="workspace-nav-link" href={roleLink("site-manager")}>Open site dashboard</Link>}
-      </aside>
-      <div className="min-w-0">
-        <div className="mobile-workspace">
+        {companyProjects}
+        {company && current && <Link className="workspace-nav-link" href={roleLink("site-manager")}>Project overview</Link>}
+      </aside>}
+      <div className={roleAllowed && tenantAllowed ? "min-w-0" : "col-span-full min-w-0"}>
+        {roleAllowed && tenantAllowed && <div className="mobile-workspace">
           <RoleNavigation role={role} view={view} />
-          {companyProjects("")}
-        </div>
+          {companyProjects}
+        </div>}
         <main className="workspace-main" id="workspace-main">
-          {owner || company || current ? children : needsSelection ? <p className="subtle" role="status">Loading your project…</p> :
-            <><PageTitle title={roleNames[role]} subtitle="Project access" /><Card><EmptyState title="No assigned projects" description="A manager needs to approve this role on a company project." action={<ActionLink href="/">Choose a demo workspace</ActionLink>} /></Card></>}
+          {canView && !previewSelection ? children : needsSelection || previewSelection ? <p className="subtle" role="status">Loading…</p> :
+            <><PageTitle title="Project access" /><Card><EmptyState title={permissionMessage} action={<ActionLink href={signedOut ? "/access/login" : session?.mode === "signed-in" ? roleLink(session.role) : "/"}>{signedOut ? "Sign in" : "Open workspace"}</ActionLink>} /></Card></>}
         </main>
       </div>
     </div>

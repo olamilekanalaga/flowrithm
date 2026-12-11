@@ -1,4 +1,5 @@
 import type { DemoData } from './models';
+import { documentLabels, fictionalPersonalDetails, isFictionalEmail, isFictionalPhone } from './people';
 
 function invariant(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -33,12 +34,40 @@ export function validateDemoData(data: DemoData): void {
   const memberships = byId(data.memberships, 'membership');
   const notifications = byId(data.notifications, 'notification');
   const payments = byId(data.payments, 'payment');
+  const profiles = byId(data.profiles ?? [], 'person');
+  const activity = byId(data.activity ?? [], 'activity');
+  for (const profile of profiles.values()) {
+    invariant(!profile.companyId || companies.has(profile.companyId), 'A profile must belong to a registered company.');
+    invariant(isFictionalEmail(profile.email), 'Use a fictional work email ending in .example.');
+    invariant(!profile.phone || isFictionalPhone(profile.phone), 'Use a reserved fictional demo mobile number.');
+    invariant(!profile.birthDate || profile.birthDate === fictionalPersonalDetails.birthDate, 'Use the fictional date of birth preset.');
+    invariant(!profile.address || profile.address === fictionalPersonalDetails.address, 'Use the fictional address preset.');
+    invariant(!profile.postcode || profile.postcode === fictionalPersonalDetails.postcode, 'Use the fictional postcode preset.');
+    invariant(!profile.avatar || /^[a-z0-9-]{1,40}$/i.test(profile.avatar), 'Choose an avatar preset.');
+    const documents = byId(profile.documents, 'profile document');
+    for (const document of documents.values()) {
+      invariant(Object.hasOwn(documentLabels, document.kind), 'Select a supported demonstration document type.');
+      invariant(Object.keys(document).every((key) => ['id', 'kind', 'label', 'expiresOn', 'status'].includes(key)), 'Keep only safe document metadata.');
+      invariant(document.label === documentLabels[document.kind] + ' placeholder', 'Use the generated demonstration document label.');
+      invariant(['pending', 'verified', 'action-required'].includes(document.status), 'Select a valid document review status.');
+    }
+  }
+  for (const [companyId, requirements] of Object.entries(data.documentRequirements ?? {})) {
+    invariant(companies.has(companyId), 'Document choices must belong to a registered company.');
+    invariant(Array.isArray(requirements) && new Set(requirements).size === requirements.length
+      && requirements.every((kind) => Object.hasOwn(documentLabels, kind)), 'Choose distinct supported document types.');
+  }
 
   for (const project of projects.values()) {
     invariant(companies.has(project.companyId), 'A project must belong to a registered company.');
   }
   for (const membership of memberships.values()) {
-    invariant(projects.has(membership.projectId), 'An access request must belong to an existing project.');
+    const project = projects.get(membership.projectId);
+    invariant(project, 'An access request must belong to an existing project.');
+    invariant(!membership.userId || !data.profiles
+      || profiles.get(membership.userId)?.companyId === project.companyId, 'The employee must belong to the project’s company.');
+    invariant(!membership.reviewedById || !data.profiles
+      || profiles.get(membership.reviewedById)?.companyId === project.companyId, 'The reviewer must belong to the project’s company.');
     invariant(membership.status !== 'approved' || membership.role, 'Assign a role before approving an access request.');
     invariant(membership.role !== 'platform-owner' && membership.requestedRole !== 'platform-owner', 'Platform owner is a separate workspace.');
   }
@@ -108,5 +137,13 @@ export function validateDemoData(data: DemoData): void {
   for (const event of [...notifications.values(), ...payments.values()]) {
     invariant(companies.has(event.companyId), 'The company must exist before recording billing activity.');
     invariant(!event.projectId || projects.get(event.projectId)?.companyId === event.companyId, 'Billing activity must belong to the project’s company.');
+  }
+  for (const event of activity.values()) {
+    const profile = profiles.get(event.profileId);
+    invariant(profile || !data.profiles, 'An activity item must belong to an existing person.');
+    const project = event.projectId ? projects.get(event.projectId) : undefined;
+    invariant(!event.projectId || (project && (!profile?.companyId || profile.companyId === project.companyId)),
+      'The activity item must belong to the person’s company.');
+    invariant(['activity', 'submission', 'approval'].includes(event.category), 'Select a valid activity category.');
   }
 }

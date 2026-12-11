@@ -99,10 +99,6 @@ function invoiceStatus(data: DemoData, invoice: Invoice) {
   return { label: invoice.status === "resolved" ? "Resolved · unpaid" : "Matched · unpaid", tone: "positive" } as const;
 }
 
-function projectName(data: DemoData, projectId: string) {
-  return data.projects.find((project) => project.id === projectId)?.name ?? "Project workspace";
-}
-
 function supplierName(data: DemoData, id: string) {
   return data.suppliers.find((supplier) => supplier.id === id && supplier.companyId === data.company.id)?.name ?? "Supplier";
 }
@@ -131,7 +127,7 @@ function operationRecord(role: "procurement" | "traffic-marshal", view: string, 
 function unavailable(role: FeatureRole, title: string) {
   return (
     <Card>
-      <EmptyState title={title} description="Choose a record in the current project." action={<ActionLink href={href(role, "dashboard")}>Back to dashboard</ActionLink>} />
+      <EmptyState title={title} action={<ActionLink href={href(role, "dashboard")}>{role === "supervisor" ? "Back to receipts" : "Back to overview"}</ActionLink>} />
     </Card>
   );
 }
@@ -156,7 +152,7 @@ function ReceivingDashboard({ data, projectId }: { data: DemoData; projectId: st
   );
   return (
     <div className="stack">
-      <PageTitle title="Goods receiving" subtitle={projectName(data, projectId)} />
+      <PageTitle title="Receipts" />
       <Metrics items={[
         { label: "Expected today", value: dueToday.length, detail: dueToday.map((load) => load.reference).join(", ") || "Scheduled material loads" },
         { label: "Awaiting approval", value: queue.length, detail: queue[0]?.visit.reference || "Arrived material loads" },
@@ -277,8 +273,8 @@ function ReceiptApproval({ data, source }: { data: DemoData; source: ReceiptSour
     const hasException = draft.shortage > 0 || draft.rejected > 0 || draft.damage;
     return (
       <div className="stack">
-        <PageTitle title={hasException ? "Review receipt exception" : "Confirm goods receipt"} subtitle={deliveryLabel(source) + " · Gate visit " + visit.reference} />
-        {hasException && <Notice title={draft.shortage ? quantity(draft.shortage, item.unit) + " short" : "Receiving exception"} tone="warning">Review the quantities, condition and evidence before approval.</Notice>}
+        <PageTitle title={hasException ? "Receipt exception" : "Confirm receipt"} subtitle={deliveryLabel(source) + " · " + visit.reference} />
+        {hasException && <Notice title={draft.shortage ? quantity(draft.shortage, item.unit) + " short" : "Receiving exception"} tone="warning" />}
         {error && <p role="alert">{error}</p>}
         <Card title="Receipt summary">
           <DetailList items={[
@@ -299,7 +295,7 @@ function ReceiptApproval({ data, source }: { data: DemoData; source: ReceiptSour
 
   return (
     <div className="stack">
-      <PageTitle title="Approve goods receipt" subtitle={deliveryLabel(source) + " · Gate visit " + visit.reference} />
+      <PageTitle title="Approve receipt" subtitle={deliveryLabel(source) + " · " + visit.reference} />
       <form onSubmit={preview} className="stack">
         <div className="detail-grid">
           <Card title="Quantity and condition">
@@ -323,7 +319,7 @@ function ReceiptApproval({ data, source }: { data: DemoData; source: ReceiptSour
               ]} />
             </Card>
             <Card title="Supporting evidence">
-              <Field label="Add delivery ticket or damage photo" hint="The demo records the file name on this device.">
+              <Field label="Delivery ticket or damage photo" hint="File name saved locally.">
                 <input type="file" name="proof" accept="image/*,.pdf" onChange={(event) => setProofName(event.target.files?.[0]?.name ?? "")} />
               </Field>
               {proofName && <p className="mt-2 text-xs text-neutral-600">{proofName}</p>}
@@ -337,13 +333,13 @@ function ReceiptApproval({ data, source }: { data: DemoData; source: ReceiptSour
   );
 }
 
-function ReceiptHistory({ entries, name }: { entries: ReceiptEntry[]; name: string }) {
+function ReceiptHistory({ entries }: { entries: ReceiptEntry[] }) {
   const [date, setDate] = useState("");
   const [status, setStatus] = useState("");
   const shown = entries.filter(({ receipt }) => (!date || receipt.recordedAt.slice(0, 10) === date) && (!status || receipt.status === status));
   return (
     <div className="stack">
-      <PageTitle title="Approved receipt history" subtitle={name} />
+      <PageTitle title="Receipt history" />
       <Card title="Filter records">
         <div className="toolbar">
           <Field label="Approval date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
@@ -351,7 +347,7 @@ function ReceiptHistory({ entries, name }: { entries: ReceiptEntry[]; name: stri
           {(date || status) && <Button variant="ghost" onClick={() => { setDate(""); setStatus(""); }}>Clear filters</Button>}
         </div>
       </Card>
-      <Card title="Approved receipts">
+      <Card>
         <DataTable
           rows={shown}
           rowKey={({ receipt }) => receipt.id}
@@ -376,7 +372,7 @@ function ReceiptDetails({ entry, data }: { entry: ReceiptEntry; data: DemoData }
   const invoice = data.invoices.find((value) => value.projectId === receipt.projectId && value.receiptId === receipt.id);
   return (
     <div className="stack">
-      <PageTitle title={"Approved receipt " + receipt.reference} subtitle={deliveryLabel(entry)} />
+      <PageTitle title={"Receipt " + receipt.reference} subtitle={deliveryLabel(entry)} />
       <div className="detail-grid">
         <Card title="Received quantity">
           <DetailList items={[
@@ -440,7 +436,7 @@ function FinanceDashboard({ data, invoices, projectId }: { data: DemoData; invoi
   });
   return (
     <div className="stack">
-      <PageTitle title="Finance overview" subtitle={projectName(data, projectId) + " · " + formatDate(DEMO_DATE)} />
+      <PageTitle title="Overview" />
       <Metrics items={[
         { label: "Approved spend", value: gbp(spent), detail: "Excl. VAT" },
         { label: "Open supplier invoices", value: open.length, detail: gbp(open.reduce((total, invoice) => total + invoiceValue(invoice) - invoice.credit, 0)) + " excl. VAT" },
@@ -467,7 +463,7 @@ function FinanceDashboard({ data, invoices, projectId }: { data: DemoData; invoi
   );
 }
 
-function InvoiceQueue({ data, invoices, name }: { data: DemoData; invoices: Invoice[]; name: string }) {
+function InvoiceQueue({ data, invoices }: { data: DemoData; invoices: Invoice[] }) {
   const [status, setStatus] = useState("");
   const [date, setDate] = useState("");
   const filtered = invoices.filter((invoice) => {
@@ -480,7 +476,7 @@ function InvoiceQueue({ data, invoices, name }: { data: DemoData; invoices: Invo
   });
   return (
     <div className="stack">
-      <PageTitle title="Supplier invoices" subtitle={name} action={<ActionLink href={href("finance", "register")}>Register invoice</ActionLink>} />
+      <PageTitle title="Invoices" action={<ActionLink href={href("finance", "register")}>Register invoice</ActionLink>} />
       <Card title="Filter invoices">
         <div className="toolbar">
           <Field label="Status"><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All invoices</option><option value="open">Outstanding</option><option value="discrepant">Discrepancies</option><option value="overdue">Overdue</option><option value="paid">Paid</option></select></Field>
@@ -488,8 +484,8 @@ function InvoiceQueue({ data, invoices, name }: { data: DemoData; invoices: Invo
           {(status || date) && <Button variant="ghost" onClick={() => { setStatus(""); setDate(""); }}>Clear filters</Button>}
         </div>
       </Card>
-      <Card title="Invoices"><InvoiceTable data={data} invoices={filtered} /></Card>
-      <div className="actions"><ActionLink href={href("finance", "payments")} variant="secondary">Payment history</ActionLink><ActionLink href={href("finance", "dashboard")} variant="secondary">Finance overview</ActionLink></div>
+      <Card><InvoiceTable data={data} invoices={filtered} /></Card>
+      <div className="actions"><ActionLink href={href("finance", "payments")} variant="secondary">Payment history</ActionLink><ActionLink href={href("finance", "dashboard")} variant="secondary">Back to overview</ActionLink></div>
     </div>
   );
 }
@@ -559,12 +555,12 @@ function InvoiceRegistration({ data, entries, projectId, selected }: { data: Dem
   }
 
   if (!entry) {
-    return <div className="stack"><PageTitle title="Register supplier invoice" subtitle={projectName(data, projectId)} /><Card><EmptyState title="No unbilled accepted receipts" description="Approve a goods receipt for an arrived material delivery before entering its invoice." action={<ActionLink href="/demo/supervisor/dashboard">View goods receiving</ActionLink>} /></Card><div className="actions"><ActionLink href={href("finance", "invoices")} variant="secondary">Back to invoices</ActionLink></div></div>;
+    return <div className="stack"><PageTitle title="Register invoice" /><Card><EmptyState title="No unbilled receipts" description="Approve a receipt before entering its invoice." action={<ActionLink href="/demo/supervisor/dashboard">View receipts</ActionLink>} /></Card><div className="actions"><ActionLink href={href("finance", "invoices")} variant="secondary">Back to invoices</ActionLink></div></div>;
   }
 
   return (
     <div className="stack">
-      <PageTitle title="Register supplier invoice" subtitle={projectName(data, projectId) + " · Direct entry"} />
+      <PageTitle title="Register invoice" />
       <form className="stack" onSubmit={save}>
         <div className="detail-grid">
           <div className="stack">
@@ -575,7 +571,7 @@ function InvoiceRegistration({ data, entries, projectId, selected }: { data: Dem
                 <Field label="Invoice date"><input type="date" name="issuedAt" defaultValue={DEMO_DATE} required /></Field>
                 <Field label="Due date"><input type="date" name="dueAt" defaultValue="2027-01-10" required /></Field>
               </div>
-              <div className="mt-3"><Field label="Invoice document" hint="Only the referenced file name is saved in the demo."><input type="file" name="invoiceDocument" accept="image/*,.pdf" /></Field></div>
+              <div className="mt-3"><Field label="Invoice document" hint="File name saved locally."><input type="file" name="invoiceDocument" accept="image/*,.pdf" /></Field></div>
             </Card>
             <Card title="Invoice line">
               <div className="form-grid">
@@ -633,7 +629,7 @@ function Reconcile({ data, invoice, entry }: { data: DemoData; invoice: Invoice;
   const status = invoiceStatus(data, invoice);
   return (
     <div className="stack">
-      <PageTitle title="Three-way invoice match" subtitle={invoice.reference + (entry ? " · " + entry.order.reference + " · Load " + entry.delivery.reference : "")} />
+      <PageTitle title="Three-way match" subtitle={invoice.reference + (entry ? " · " + entry.order.reference + " · " + entry.delivery.reference : "")} />
       <Metrics items={[
         { label: "Ordered for this load", value: rows[0].quantity, detail: rows[0].net + " excl. VAT" },
         { label: "Accepted", value: rows[1].quantity, detail: rows[1].net + " excl. VAT" },
@@ -651,9 +647,9 @@ function Reconcile({ data, invoice, entry }: { data: DemoData; invoice: Invoice;
         <div className="actions mt-3"><ActionLink href={href("finance", "trace", invoice.id)} variant="secondary">View record references and rates</ActionLink></div>
       </Card>
       {mismatched && <Notice title={entry && entry.receipt.accepted !== invoice.quantity ? "Quantity mismatch" : "Rate mismatch"} tone="warning">
-        {entry ? "Load " + entry.delivery.reference + " was billed for " + quantity(invoice.quantity, unit) + " and approved for " + quantity(entry.receipt.accepted, unit) + ". Other scheduled loads remain outside this match." : "Review the invoice and receipt before recording a resolution."}
+        {entry ? quantity(invoice.quantity, unit) + " billed, " + quantity(entry.receipt.accepted, unit) + " accepted for " + entry.delivery.reference + "." : "Review the invoice and receipt."}
       </Notice>}
-      {difference === null && <Notice title="Awaiting accepted receipt">Link an approved receipt in this project before clearing the invoice.</Notice>}
+      {difference === null && <Notice title="Awaiting accepted receipt">Link an approved receipt before clearing the invoice.</Notice>}
       <Card title="Payment status"><DetailList items={[
         { label: "Status", value: <Badge tone={status.tone}>{mismatched ? "On hold" : status.label}</Badge> },
         ...(invoice.resolution ? [{ label: "Resolution", value: invoice.resolution }] : []),
@@ -673,7 +669,7 @@ function InvoiceTrace({ invoice, entry }: { invoice: Invoice; entry?: ReceiptEnt
   const rows = matchRows(invoice, entry);
   return (
     <div className="stack">
-      <PageTitle title="Source record trace" subtitle={invoice.reference + (entry ? " · Load " + entry.delivery.reference : "")} />
+      <PageTitle title="Source records" subtitle={invoice.reference + (entry ? " · " + entry.delivery.reference : "")} />
       <div className="detail-grid">
         {rows.map((row) => <Card title={row.source} key={row.id}>
           <DetailList items={[{ label: "Record", value: row.record }, { label: "Quantity", value: row.quantity }, { label: "Unit price excl. VAT", value: row.rate }, { label: "Net excl. VAT", value: row.net }]} />
@@ -699,7 +695,7 @@ function ResolveInvoice({ data, invoice }: { data: DemoData; invoice: Invoice })
   const [error, setError] = useState("");
   const [amount, setAmount] = useState(Math.max(0, open ?? 0));
   if (open === null || open < 0.01 || invoice.status === "paid") {
-    return <div className="stack"><PageTitle title="Record discrepancy resolution" subtitle={invoice.reference} /><Notice title="No credit can be recorded">Supplier credits apply only where the open difference is above the accepted value.</Notice><div className="actions"><ActionLink href={href("finance", "reconcile", invoice.id)}>Back to reconciliation</ActionLink></div></div>;
+    return <div className="stack"><PageTitle title="Resolve discrepancy" subtitle={invoice.reference} /><Notice title="No credit due">Credits apply when the invoice exceeds the accepted value.</Notice><div className="actions"><ActionLink href={href("finance", "reconcile", invoice.id)}>Back to reconciliation</ActionLink></div></div>;
   }
   const original = invoiceValue(invoice);
   const accepted = moneyRound(original - invoice.credit - open);
@@ -734,7 +730,7 @@ function ResolveInvoice({ data, invoice }: { data: DemoData; invoice: Invoice })
 
   return (
     <div className="stack">
-      <PageTitle title="Record discrepancy resolution" subtitle={invoice.reference + " · " + gbp(open) + " difference"} />
+      <PageTitle title="Resolve discrepancy" subtitle={invoice.reference + " · " + gbp(open) + " difference"} />
       <form className="stack" onSubmit={save}>
         <div className="detail-grid">
           <Card title="Supplier credit note">
@@ -755,7 +751,6 @@ function ResolveInvoice({ data, invoice }: { data: DemoData; invoice: Invoice })
               { label: "Accepted net", value: gbp(accepted) },
               { label: "Remaining difference", value: gbp(open - amount) },
             ]} /></Card>
-            <Notice title="Payment remains separate">Save the credit to update the match. Record settlement separately after payment is made.</Notice>
           </div>
         </div>
         {error && <p role="alert">{error}</p>}
@@ -800,13 +795,13 @@ function Payment({ data, invoice, resolved }: { data: DemoData; invoice: Invoice
   }
 
   if (difference !== 0) {
-    return <div className="stack"><PageTitle title="Supplier payment status" subtitle={invoice.reference} /><Notice title="Payment on hold" tone="warning">Clear the invoice match before recording payment.</Notice><ActionLink href={href("finance", "reconcile", invoice.id)}>Back to reconciliation</ActionLink></div>;
+    return <div className="stack"><PageTitle title="Payment" subtitle={invoice.reference} /><Notice title="Payment on hold" tone="warning">Clear the invoice match before recording payment.</Notice><ActionLink href={href("finance", "reconcile", invoice.id)}>Back to reconciliation</ActionLink></div>;
   }
   if (invoice.status === "paid" || resolved) {
     const paid = invoice.status === "paid";
     return <div className="stack">
       <PageTitle title={paid ? "Payment recorded" : "Discrepancy resolved"} subtitle={invoice.reference} />
-      <Notice title={paid ? "Supplier payment recorded" : "Three-way match cleared"}>{paid ? "A payment history entry was added to the demo." : "The adjusted invoice matches the accepted receipt value."}</Notice>
+      {!paid && <Notice title="Three-way match cleared" tone="positive" />}
       <Card title={paid ? "Payment record" : "Payable balance"}><DetailList items={[
         { label: "Supplier", value: supplierName(data, invoice.supplierId) },
         { label: "Adjusted net", value: gbp(invoiceValue(invoice) - invoice.credit) },
@@ -819,7 +814,7 @@ function Payment({ data, invoice, resolved }: { data: DemoData; invoice: Invoice
 
   return (
     <div className="stack">
-      <PageTitle title="Supplier payment status" subtitle={invoice.reference + " · " + supplierName(data, invoice.supplierId)} />
+      <PageTitle title="Payment" subtitle={invoice.reference + " · " + supplierName(data, invoice.supplierId)} />
       <form className="stack" onSubmit={record}>
         <div className="detail-grid">
           <Card title="Invoice payment"><DetailList items={[
@@ -844,12 +839,12 @@ function Payment({ data, invoice, resolved }: { data: DemoData; invoice: Invoice
   );
 }
 
-function PaymentHistory({ data, invoices, name }: { data: DemoData; invoices: Invoice[]; name: string }) {
+function PaymentHistory({ data, invoices }: { data: DemoData; invoices: Invoice[] }) {
   const paid = invoices.filter((invoice) => invoice.status === "paid");
   return (
     <div className="stack">
-      <PageTitle title="Supplier payment history" subtitle={name} />
-      <Card title="Recorded payments"><DataTable rows={paid} rowKey={(invoice) => invoice.id} search placeholder="Search invoice or payment reference" empty="No supplier payments recorded." columns={[
+      <PageTitle title="Payments" />
+      <Card><DataTable rows={paid} rowKey={(invoice) => invoice.id} search placeholder="Search invoice or payment reference" empty="No supplier payments recorded." columns={[
         { key: "reference", label: "Invoice", render: (invoice) => <ActionLink href={href("finance", "payment", invoice.id)} variant="ghost">{invoice.reference}</ActionLink> },
         { key: "supplier", label: "Supplier", sortValue: (invoice) => supplierName(data, invoice.supplierId), render: (invoice) => supplierName(data, invoice.supplierId) },
         { key: "paidAt", label: "Payment date", render: (invoice) => invoice.paidAt ? formatDate(invoice.paidAt) : "—" },
@@ -869,9 +864,9 @@ function Budget({ data, projectId, invoices }: { data: DemoData; projectId: stri
   const spent = rows.reduce((total, row) => total + row.actual, 0);
   return (
     <div className="stack">
-      <PageTitle title="Budget vs actual" subtitle={projectName(data, projectId) + " · Excl. VAT"} />
+      <PageTitle title="Budget vs actual" subtitle="Excl. VAT" />
       {!rows.length ? (
-        <Card><EmptyState title="No budget baseline" description="This demo project has no approved budget history." /></Card>
+        <Card><EmptyState title="No budget recorded" /></Card>
       ) : <>
         <Metrics items={[{ label: "Approved project budget", value: gbp(budget) }, { label: "Approved actual spend", value: gbp(spent) }, { label: "Budget remaining", value: gbp(budget - spent) }]} />
         <Card title="Spend by category"><DataTable rows={rows} rowKey={(row) => row.category} columns={[
@@ -880,9 +875,8 @@ function Budget({ data, projectId, invoices }: { data: DemoData; projectId: stri
           { key: "actual", label: "Actual", render: (row) => gbp(row.actual) },
           { key: "remaining", label: "Remaining", sortValue: (row) => row.budget - row.actual, render: (row) => gbp(row.budget - row.actual) },
         ]} /></Card>
-        <Notice title="Basis">Actual spend reflects the fictional budget baseline and matched supplier invoices less credits. Values exclude VAT.</Notice>
       </>}
-      <div className="actions"><ActionLink href={href("finance", "dashboard")} variant="secondary">Finance overview</ActionLink><ActionLink href="/demo/commercial/dashboard" variant="secondary">Commercial forecast concept</ActionLink></div>
+      <div className="actions"><ActionLink href={href("finance", "dashboard")} variant="secondary">Back to overview</ActionLink><ActionLink href="/demo/commercial/dashboard" variant="secondary">Forecast concept</ActionLink></div>
     </div>
   );
 }
@@ -906,18 +900,18 @@ export function ReceivingFinanceFeature({ role, view }: FeatureProps) {
       const entry = selected ? entries.find(({ receipt }) => receipt.id === selected) : entries[0];
       return entry ? <ReceiptDetails entry={entry} data={data} /> : unavailable("supervisor", "Receipt unavailable");
     }
-    if (["history", "receipts", "receipt-history"].includes(view)) return <ReceiptHistory key={project.id} entries={entries} name={project.name} />;
+    if (["history", "receipts", "receipt-history"].includes(view)) return <ReceiptHistory key={project.id} entries={entries} />;
     return <ReceivingDashboard data={data} projectId={project.id} />;
   }
 
   const invoices = data.invoices.filter((invoice) => invoice.projectId === project.id);
-  if (["invoices", "queue", "invoicesEmpty"].includes(view)) return <InvoiceQueue key={project.id} data={data} invoices={invoices} name={project.name} />;
+  if (["invoices", "queue", "invoicesEmpty"].includes(view)) return <InvoiceQueue key={project.id} data={data} invoices={invoices} />;
   if (["register", "new-invoice", "new"].includes(view)) return <InvoiceRegistration key={project.id + (selected ?? "")} data={data} entries={entries} projectId={project.id} selected={selected} />;
   if (["budget", "expenditure"].includes(view)) return <Budget data={data} projectId={project.id} invoices={invoices} />;
-  if (["payments", "payment-history"].includes(view)) return <PaymentHistory data={data} invoices={invoices} name={project.name} />;
+  if (["payments", "payment-history"].includes(view)) return <PaymentHistory data={data} invoices={invoices} />;
   if (["reconcile", "reconciliation", "trace", "sourceTrace", "source-trace", "resolve", "resolved", "payment", "paid", "detail"].includes(view)) {
     const active = selected ? invoices.find((row) => row.id === selected) : invoices.find((row) => row.status !== "paid") ?? invoices[0];
-    if (!active) return <div className="stack"><PageTitle title="Three-way invoice match" subtitle={project.name} /><Card><EmptyState title="No invoice to compare" action={<ActionLink href={href("finance", "register")}>Register supplier invoice</ActionLink>} /></Card></div>;
+    if (!active) return <div className="stack"><PageTitle title="Three-way match" /><Card><EmptyState title="No invoice to compare" action={<ActionLink href={href("finance", "register")}>Register invoice</ActionLink>} /></Card></div>;
     const entry = entries.find(({ receipt, order }) => receipt.id === active.receiptId && order.id === active.orderId && order.supplierId === active.supplierId);
     if (["trace", "sourceTrace", "source-trace"].includes(view)) return <InvoiceTrace invoice={active} entry={entry} />;
     if (view === "resolve") return <ResolveInvoice key={active.id} data={data} invoice={active} />;

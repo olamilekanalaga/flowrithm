@@ -1,17 +1,10 @@
-import type { Company, DemoData, Project, Subscription, User } from './models';
+import type { Company, DemoData, Project, Subscription } from './models';
+import { demoPeopleUsers, withPeople } from './people';
 
 export const DEMO_DATE = '2026-12-11';
 export type DemoScenario = 'review' | 'replay' | 'empty';
 
-export const demoUsers: readonly User[] = [
-  { id: 'user-priya', companyId: 'company-alderfield', name: 'Priya Shah', email: 'priya.shah@alderfield.example', roles: ['main-manager', 'site-manager'] },
-  { id: 'user-jordan', companyId: 'company-alderfield', name: 'Jordan Ellis', email: 'jordan.ellis@alderfield.example', roles: ['procurement'] },
-  { id: 'user-riley', companyId: 'company-alderfield', name: 'Riley Chen', email: 'riley.chen@alderfield.example', roles: ['traffic-marshal'] },
-  { id: 'user-alex', companyId: 'company-alderfield', name: 'Alex Morgan', email: 'alex.morgan@alderfield.example', roles: ['supervisor'] },
-  { id: 'user-leah', companyId: 'company-alderfield', name: 'Leah Mercer', email: 'leah.mercer@alderfield.example', roles: ['finance'] },
-  { id: 'user-sam', companyId: 'company-alderfield', name: 'Sam Patel', email: 'sam.patel@alderfield.example', roles: ['commercial'] },
-  { id: 'user-owner', name: 'SiteFlow Demo Owner', email: 'owner@siteflow.example', roles: ['platform-owner'] },
-];
+export const demoUsers = demoPeopleUsers;
 
 const company: Company = {
   id: 'company-alderfield',
@@ -127,6 +120,16 @@ const base: DemoData = {
     { id: 'invoice-2048', projectId: 'project-northbank', orderId: 'po-1039', reference: 'INV-2048', supplierId: 'supplier-brookmere', issuedAt: '2026-12-04', dueAt: '2027-01-03', quantity: 1, unitPrice: 840, credit: 0, paidAt: '2026-12-08', status: 'paid' },
   ],
   subscriptions: [...customerSubscriptions, ...portfolioSubscriptions],
+  documentRequirements: { 'company-alderfield': ['right-to-work', 'cscs'] },
+  activity: [
+    { id: 'activity-priya-routing', profileId: 'user-priya', projectId: 'project-northbank', category: 'approval', label: 'Approved unloading directions', reference: 'L-01', createdAt: '2026-12-10T14:45:00' },
+    { id: 'activity-jordan-po', profileId: 'user-jordan', projectId: 'project-northbank', category: 'submission', label: 'Created purchase order', reference: 'PO-1042', createdAt: '2026-12-08T10:00:00' },
+    { id: 'activity-riley-arrival', profileId: 'user-riley', projectId: 'project-northbank', category: 'submission', label: 'Recorded vehicle arrival', reference: 'G-0462', createdAt: '2026-12-11T08:26:00' },
+    { id: 'activity-riley-departure', profileId: 'user-riley', projectId: 'project-northbank', category: 'activity', label: 'Recorded vehicle departure', reference: 'G-0462', createdAt: '2026-12-11T08:52:00' },
+    { id: 'activity-alex-receipt', profileId: 'user-alex', projectId: 'project-northbank', category: 'approval', label: 'Approved goods receipt', reference: 'GR-0291', createdAt: '2026-12-11T08:46:00' },
+    { id: 'activity-leah-invoice', profileId: 'user-leah', projectId: 'project-northbank', category: 'submission', label: 'Registered supplier invoice', reference: 'INV-2081', createdAt: '2026-12-11T09:05:00' },
+    { id: 'activity-jamie-access', profileId: 'user-membership-jamie', projectId: 'project-northbank', category: 'submission', label: 'Submitted a project access request', createdAt: '2026-12-10T15:42:00' },
+  ],
   notifications: [
     { id: 'notification-cancel', companyId: company.id, projectId: 'project-mill-lane', type: 'cancellation', title: 'Cancellation requested', body: 'Alderfield Civils Ltd requested cancellation for Mill Lane Depot on 31 December. Northbank Works remains active.', createdAt: '2026-12-11T08:15:00', referenceId: 'sub-mill-lane', read: false },
     { id: 'notification-payment-failed', companyId: 'company-bramble', projectId: 'project-bramble-fen', type: 'payment-failed', title: 'Payment failed', body: 'Bramble Earthworks Ltd’s £50 renewal for Fen Lane was declined in the demo.', createdAt: '2026-12-10T14:35:00', referenceId: 'payment-bramble-dec', read: false },
@@ -144,7 +147,8 @@ const base: DemoData = {
 
 export function makeSeed(scenario: DemoScenario = 'review'): DemoData {
   const data = structuredClone(base);
-  if (scenario === 'review') return data;
+  if (scenario === 'review') return withPeople(data);
+  data.activity = [];
   data.orders = [];
   data.deliveries = data.deliveries.filter((load) => !load.orderId);
   data.visits = [];
@@ -159,5 +163,5 @@ export function makeSeed(scenario: DemoScenario = 'review'): DemoData {
     data.deliveries = [];
     data.activeProjectId = undefined;
   }
-  return data;
+  return withPeople(data);
 }

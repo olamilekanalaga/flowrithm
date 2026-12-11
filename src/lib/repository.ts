@@ -1,4 +1,5 @@
 import type { DemoData } from './models';
+import { withPeople } from './people';
 import { makeSeed, type DemoScenario } from './seed';
 import { validateDemoData } from './validation';
 
@@ -27,7 +28,7 @@ export function createBrowserRepository(): DemoRepository {
     try {
       const raw = window.localStorage.getItem(storageKey);
       if (!raw) return undefined;
-      const stored = JSON.parse(raw) as DemoData;
+      const stored = withPeople(JSON.parse(raw) as DemoData);
       validateDemoData(stored);
       return stored;
     } catch {
@@ -53,11 +54,12 @@ export function createBrowserRepository(): DemoRepository {
   }
 
   function commit(next: DemoData) {
-    validateDemoData(next);
-    current = next;
+    const data = withPeople(next);
+    validateDemoData(data);
+    current = data;
     if (typeof window !== 'undefined' && persistenceAvailable) {
       try {
-        window.localStorage.setItem(storageKey, JSON.stringify(next));
+        window.localStorage.setItem(storageKey, JSON.stringify(data));
       } catch {
         // Keep the demonstration usable within this tab if storage is disabled.
         persistenceAvailable = false;

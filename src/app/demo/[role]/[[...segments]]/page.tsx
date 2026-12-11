@@ -4,6 +4,7 @@ import { Workspace } from "@/components/workspace";
 import { CompanyFeature } from "@/features/company";
 import { OperationsFeature } from "@/features/operations";
 import { ReceivingFinanceFeature } from "@/features/receiving-finance";
+import { ProfileFeature } from "@/features/profile";
 import { OwnerCommercialFeature } from "@/features/owner-commercial";
 import { isRole } from "@/lib/navigation";
 
@@ -13,7 +14,8 @@ export default async function DemoPage({ params }: Props) {
   const { role, segments } = await params;
   if (!isRole(role)) notFound();
   const view = segments?.join("/") || "dashboard";
-  const Screen = role === "main-manager" || role === "site-manager" ? CompanyFeature
+  const Screen = view === "profile" || view.startsWith("profile/") ? ProfileFeature
+    : role === "main-manager" || role === "site-manager" ? CompanyFeature
     : role === "procurement" || role === "traffic-marshal" ? OperationsFeature
     : role === "supervisor" || role === "finance" ? ReceivingFinanceFeature
     : OwnerCommercialFeature;

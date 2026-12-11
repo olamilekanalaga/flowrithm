@@ -45,13 +45,55 @@ export interface User {
 export interface Membership {
   id: string;
   projectId: string;
+  userId?: string;
   name: string;
   email: string;
   requestedRole: Role;
   role?: Role;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'action-required';
   requestedAt: string;
   reviewedAt?: string;
+  reviewedById?: string;
+  actionNote?: string;
+  employment?: { type: 'direct' | 'agency' | 'subcontractor'; employer?: string; startDate?: string };
+}
+
+export type DocumentKind = 'passport' | 'right-to-work' | 'cscs' | 'qualifications' | 'training';
+
+/** Demonstration metadata only. The demo never receives identity document files or credentials. */
+export interface ProfileDocument {
+  id: string;
+  kind: DocumentKind;
+  label: string;
+  expiresOn?: string;
+  status: 'pending' | 'verified' | 'action-required';
+}
+
+export interface PersonProfile {
+  id: string;
+  companyId?: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  birthDate?: string;
+  address?: string;
+  postcode?: string;
+  avatar?: string;
+  employeeReference: string;
+  registeredAt: string;
+  documents: ProfileDocument[];
+}
+
+export interface PersonActivity {
+  id: string;
+  profileId: string;
+  projectId?: string;
+  category: 'activity' | 'submission' | 'approval';
+  label: string;
+  reference?: string;
+  createdAt: string;
 }
 
 export interface Supplier {
@@ -202,6 +244,10 @@ export interface DemoData {
   subscriptions: Subscription[];
   notifications: Notification[];
   payments: OwnerPayment[];
+  /** Optional fields support review snapshots saved before profiles were introduced. */
+  profiles?: PersonProfile[];
+  documentRequirements?: Record<string, DocumentKind[]>;
+  activity?: PersonActivity[];
   /** Persist the selected customer project without coupling views to storage. */
   activeProjectId?: string;
 }

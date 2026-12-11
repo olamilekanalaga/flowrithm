@@ -1,8 +1,10 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { DemoData } from './models';
+import type { DemoData, Role } from './models';
+import { appendPersonActivity, demoPeopleUsers, getPerson, snapshotPersonActivity, withPeople } from './people';
 import { createBrowserRepository, type DemoChange, type DemoRepository } from './repository';
+import { readDemoSession } from './session';
 import type { DemoScenario } from './seed';
 
 export {
@@ -40,6 +42,14 @@ function useDemoRepository() {
   return source;
 }
 
+const demoRoles = new Set<Role>(demoPeopleUsers.flatMap((person) => person.roles));
+
+function inferredPreviewRole(): Role | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const match = /^\/demo\/([^/]+)/.exec(window.location.pathname)?.[1] as Role | undefined;
+  return match && demoRoles.has(match) ? match : undefined;
+}
+
 export function useDemo(): DemoContextValue {
   const source = useDemoRepository();
   // Subscribe at each consumer so lazily hydrated routes use the server snapshot
@@ -52,7 +62,16 @@ export function useDemo(): DemoContextValue {
     return {
       data,
       projectId,
-      update: source.update,
+      update(change) {
+        const session = readDemoSession();
+        const actorRole = session?.role ?? inferredPreviewRole();
+        return source.update((draft) => {
+          const actor = actorRole ? getPerson(draft, actorRole, projectId, session) : undefined;
+          const before = snapshotPersonActivity(draft);
+          const next = withPeople(change(draft) ?? draft);
+          return appendPersonActivity(next, before, actor);
+        });
+      },
       reset: source.reset,
       setProjectId(id) {
         if (!owned.some((project) => project.id === id)) return;

@@ -140,7 +140,7 @@ function Overview({ data }: { data: DemoData }) {
   const { startingCompanies, retainedCompanies, month } = retentionSnapshot;
   return (
     <div className="stack">
-      <PageTitle title="Platform owner dashboard" subtitle={`${formatDate(DEMO_DATE)} · Fictional demonstration`} />
+      <PageTitle title="Overview" />
       <Metrics items={[
         { label: "Registered companies", value: companies.length },
         { label: "Paying companies", value: companies.filter((company) => company.activeProjects > 0).length },
@@ -171,7 +171,7 @@ function Overview({ data }: { data: DemoData }) {
                 { label: "Latest", value: latest ? notificationLabels[latest.type] : "No notifications" },
                 { label: "Received", value: latest ? receivedAt(latest.createdAt) : "—" },
               ]} />
-              <ActionLink href={ownerPath("notifications")}>Open notification centre</ActionLink>
+              <ActionLink href={ownerPath("notifications")}>Open notifications</ActionLink>
             </div>
           </Card>
         </div>
@@ -187,13 +187,13 @@ function Companies({ data }: { data: DemoData }) {
   const rows = all.filter((company) => filter === "all" || company.billingStatus === filter);
   return (
     <div className="stack">
-      <PageTitle title="Companies and subscriptions" subtitle="Registered construction companies" />
+      <PageTitle title="Companies" />
       <Metrics items={[
         { label: "Registered", value: all.length },
         { label: "Paying", value: all.filter((company) => company.activeProjects > 0).length },
         { label: "Past due", value: all.filter((company) => company.billingStatus === "Past due").length },
       ]} />
-      <Card title="Company directory">
+      <Card>
         <div className="stack">
           <div className="max-w-52">
             <Field label="Billing status">
@@ -243,7 +243,7 @@ function Account({ data, id }: { data: DemoData; id?: string }) {
     .map((subscription) => subscription.renewsAt).filter(Boolean).sort()[0];
   return (
     <div className="stack">
-      <PageTitle title="Company account" subtitle={company.name} />
+      <PageTitle title={company.name} />
       <Metrics items={[
         { label: "Paid active projects", value: company.activeProjects },
         { label: "Monthly recurring revenue", value: gbp(company.mrr) },
@@ -292,8 +292,8 @@ function Subscriptions({ data }: { data: DemoData }) {
   const [status, setStatus] = useState("all");
   return (
     <div className="stack">
-      <PageTitle title="Project subscriptions" subtitle="One subscription per activated company project" />
-      <Card title="Subscription register">
+      <PageTitle title="Subscriptions" />
+      <Card>
         <div className="stack">
           <div className="max-w-52">
             <Field label="Subscription status">
@@ -318,12 +318,12 @@ function Payments({ data, id }: { data: DemoData; id?: string }) {
     .sort((first, second) => second.date.localeCompare(first.date));
   return (
     <div className="stack">
-      <PageTitle title="Payment history" subtitle={id ? companyName(data, id) : "Fictional platform billing records"} />
+      <PageTitle title="Payments" subtitle={id ? companyName(data, id) : undefined} />
       <Metrics items={[
         { label: "Payments received", value: gbp(scope.filter((payment) => payment.status === "paid").reduce((total, payment) => total + payment.amount, 0)) },
         { label: "Failed payments", value: scope.filter((payment) => payment.status === "failed").length },
       ]} />
-      <Card title="Payment register">
+      <Card>
         <div className="stack">
           <div className="form-grid">
             <Field label="Payment status">
@@ -374,7 +374,7 @@ function Notifications({ data }: { data: DemoData }) {
 
   return (
     <div className="stack">
-      <PageTitle title="Notification centre" subtitle="Platform alerts" />
+      <PageTitle title="Notifications" />
       <Metrics items={[{ label: "Unread", value: unread }, { label: "Notifications", value: all.length }]} />
       <div className="toolbar">
         <div className="min-w-52">
@@ -413,8 +413,8 @@ function Cancellations({ data, id }: { data: DemoData; id?: string }) {
   const rows = data.subscriptions.filter((item) => (item.status === "cancelling" || item.status === "cancelled") && (!id || item.companyId === id));
   return (
     <div className="stack">
-      <PageTitle title="Cancellation history" subtitle={id ? companyName(data, id) : "Scheduled and effective project cancellations"} />
-      <Card title="Project cancellations"><SubscriptionTable data={data} rows={rows} /></Card>
+      <PageTitle title="Cancellations" subtitle={id ? companyName(data, id) : undefined} />
+      <Card><SubscriptionTable data={data} rows={rows} /></Card>
       {id ? <div className="actions"><ActionLink href={ownerPath("company", id)} variant="secondary">Back to company</ActionLink></div> : null}
     </div>
   );
@@ -444,8 +444,8 @@ function Cancellation({ data, id }: { data: DemoData; id?: string }) {
   const after = effective ? currentMrr : Math.max(0, currentMrr - subscription.monthlyAmount);
   return (
     <div className="stack">
-      <PageTitle title="Project subscription cancellation" subtitle={`${companyName(data, subscription.companyId)} · ${projectName(data, subscription.projectId)}`} />
-      {effective && <Notice title="Cancellation applied in demonstration" tone="positive">Project billing has ended. The company account and any other project subscriptions remain available.</Notice>}
+      <PageTitle title="Cancellation" subtitle={`${companyName(data, subscription.companyId)} · ${projectName(data, subscription.projectId)}`} />
+      {effective && <Notice title="Simulated cancellation applied" tone="positive" />}
       <Metrics items={[
         { label: "Status", value: subscriptionLabels[subscription.status] },
         { label: "Effective date", value: dateLabel(effectiveDate) },
@@ -514,7 +514,7 @@ function PaymentDetail({ data, id, failedOnly }: { data: DemoData; id?: string; 
   return (
     <div className="stack">
       <PageTitle title={payment.status === "failed" ? "Failed payment" : "Payment detail"} subtitle={companyName(data, payment.companyId)} />
-      {retry && <Notice title="Simulated retry recorded" tone="positive">The successful retry is visible in payment history.</Notice>}
+      {retry && <Notice title="Simulated retry recorded" tone="positive" />}
       <Card title="Payment attempt">
         <DetailList items={[
           { label: "Reference", value: payment.reference },

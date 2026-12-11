@@ -6,6 +6,20 @@ The register matches all 120 desktop and mobile frame pairs to the frontend revi
 
 A **Route** has its own destination. A **Shared screen state** is shown within another page through a form submission, filter, record selection, or receipt of an action. **Concept preview** identifies a validation-labelled interface. **Partial** and **Not implemented** record the work remaining.
 
+## Profile and onboarding refinement
+
+[Profile desktop](https://www.figma.com/design/su45nQZ0wCWStVqH0KL9Df?node-id=28-4278) · [Profile mobile](https://www.figma.com/design/su45nQZ0wCWStVqH0KL9Df?node-id=28-4822) · [Invitation mobile](https://www.figma.com/design/su45nQZ0wCWStVqH0KL9Df?node-id=28-3940) · [Document settings](https://www.figma.com/design/su45nQZ0wCWStVqH0KL9Df?node-id=28-3425)
+
+| Interface | Frontend |
+|---|---|
+| Personal profile | Open the account icon from a workspace, or use `/demo/{role}/profile`. |
+| Activity, submissions and approvals | `/demo/{role}/profile/activity`, `/demo/{role}/profile/submissions`, `/demo/{role}/profile/approvals` |
+| Documents, settings and security | `/demo/{role}/profile/documents`, `/demo/{role}/profile/settings`, `/demo/{role}/profile/security` |
+| Invitation registration | Account, personal details, employment and conditional placeholders follow the link created for the project. |
+| Company document requirements and request review | `/demo/main-manager/settings` and the scoped approval queue. |
+
+Dashboard captions now use functional labels in both layouts. Invitation status views require the applicant’s demo session or request continuation.
+
 ## 00 — Design System
 
 The shared SiteFlow shell, Inter typography, action pills, panels, data tables, inputs and responsive layout are implemented in `src/components` and `src/app/globals.css`. This foundation is outside the 120 screen pairs.

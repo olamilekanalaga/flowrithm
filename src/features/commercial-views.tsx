@@ -72,10 +72,6 @@ function budgetLabel(position: Position) {
   return position.budget === null ? "—" : gbp(position.budget);
 }
 
-function projectSummary(project: Project, suffix: string) {
-  return `${project.name} · ${suffix}`;
-}
-
 function ScenarioForm({ committed, approved, budget }: { committed: number; approved: number; budget: number | null }) {
   const [result, setResult] = useState<number>();
   const [error, setError] = useState("");
@@ -91,7 +87,7 @@ function ScenarioForm({ committed, approved, budget }: { committed: number; appr
     setResult(committed + assumptions.reduce((total, value) => total + value, 0));
   }
   return (
-    <Card title="Scenario inputs concept">
+    <Card title="Scenario inputs">
       <form onSubmit={calculate} className="stack">
         <Field label="Remaining material allowance (£)"><input name="materials" type="number" min="0" step=".01" /></Field>
         <Field label="Labour and plant allowance (£)"><input name="labour" type="number" min="0" step=".01" /></Field>
@@ -112,19 +108,13 @@ function ScenarioForm({ committed, approved, budget }: { committed: number; appr
   );
 }
 
-function Forecast({ project, position }: PositionProps) {
+function Forecast({ position }: PositionProps) {
   const firstReceipt = position.receipts[0];
   const firstCommitment = position.commitments.find((commitment) => commitment.committed > 0);
   return (
     <div className="stack">
-      <PageTitle title="Commercial and QS dashboard" subtitle={projectSummary(project, "Commercial forecasting concept")} eyebrow={conceptLabel} />
-      {position.budget === null ? (
-        <Notice title="No budget baseline">This project has no approved budget baseline. Scenario amounts can be explored without a budget comparison.</Notice>
-      ) : (
-        <Notice title="Forecasting validation">
-          Validate remaining-cost inputs, cost ownership and forecast sign-off with industry teams. Scenario inputs are illustrative and leave project records unchanged.
-        </Notice>
-      )}
+      <PageTitle title="Forecast" eyebrow={conceptLabel} />
+      {position.budget === null && <Notice title="No budget baseline" />}
       <Metrics items={[
         { label: "Project budget", value: budgetLabel(position), detail: "Excluding VAT" },
         { label: "Approved spend", value: gbp(position.approved), detail: `As of ${formatDate(DEMO_DATE)}` },
@@ -167,10 +157,10 @@ function Forecast({ project, position }: PositionProps) {
   );
 }
 
-function ProjectBudget({ project, position }: PositionProps) {
+function ProjectBudget({ position }: PositionProps) {
   return (
     <div className="stack">
-      <PageTitle title="Project budget" subtitle={projectSummary(project, "Budget versus approved actuals")} />
+      <PageTitle title="Budget" />
       <Metrics items={[
         { label: "Budget", value: budgetLabel(position), detail: "Excluding VAT" },
         { label: "Approved spend", value: gbp(position.approved) },
@@ -205,12 +195,12 @@ function ProjectBudget({ project, position }: PositionProps) {
   );
 }
 
-function Commitments({ project, position }: PositionProps) {
+function Commitments({ position }: PositionProps) {
   const [outstandingOnly, setOutstandingOnly] = useState(true);
   const rows = position.commitments.filter((item) => !outstandingOnly || item.committed > 0);
   return (
     <div className="stack">
-      <PageTitle title="Outstanding purchasing commitments" subtitle={projectSummary(project, "Purchase order and receipt values excluding VAT")} />
+      <PageTitle title="Commitments" subtitle="Excl. VAT" />
       <Metrics items={[
         { label: "Open order commitment", value: gbp(position.committed) },
         { label: "Material receipt value", value: gbp(position.received) },
@@ -267,13 +257,10 @@ function Inventory({ data, project, position, subview }: PositionProps & { subvi
   const line = openOrder?.items[0];
   const expected = openOrder && line ? Math.max(0, line.quantity - position.receipts.filter((receipt) => receipt.orderId === openOrder.id && receipt.itemId === line.id).reduce((sum, receipt) => sum + receipt.quantity, 0)) : undefined;
   const derived = subview && inventoryConceptCopy[subview];
-  const heading = derived ? derived.title : subview === "receipts" ? "Material receipts" : subview === "requirements" ? "Outstanding material requirements" : "Material inventory";
+  const heading = derived ? derived.title : subview === "receipts" ? "Material receipts" : subview === "requirements" ? "Material requirements" : "Inventory";
   return (
     <div className="stack">
-      <PageTitle title={heading} subtitle={projectSummary(project, "Inventory concept")} eyebrow={conceptLabel} />
-      <Notice title="Industry validation required">
-        Accepted receipts and open orders are shared records. Stock, consumption and movements require an agreed measure and owner.
-      </Notice>
+      <PageTitle title={heading} eyebrow={conceptLabel} />
       {derived ? (
         <Card title="Validation questions"><DetailList items={derived.fields} /></Card>
       ) : subview === "receipts" ? (
@@ -305,7 +292,7 @@ function Inventory({ data, project, position, subview }: PositionProps & { subvi
                 <div className="actions"><ActionLink href={path("inventory/receipts")}>View material receipts</ActionLink></div>
               </div>
             </Card>
-            <Card title="Stock and usage concepts">
+            <Card title="Stock and usage">
               <div className="stack">
                 <DetailList items={[
                   { label: "Consumption", value: "To validate" },
@@ -329,11 +316,10 @@ function Inventory({ data, project, position, subview }: PositionProps & { subvi
   );
 }
 
-function Predictive({ project }: PositionProps) {
+function Predictive() {
   return (
     <div className="stack">
-      <PageTitle title="Predictive intelligence" subtitle={projectSummary(project, "Candidate signals")} eyebrow={conceptLabel} />
-      <Notice title="Industry validation required">These are potential signals for research. No prediction or recommendation is used to change a project record.</Notice>
+      <PageTitle title="Predictive intelligence" eyebrow={conceptLabel} />
       <Card title="Candidate signals and evidence">
         <DataTable rows={predictiveConcepts} rowKey={(row) => row.signal} search={false} columns={[
           { key: "signal", label: "Potential signal" },
@@ -341,7 +327,7 @@ function Predictive({ project }: PositionProps) {
           { key: "validation", label: "Validation step" },
         ]} />
       </Card>
-      <div className="actions"><ActionLink href={path("forecast")} variant="secondary">Back to commercial dashboard</ActionLink></div>
+      <div className="actions"><ActionLink href={path("forecast")} variant="secondary">Back to forecast</ActionLink></div>
     </div>
   );
 }
@@ -365,10 +351,10 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
   const isSupplier = view === "suppliers";
   const isTurnaround = view === "turnaround";
   const isDelivery = view === "delivery";
-  const title = isSupplier ? "Supplier performance" : isTurnaround ? "Vehicle turnaround" : isDelivery ? "Material delivery analytics" : "Project operations overview";
+  const title = isSupplier ? "Supplier performance" : isTurnaround ? "Vehicle turnaround" : isDelivery ? "Material deliveries" : "Reports";
   return (
     <div className="stack">
-      <PageTitle title={title} subtitle={projectSummary(project, "Assigned project reporting")} />
+      <PageTitle title={title} />
       <Metrics items={[
         { label: "Scheduled loads", value: arrivals.length },
         { label: "Visits on record", value: visits.length },
@@ -405,7 +391,7 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
         </Card>
       )}
       <div className="actions">
-        {view !== "delivery" && <ActionLink href={path("delivery")} variant="secondary">View material delivery analytics</ActionLink>}
+        {view !== "delivery" && <ActionLink href={path("delivery")} variant="secondary">View material deliveries</ActionLink>}
         {view !== "suppliers" && <ActionLink href={path("suppliers")} variant="secondary">View supplier performance</ActionLink>}
         {view !== "turnaround" && <ActionLink href={path("turnaround")} variant="secondary">Review vehicle turnaround</ActionLink>}
         <ActionLink href={path("commitments")} variant="secondary">View outstanding orders</ActionLink>
@@ -418,7 +404,7 @@ function ManagementReport({ data, project, position, view }: PositionProps & { v
 export function CommercialView({ view }: { view: string }) {
   const { data, projectId } = useDemo();
   const project = data.projects.find((entry) => entry.id === projectId && entry.companyId === data.company.id);
-  if (!project) return <EmptyState title="No project selected" description="Create or select a company project to explore its commercial records." />;
+  if (!project) return <EmptyState title="No project selected" description="Select a company project." />;
   const [screen, subview] = view.split("/");
   const props = { data, project, position: projectPosition(data, project.id) };
   switch (screen) {
@@ -428,7 +414,7 @@ export function CommercialView({ view }: { view: string }) {
     case "outstanding": return <Commitments {...props} />;
     case "inventory": return <Inventory {...props} subview={subview} />;
     case "intelligence":
-    case "predictive": return <Predictive {...props} />;
+    case "predictive": return <Predictive />;
     case "management":
     case "site-overview":
     case "delivery":

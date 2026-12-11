@@ -1,0 +1,107 @@
+.navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background-color: var(--paper);
+}
+
+.navLink {
+  min-height: 37px;
+  padding: 6px 11px;
+  font-size: 13px;
+}
+
+.navLink[aria-current="page"] {
+  border-color: var(--soft);
+  background-color: var(--soft);
+  font-weight: 600;
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar {
+  display: inline-grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background-color: var(--soft);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.avatarRing {
+  border: 2px solid var(--ink);
+  background-color: var(--paper);
+}
+
+.avatarPerson {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+}
+
+.avatarHead {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+.avatarShoulders {
+  width: 18px;
+  height: 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px 9px 3px 3px;
+}
+
+.avatarChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.avatarChoice {
+  display: grid;
+  min-width: 0;
+  min-height: 100px;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--paper);
+  color: var(--text);
+  font-size: 12px;
+  text-align: center;
+}
+
+.avatarChoice:hover,
+.avatarChoice[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+
+@media (max-width: 520px) {
+  .identity {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .identityAction {
+    grid-column: 1 / -1;
+  }
+
+  .identityAction a {
+    width: 100%;
+  }
+}
