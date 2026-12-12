@@ -70,16 +70,23 @@ export function ProjectCreationForm({ companies, action, onSubmit, disabled, err
   disabled?: boolean;
   error?: string;
 }) {
+  const registeredCompany = companies.length === 1 ? companies[0] : undefined;
+
   return <Panel title="Create a project">
     <form className="stack" action={action} method={onSubmit ? "post" : undefined} onSubmit={onSubmit}>
       {error && <Notice title={error} tone="negative" />}
+      {registeredCompany && <div className="min-w-0">
+        <p className="subtle">Company</p>
+        <p className="break-words font-semibold">{registeredCompany.name}</p>
+        {action && <input type="hidden" name="companyId" value={registeredCompany.id} />}
+      </div>}
       <div className="form-grid">
-        <label className="field">Company
-          <select name="companyId" required defaultValue={companies.length === 1 ? companies[0].id : ""}>
+        {!registeredCompany && <label className="field">Company
+          <select name="companyId" required defaultValue="">
             <option value="" disabled>Select company</option>
             {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="field">Project name<input name="name" minLength={2} maxLength={160} required /></label>
         <label className="field">Location<input name="location" minLength={2} maxLength={160} required /></label>
       </div>
