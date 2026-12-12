@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui";
 import { prepareCompanyLogo } from "@/lib/saas/prepare-company-logo";
+import { readGuidedPassword } from "./guided-credentials";
 import { saveGuidedRegistration, useGuidedRegistration } from "./guided-registration-store";
 import { ReviewRegistrationFields } from "./review-registration-fields";
 
@@ -17,8 +18,6 @@ export function GuidedRegistrationPractice() {
   const logoRequest = useRef(0);
   const submitLock = useRef(false);
   const [formError, setFormError] = useState<string>();
-  const [password, setPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
 
   const next = registration ? registration.signedOut ? "/login" : "/app/projects" : null;
@@ -55,7 +54,8 @@ export function GuidedRegistrationPractice() {
   async function saveRegistration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!ready || registration || readingLogo || submitLock.current) return;
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
     if (!String(fields.get("firstName") ?? "").trim() || !String(fields.get("lastName") ?? "").trim()) {
       setFormError("Enter your first and last names.");
       return;
@@ -64,7 +64,8 @@ export function GuidedRegistrationPractice() {
       setFormError("Enter your email address.");
       return;
     }
-    if (!password || password !== confirmation) {
+    const password = readGuidedPassword(form, "guided-registration-password");
+    if (!password || password !== readGuidedPassword(form, "guided-registration-confirmation")) {
       setFormError("Enter the same password twice.");
       return;
     }
@@ -75,12 +76,9 @@ export function GuidedRegistrationPractice() {
     setPending(true);
     try {
       const result = await saveGuidedRegistration(fields, logo);
-      if (result === "saved") {
-        setPassword("");
-        setConfirmation("");
-      } else if (result === "exists") {
+      if (result === "exists") {
         router.replace("/login");
-      } else {
+      } else if (result !== "saved") {
         setFormError("This browser could not save your account. Try again.");
       }
     } finally {
@@ -100,10 +98,8 @@ export function GuidedRegistrationPractice() {
       onLogoChange={changeLogo}
       onLogoRemove={removeLogo}
       passwords={<>
-        <PasswordField autoComplete="new-password" value={password}
-          onChange={event => setPassword(event.target.value)} showIcon required />
-        <PasswordField label="Confirm password" autoComplete="new-password" value={confirmation}
-          onChange={event => setConfirmation(event.target.value)} showIcon required />
+        <PasswordField id="guided-registration-password" autoComplete="new-password" showIcon required />
+        <PasswordField id="guided-registration-confirmation" label="Confirm password" autoComplete="new-password" showIcon required />
       </>}
     />
     <Button type="submit" aria-busy={pending} disabled={readingLogo || pending}>{pending ? "Creating account…" : "Create account"}</Button>

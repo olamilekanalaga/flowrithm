@@ -43,3 +43,9 @@ export async function verifyGuidedCredential(password: string, credential: Guide
   for (let index = 0; index < actual.length; index++) difference |= actual[index] ^ expected[index];
   return difference === 0;
 }
+
+// In the preview these controls have IDs, but no names that the browser could submit.
+export function readGuidedPassword(form: HTMLFormElement, id: string) {
+  const input = form.elements.namedItem(id);
+  return input instanceof HTMLInputElement ? input.value : "";
+}

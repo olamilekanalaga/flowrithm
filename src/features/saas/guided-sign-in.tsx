@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { PasswordField } from "@/components/password-field";
 import { Button, Notice } from "@/components/ui";
 import { AuthEmailField } from "./auth-fields";
+import { readGuidedPassword } from "./guided-credentials";
 import { setGuidedPassword, signInGuidedRegistration, useGuidedRegistration } from "./guided-registration-store";
 import { SignInOptions } from "./sign-in-options";
 
@@ -14,8 +15,6 @@ export function GuidedSignIn({ passwordUpdated }: { passwordUpdated: boolean }) 
   const { ready, registration } = useGuidedRegistration();
   const submitLock = useRef(false);
   const [attempt, setAttempt] = useState(0);
-  const [password, setPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
   const [setupId, setSetupId] = useState<string>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -28,14 +27,15 @@ export function GuidedSignIn({ passwordUpdated }: { passwordUpdated: boolean }) 
   function failed(message: string) {
     setError(message);
     setSetupId(undefined);
-    setPassword("");
-    setConfirmation("");
     setAttempt(previous => previous + 1);
   }
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || submitLock.current || !password) return;
+    if (!ready || submitLock.current) return;
+    const form = event.currentTarget;
+    const password = readGuidedPassword(form, passwordId);
+    if (!password) return;
     setError(undefined);
 
     if (!registration) {
@@ -43,12 +43,12 @@ export function GuidedSignIn({ passwordUpdated }: { passwordUpdated: boolean }) 
       return;
     }
 
-    if (setupId && password !== confirmation) {
+    if (setupId && password !== readGuidedPassword(form, "guided-sign-in-confirmation")) {
       setError("Enter the same password twice.");
       return;
     }
 
-    const fields = new FormData(event.currentTarget);
+    const fields = new FormData(form);
     const email = String(fields.get("email") ?? "");
     const keepSignedIn = fields.has("keep_signed_in");
 
@@ -59,8 +59,6 @@ export function GuidedSignIn({ passwordUpdated }: { passwordUpdated: boolean }) 
         ? await setGuidedPassword({ email, password, keepSignedIn, expectedId: setupId, mode: "setup" })
         : await signInGuidedRegistration({ email, password, keepSignedIn });
       if (result === "signed-in") {
-        setPassword("");
-        setConfirmation("");
         router.replace("/app/projects");
       } else if (result === "setup-required") {
         setSetupId(registration.id);
@@ -78,10 +76,8 @@ export function GuidedSignIn({ passwordUpdated }: { passwordUpdated: boolean }) 
     {setupId && <Notice title="Confirm your password to finish setting up sign-in on this browser." />}
     {error && <Notice title={error} tone="negative" />}
     <AuthEmailField type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required />
-    <PasswordField key={attempt} id={passwordId} autoComplete="current-password" placeholder="Enter your password"
-      value={password} onChange={event => setPassword(event.target.value)} showIcon required />
-    {setupId && <PasswordField label="Confirm password" autoComplete="new-password" value={confirmation}
-      onChange={event => setConfirmation(event.target.value)} showIcon required />}
+    <PasswordField key={attempt} id={passwordId} autoComplete="current-password" placeholder="Enter your password" showIcon required />
+    {setupId && <PasswordField id="guided-sign-in-confirmation" label="Confirm password" autoComplete="new-password" showIcon required />}
     <SignInOptions />
     <Button type="submit" aria-busy={pending} disabled={!ready || pending}>
       {pending ? "Signing in…" : setupId ? "Save password and sign in" : "Sign in"}

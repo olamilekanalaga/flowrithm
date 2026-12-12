@@ -77,7 +77,7 @@ function parseStoredRegistration(value: string): StoredRegistration | null {
         photo: savedImage(record.photo),
         logo: savedImage(record.logo),
         credential: Object.hasOwn(record, "credential") ? parseGuidedCredential(record.credential) : undefined,
-        session: typeof session?.version === "string" && (scope === "browser" || scope === "tab" || scope === "signed-out")
+        session: typeof session?.version === "string" && session.version.length > 0 && (scope === "browser" || scope === "tab" || scope === "signed-out")
           ? { version: session.version, scope } : undefined,
       };
     }
@@ -143,7 +143,10 @@ export function useGuidedRegistration() {
 function writeRegistration(record: StoredRegistration, allowTemporary = temporaryRegistration !== undefined) {
   const value = JSON.stringify(record);
   try {
-    window.localStorage.setItem(storageKey, value);
+    const storage = window.localStorage;
+    const durable = storage.getItem(storageKey);
+    if (durable && parseStoredRegistration(durable)?.id !== record.id) return false;
+    storage.setItem(storageKey, value);
     temporaryRegistration = undefined;
   } catch {
     if (!allowTemporary) return false;
