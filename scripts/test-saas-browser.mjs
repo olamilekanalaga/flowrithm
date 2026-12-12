@@ -170,8 +170,10 @@ try {
   await denied(employee, projectPath + "/invoices");
   await denied(employee, "/owner");
   await employee.goto(base + "/profile");
+  await employee.getByRole("navigation", { name: "Profile settings" }).getByRole("link", { name: "Personal information", exact: true }).click();
   await expect(employee.getByRole("table", { name: "Employment" })).toContainText("Traffic Marshal");
 
+  await employee.getByRole("navigation", { name: "Profile settings" }).getByRole("link", { name: "Account & security", exact: true }).click();
   await employee.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(employee).toHaveURL(/\/login$/);
   await employee.goto(base + "/forgot-password");
@@ -184,6 +186,7 @@ try {
   await employee.getByRole("button", { name: "Save password" }).click();
   await expect(employee).toHaveURL(new RegExp(projectPath + "/gate$"));
   await employee.goto(base + "/profile");
+  await employee.getByRole("navigation", { name: "Profile settings" }).getByRole("link", { name: "Account & security", exact: true }).click();
   await employee.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(employee).toHaveURL(/\/login$/);
   await signIn(employee, employeeEmail, newPassword);

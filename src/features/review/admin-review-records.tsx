@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, Card } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
+import { Badge, Card, MetricCards } from "@/components/ui";
 import { ownerMetrics, pounds, projectName, roleLabel, useAdminReview, type AdminReviewRole, type AdminReviewState } from "./admin-review-data";
 import { reviewHref, reviewRoles } from "./review-navigation";
-import { ReviewFactTable, ReviewMatrix } from "./review-tables";
+import { ReviewMatrix } from "./review-tables";
 
 type OwnerSection = "companies" | "subscriptions" | "revenue" | "leads";
 
@@ -42,15 +43,30 @@ function StatusBadge({ status }: { status: keyof typeof statusTones }) {
   return <Badge tone={statusTones[status]}>{status}</Badge>;
 }
 
-function CompanyRecords({ state }: { state: AdminReviewState }) {
+function CompanyRecords({ state, overview }: { state: AdminReviewState; overview: boolean }) {
+  const assignments = state.memberships.filter(member => member.status === "Assigned");
+  const active = state.projects.filter(project => project.subscription === "Active");
+  const expiring = state.projects.filter(project => project.subscription === "Expiring");
+
   return <>
-    <Card title="Company summary">
-      <ReviewFactTable label="Company summary" rows={[
-        { label: "Projects", value: state.projects.length },
-        { label: "Active employee assignments", value: state.memberships.filter(item => item.status === "Assigned").length },
+    {overview && <>
+      <MetricCards label="Company summary" items={[
+        { label: "Registered projects", value: state.projects.length },
+        { label: "Active project subscriptions", value: active.length + expiring.length, detail: "Includes expiring subscriptions" },
+        { label: "Active employee assignments", value: assignments.length },
         { label: "Unused invitations", value: state.invitations.filter(item => item.status === "Unused").length },
       ]} />
-    </Card>
+      <div className="detail-grid">
+        <RecordsBarChart title="Active assignments by site" data={state.projects.map(project => ({
+          label: project.name, value: assignments.filter(member => member.project === project.id).length,
+        }))} />
+        <RecordsBarChart title="Project subscription status" data={[
+          { label: "Active", value: active.length },
+          { label: "Expiring", value: expiring.length },
+          { label: "Inactive", value: state.projects.length - active.length - expiring.length },
+        ]} />
+      </div>
+    </>}
     <Card title="Projects">
       <ReviewMatrix label="Company projects" columns={["Project", "Location", "Subscription", "Renews", "Monthly rate"]}
         rows={state.projects.map(project => [
@@ -75,20 +91,36 @@ function CompanyRecords({ state }: { state: AdminReviewState }) {
   </>;
 }
 
-function OwnerRecords({ state, section }: { state: AdminReviewState; section?: Exclude<OwnerSection, "companies"> }) {
+function OwnerRecords({ state, section, overview }: { state: AdminReviewState; section?: Exclude<OwnerSection, "companies">; overview: boolean }) {
   const metrics = ownerMetrics(state);
   const show = (area: OwnerSection) => !section || section === area;
+  const recurring = state.subscriptions.filter(subscription => subscription.state === "Active" || subscription.state === "Expiring");
+  const recurringByCompany = Map.groupBy(recurring, subscription => subscription.company);
+  const totals = [
+    { label: "Monthly recurring revenue", value: pounds.format(metrics.mrr) },
+    { label: "Annualised recurring revenue", value: pounds.format(metrics.mrr * 12) },
+  ];
 
   return <>
-    {(show("revenue") || show("companies")) && <Card title="Platform summary">
-      <ReviewFactTable label="Platform summary" rows={[
+    {(overview || section === "revenue") && <MetricCards label="Platform summary" items={[
+      ...(overview ? [
         { label: "Registered companies", value: metrics.registered },
-        { label: "Awaiting verification", value: metrics.pending },
-        { label: "Active project subscriptions", value: metrics.active },
-        { label: "Monthly recurring revenue", value: pounds.format(metrics.mrr) },
-        { label: "Annual recurring revenue", value: pounds.format(metrics.mrr * 12) },
+        { label: "Pending registrations", value: metrics.pending },
+      ] : []),
+      { label: "Active project subscriptions", value: metrics.active, detail: "Includes expiring subscriptions" },
+      ...totals,
+    ]} />}
+    {overview && <div className="detail-grid">
+      <RecordsBarChart title="Company registration status" data={[
+        { label: "Approved", value: state.companies.filter(company => company.status === "Approved").length },
+        { label: "Pending", value: metrics.pending },
       ]} />
-    </Card>}
+      <RecordsBarChart title="Subscription status" data={Object.keys(subscriptionDateLabels).map(label => ({
+        label, value: state.subscriptions.filter(subscription => subscription.state === label).length,
+      }))} />
+    </div>}
+    {section === "revenue" && <RecordsBarChart title="Monthly recurring revenue by company" formatValue={pounds.format}
+      data={[...recurringByCompany].map(([label, projects]) => ({ label, value: projects.reduce((sum, project) => sum + project.monthly, 0) }))} />}
     {show("companies") && <Card title="Companies">
       <ReviewMatrix label="Platform companies" columns={["Company", "Reference", "Email verification", "Registration"]}
         rows={state.companies.map(company => [
@@ -113,12 +145,12 @@ function OwnerRecords({ state, section }: { state: AdminReviewState; section?: E
   </>;
 }
 
-export function AdminReviewRecords({ role, section }: { role: AdminReviewRole; section?: Exclude<OwnerSection, "companies"> }) {
+export function AdminReviewRecords({ role, section, overview }: { role: AdminReviewRole; section?: Exclude<OwnerSection, "companies">; overview: boolean }) {
   const state = useAdminReview();
   const events = state.events.filter(event => event.actor === reviewRoles[role].actor);
 
   return <div className="stack">
-    {role === "company" ? <CompanyRecords state={state} /> : <OwnerRecords state={state} section={section} />}
+    {role === "company" ? <CompanyRecords state={state} overview={overview} /> : <OwnerRecords state={state} section={section} overview={overview} />}
     {events.length > 0 && <Card title="Action history">
       <ReviewMatrix label="Confirmed actions" columns={["Reference", "Action", "Confirmed by", "Recorded at", "Resulting record"]}
         rows={events.map(event => [

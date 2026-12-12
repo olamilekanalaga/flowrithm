@@ -42,6 +42,20 @@ export function Metrics({ items, label = "Metrics" }: { items: Fact[]; label?: s
     : null;
 }
 
+export function MetricCards({ items, label = "Overview metrics" }: {
+  items: readonly (Fact & { tone?: Tone })[];
+  label?: string;
+}) {
+  if (!items.length) return null;
+  return <section className="metric-cards" aria-label={label}>
+    {items.map(({ label: title, value, detail, tone = "neutral" }) => <dl className={"card metric-card metric-card-" + tone} key={title}>
+      <dt>{title}</dt>
+      <dd>{value ?? "—"}</dd>
+      {detail != null && <dd className="metric-card-detail">{detail}</dd>}
+    </dl>)}
+  </section>;
+}
+
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return <label className="field">
     <span>{label}</span>{children}

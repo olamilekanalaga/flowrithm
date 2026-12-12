@@ -12,6 +12,7 @@ type RecordsChartProps = {
   title: string;
   data: Point[];
   formatValue?: (value: number) => string;
+  format?: "number" | "gbp" | "percent";
   empty?: string;
 };
 type RecordsBarChartProps = RecordsChartProps & { subtitle?: string; allowPie?: boolean };
@@ -19,6 +20,12 @@ type ChartView = "bar" | "comparison" | "pie";
 type ViewData = { points: Point[]; formatValue: (value: number) => string };
 
 const formatNumber = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format;
+const formats = {
+  number: formatNumber,
+  gbp: new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format,
+  percent: (value: number) => formatNumber(value) + "%",
+};
+const barColour = "#1376a7";
 const formatCompact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format;
 const shades = ["#272727", "#656565", "#969696", "#b9b9b9", "#d6d6d6"];
 
@@ -96,7 +103,7 @@ function BarChartView({ title, points, formatValue }: ViewData & { title: string
             {min < 0 && <ReferenceLine y={0} stroke="#a3a3a3" />}
           </>}
           <Tooltip formatter={(value) => [formatValue(Number(value)), title]} cursor={{ fill: "#f2f2f2" }} />
-          <Bar dataKey="value" fill={shades[0]} maxBarSize={horizontal ? 18 : 52} shape={roundedBar} isAnimationActive={false}>
+          <Bar dataKey="value" fill={barColour} maxBarSize={horizontal ? 18 : 52} shape={roundedBar} isAnimationActive={false}>
             <LabelList dataKey="value" content={({ value, viewBox }) => {
               if (typeof value !== "number" || !viewBox || !("width" in viewBox)) return <g />;
               const { x = 0, y = 0, width = 0, height = 0 } = viewBox;
@@ -159,7 +166,7 @@ function ComparisonChartView({ points, formatValue }: ViewData) {
   </ul>;
 }
 
-function RecordsChart({ title, subtitle, data, formatValue = formatNumber, empty = "No records to chart", allowPie, defaultView }: RecordsBarChartProps & { defaultView: ChartView }) {
+function RecordsChart({ title, subtitle, data, format = "number", formatValue = formats[format], empty = "No records to chart", allowPie, defaultView }: RecordsBarChartProps & { defaultView: ChartView }) {
   const [selection, setSelection] = useState(defaultView);
   const points = data.filter(({ value }) => Number.isFinite(value));
   const pieAvailable = allowPie && points.every(({ value }) => value >= 0) && points.some(({ value }) => value > 0);

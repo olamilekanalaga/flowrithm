@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Card, PageTitle } from "@/components/ui";
+import { ProfileAvatar } from "@/components/profile-avatar";
+import { ReviewProfile, useReviewProfilePhoto } from "./review-profile";
 import { AiInfrastructure, CompanyAiUsage, EmployeeAiUsage, PlatformAiUsage } from "./ai-commercial-dashboards";
 import { AiQuestionIntelligence, AiSecurityDiagnostics } from "./ai-oversight";
 import { AiPlanComparison } from "./ai-plan-comparison";
@@ -18,7 +20,7 @@ import { BulkAllocationReview } from "./bulk-allocation";
 import { ManualGateReview } from "./manual-gate";
 import { ReviewNotifications } from "./review-notifications";
 import { ReviewRecords } from "./review-records";
-import { ReviewFactTable, ReviewMatrix } from "./review-tables";
+import { ReviewMatrix } from "./review-tables";
 import { reviewHref, reviewNavigation, reviewRoles, resolveReviewRole, resolveReviewView, type ReviewRole, type ReviewView } from "./review-navigation";
 import styles from "./review.module.css";
 
@@ -29,6 +31,7 @@ const paths: Partial<Record<ReviewView, string>> = {
   "daily-intelligence": "M4 4v16h16M8 15l4-5 3 2 5-7",
   "my-activity": "M4 12h4l2-6 4 12 2-6h4",
   ask: "M3 4h18v13H9l-6 4zm5 5h8m-8 4h5",
+  profile: "M16 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2",
   notifications: "M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3zm4 11h4",
 };
 
@@ -55,6 +58,7 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
   const dialogId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const current = reviewRoles[role];
+  const photo = useReviewProfilePhoto(role);
   const admin = role === "company" || role === "owner";
   const context = role === "owner" ? "Flowgrithm SaaS" : role === "company" ? "Alderbank Civils Ltd" : "Alderbank Works";
   const selected = reviewNavigation(role).find(item => item.view === view);
@@ -83,16 +87,10 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
             {Object.entries(reviewRoles).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
           </select>
         </label>
-        <details className={styles.account}>
-          <summary aria-label="Demo profile">{current.actor.split(" ").map(part => part[0]).join("")}</summary>
-          <Card title="Profile">
-            <ReviewFactTable label="Profile details" rows={[
-              { label: "Name", value: current.actor },
-              { label: "Role", value: current.label },
-              { label: role === "owner" ? "Platform" : role === "company" ? "Company" : "Project", value: context },
-            ]} />
-          </Card>
-        </details>
+        <Link className={styles.profileLink} aria-label="Demo profile" title="Profile"
+          href={reviewHref(role, "profile")} aria-current={view === "profile" ? "page" : undefined}>
+          <ProfileAvatar name={current.actor} src={photo} size={32} />
+        </Link>
       </div>
     </header>
 
@@ -116,9 +114,10 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
       <main className={styles.main} id="review-main">
         {view !== "ask" && <>
           <PageTitle title={selected?.label ?? "Overview"} />
-          <ReviewMatrix label="Review context" columns={["Scope", "Record date", "Data"]} rows={[[context, "14 Dec 2026", "Fictional records"]]} />
+          {view !== "profile" && <ReviewMatrix label="Review context" columns={["Scope", "Record date", "Data"]} rows={[[context, "14 Dec 2026", "Fictional records"]]} />}
         </>}
-        {view === "ask" ? (admin ? <AdminAskReview key={role} role={role} dailySuggestion={dailySuggestion} /> : <AskReview key={role} role={role} projectName="Alderbank Works" dailySuggestion={dailySuggestion} />)
+        {view === "profile" ? <ReviewProfile key={role} role={role} photo={photo} />
+          : view === "ask" ? (admin ? <AdminAskReview key={role} role={role} dailySuggestion={dailySuggestion} /> : <AskReview key={role} role={role} projectName="Alderbank Works" dailySuggestion={dailySuggestion} />)
           : view === "daily-intelligence" || view === "my-activity" ? <DailyIntelligenceReview key={role + view} role={role} mode={view} />
           : view === "ai-usage" ? role === "owner" ? <PlatformAiUsage /> : role === "company" ? <CompanyAiUsage /> : <EmployeeAiUsage role={role} />
           : view === "ai-wallet" && role === "company" ? <ReviewCompanyAiWallet />
@@ -134,7 +133,7 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
           : view === "work" && role === "site" ? <BulkAllocationReview workspace="site" initialGroupId={group} />
           : view === "allocations" && role === "gate" ? <BulkAllocationReview workspace="gate" initialGroupId={group} />
           : view === "work" && role === "gate" ? <ManualGateReview initialGroupId={group} initialLocationId={location} actor={current.actor} />
-          : admin ? <AdminReviewRecords role={role} section={role === "owner" && ["subscriptions", "revenue", "leads"].includes(view) ? view as "subscriptions" | "revenue" | "leads" : undefined} />
+          : admin ? <AdminReviewRecords role={role} overview={view === "overview"} section={role === "owner" && ["subscriptions", "revenue", "leads"].includes(view) ? view as "subscriptions" | "revenue" | "leads" : undefined} />
           : <ReviewRecords role={role} overview={view === "overview"} />}
       </main>
     </div>

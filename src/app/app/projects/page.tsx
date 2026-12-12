@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { MetricCards } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
 import { requireUser } from "@/lib/saas/access";
 import { dateLabel, Feedback, LinkButton, Panel, Records, Status, Warning } from "@/app/owner/_ui";
 import { createProject } from "./actions";
@@ -33,6 +35,10 @@ export default async function ProjectsPage({ searchParams }: {
   const companiesById = new Map(companies.map((company) => [company.id, company.name]));
   const managedCompanies = companies.filter((company) => company.status === "approved" && managedCompanyIds.has(company.id));
   const latestRegistration = registrationResponse.data;
+  const projectStatuses = new Map<string, number>();
+  for (const project of projects) projectStatuses.set(project.status, (projectStatuses.get(project.status) ?? 0) + 1);
+  const statusChart = [...projectStatuses].sort(([first], [second]) => first.localeCompare(second))
+    .map(([status, value]) => ({ label: status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " "), value }));
 
   return (
     <main className="site-container">
@@ -48,6 +54,12 @@ export default async function ProjectsPage({ searchParams }: {
         )}
       </header>
       <Feedback value={result} messages={results} />
+      {!projectResponse.error && <MetricCards label="Workspace overview" items={[
+        { label: "Listed projects", value: projects.length },
+        { label: "Active projects in this list", value: projectStatuses.get("active") ?? 0 },
+        { label: "Managed companies", value: managedCompanies.length },
+      ]} />}
+      {statusChart.length > 0 && <RecordsBarChart title="Listed projects by status" data={statusChart} />}
       <Panel title="Project workspaces">
         {projectResponse.error ? <Warning /> : <Records
           caption="Accessible projects"

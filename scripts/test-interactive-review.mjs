@@ -15,8 +15,13 @@ const lastMessage = () => page.getByRole("log", { name: "Conversation" }).locato
 
 async function ask(text) {
   const input = page.getByLabel("Ask a question or start an action", { exact: true });
-  await input.fill(text);
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await expect(async () => {
+    await input.fill("");
+    await input.fill(text);
+    await expect(send).toBeEnabled({ timeout: 1600 });
+  }).toPass({ timeout: 20000 });
+  await send.click();
 }
 
 async function confirm() {

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { Badge, Button, Card, EmptyState, Field } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
+import { Badge, Button, Card, EmptyState, Field, MetricCards } from "@/components/ui";
 import { aiAvailability, useAiCommercial } from "./ai-commercial-data";
 import { DailyAiSuggestions } from "./daily-ai-suggestions";
 import {
@@ -43,12 +44,38 @@ function displayMetric(metric: Metric) {
   }
 }
 
-function ReportMetrics({ metrics }: { metrics: Metric[] }) {
+const reportComparisons = {
+  gate: { title: "Vehicle movements", metrics: ["arrivals", "departures"] },
+  site: { title: "Routing coverage", metrics: ["expected-activities", "missing-routing", "partial-routing"] },
+  procurement: { title: "Matched order quantities", metrics: ["ordered-quantity", "approved-quantity", "outstanding-quantity"] },
+  finance: { title: "Order, receipt and invoice values", metrics: ["ordered-value", "received-value", "invoiced-value"], subtitle: "Excluding VAT" },
+  company: { title: "Project invoice coverage", metrics: ["company-project-count", "projects-with-invoices"] },
+  owner: { title: "Provider exceptions", metrics: ["owner-provider-errors", "owner-rate-limits"] },
+} satisfies Record<ReviewRole, { title: string; metrics: string[]; subtitle?: string }>;
+
+function ReportMetrics({ metrics, role }: { metrics: Metric[]; role: ReviewRole }) {
   if (!metrics.length) return null;
-  return <Card title="Report metrics">
-    <ReviewMatrix label="Report metrics" columns={["Metric", "Value", "Basis"]}
-      rows={metrics.map(metric => [metric.label, displayMetric(metric), metric.detail ?? "—"])} />
-  </Card>;
+  const comparison = reportComparisons[role];
+  const comparable = comparison.metrics.flatMap(id => {
+    const metric = metrics.find(item => item.id === id);
+    return metric && metric.value !== null && Number.isFinite(metric.value) ? [{ ...metric, value: metric.value }] : [];
+  });
+  const first = comparable[0];
+  const canCompare = comparable.length >= 2 && comparable.every(metric => metric.unit === first.unit && metric.quantityUnit === first.quantityUnit);
+  const inPounds = first?.unit === "currency-minor";
+  const chartTitle = first?.quantityUnit ? `${comparison.title} (${first.quantityUnit})` : comparison.title;
+
+  return <>
+    <MetricCards label="Key figures" items={metrics.slice(0, 4).map(metric => ({
+      label: metric.label, value: displayMetric(metric), detail: metric.detail,
+    }))} />
+    {canCompare && <RecordsBarChart title={chartTitle} subtitle={"subtitle" in comparison ? comparison.subtitle : undefined}
+      format={inPounds ? "gbp" : "number"} data={comparable.map(({ label, value }) => ({ label, value: inPounds ? value / 100 : value }))} />}
+    <Card title="Report metrics">
+      <ReviewMatrix label="Report metrics" columns={["Metric", "Value", "Basis"]}
+        rows={metrics.map(metric => [metric.label, displayMetric(metric), metric.detail ?? "—"])} />
+    </Card>
+  </>;
 }
 
 function EvidenceTable({ rows, title }: { rows: Evidence[]; title: string }) {
@@ -262,7 +289,7 @@ export function DailyIntelligenceReview({ role, mode }: { role: ReviewRole; mode
     </Card>
     <div id="daily-report-settings" hidden={!showSettings}>{showSettings && <Preferences role={role} personal={personal} />}</div>
     {report.hasData ? <>
-      <ReportMetrics metrics={report.metrics} />
+      <ReportMetrics metrics={report.metrics} role={role} />
       <OperationalFindings key={report.key + ":" + report.version + ":findings"} findings={report.findings} />
       <OutstandingActions key={report.key + ":" + report.version + ":actions"} actions={report.actions} />
       <SupportingRecords key={report.key + ":" + report.version} records={report.records} personal={personal} />

@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateLabel, LinkButton, Records, Warning } from "@/app/owner/_ui";
-import { Badge, Card, DetailList, Metrics, Notice, PageTitle } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
+import { Badge, Card, DetailList, MetricCards, Notice, PageTitle } from "@/components/ui";
 import { requireProject, requireUser } from "@/lib/saas/access";
 import { orderActivityLabels, type OrderActivityType } from "@/lib/saas/order-activity";
+import { reportChartValue } from "@/lib/saas/report-tables";
 import { isOperationId, operationsPath } from "./saas-operations-data";
 import { reportMoney, reportQuantity } from "./saas-project-report-data";
 import {
@@ -33,27 +35,49 @@ function invoiceLink(path: string, invoiceId: string) {
   return path + "?invoice=" + invoiceId + "#invoice-balance";
 }
 
-function FinanceMetrics({ totals, hireAvailable, unpricedHires, orderBalance }: {
+function FinanceOverview({ totals, hireAvailable, unpricedHires, orderBalance }: {
   totals: Totals; hireAvailable: boolean; unpricedHires: number; orderBalance: bigint | null;
 }) {
-  return <Metrics items={[
-    { label: "Ordered", value: pounds(totals.ordered_pence) },
-    { label: "Accepted value", value: pounds(totals.received_pence), detail: "Approved quantities at order rates" },
-    { label: "Outstanding order value", value: orderBalance === null ? "Unavailable" : pounds(orderBalance) },
-    {
-      label: "Estimated unbilled active hire", value: hireAvailable ? pounds(totals.hire) : "Unavailable",
-      detail: hireAvailable && unpricedHires
-        ? unpricedHires + (unpricedHires === 1 ? " asset needs usage" : " assets need usage")
-        : undefined,
-    },
-    { label: "Invoiced", value: pounds(totals.invoiced_pence), detail: "Before credits" },
-    { label: "Paid", value: pounds(totals.paid_pence) },
-    { label: "Outstanding invoice balance", value: pounds(totals.outstanding_pence), detail: "After credits and recorded payments" },
-    {
-      label: "Open discrepancies", value: pounds(totals.discrepancy_pence),
-      detail: totals.openDiscrepancies + (totals.openDiscrepancies === 1 ? " invoice to review" : " invoices to review"),
-    },
-  ]} />;
+  const chartPoints = (amounts: [label: string, pence: bigint][]) =>
+    amounts.some(([, pence]) => pence !== zero) ? amounts.flatMap(([label, pence]) => {
+      const value = reportChartValue(pence, 100);
+      return value === null ? [] : [{ label, value }];
+    }) : [];
+
+  const committed = chartPoints([["Ordered", totals.ordered_pence], ["Accepted", totals.received_pence]]);
+  const invoiced = chartPoints([
+    ["Invoiced before credits", totals.invoiced_pence],
+    ["Recorded payments", totals.paid_pence],
+    ["Outstanding balance", totals.outstanding_pence],
+  ]);
+
+  return <>
+    <MetricCards label="Finance overview" items={[
+      { label: "Ordered", value: pounds(totals.ordered_pence) },
+      { label: "Accepted value", value: pounds(totals.received_pence), detail: "Approved quantities at order rates" },
+      { label: "Outstanding order value", value: orderBalance === null ? "Unavailable" : pounds(orderBalance) },
+      {
+        label: "Estimated unbilled active hire", value: hireAvailable ? pounds(totals.hire) : "Unavailable",
+        detail: hireAvailable && unpricedHires
+          ? unpricedHires + (unpricedHires === 1 ? " asset needs usage" : " assets need usage")
+          : undefined,
+      },
+      { label: "Invoiced", value: pounds(totals.invoiced_pence), detail: "Before credits" },
+      { label: "Paid", value: pounds(totals.paid_pence) },
+      { label: "Outstanding invoice balance", value: pounds(totals.outstanding_pence), detail: "After credits and recorded payments" },
+      {
+        label: "Open discrepancies", value: pounds(totals.discrepancy_pence),
+        detail: totals.openDiscrepancies + (totals.openDiscrepancies === 1 ? " invoice to review" : " invoices to review"),
+        tone: totals.openDiscrepancies > 0 ? "warning" : "neutral",
+      },
+    ]} />
+    <div className="detail-grid">
+      <RecordsBarChart title="Ordered and accepted value" data={committed} format="gbp"
+        subtitle="Approved quantities valued at purchase order rates. Excludes VAT." empty="No order values to chart" />
+      <RecordsBarChart title="Invoice and payment balances" data={invoiced} format="gbp"
+        subtitle="Outstanding balances reflect supplier credits and recorded payments. Excludes VAT." empty="No invoice values to chart" />
+    </div>
+  </>;
 }
 
 function pendingOrderValue(rows: FinanceOrderBalance[] | null) {
@@ -163,7 +187,7 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
       <LinkButton href={operationsPath(projectId, "reconciliation")} primary>Reconcile invoices</LinkButton>
     </div>} />
     {costs.error ? <Warning message="Financial totals could not be loaded." />
-      : <FinanceMetrics totals={totalFinance(costs.data, hire.data ?? [])} hireAvailable={!hire.error}
+      : <FinanceOverview totals={totalFinance(costs.data, hire.data ?? [])} hireAvailable={!hire.error}
         unpricedHires={hire.data?.filter(row => row.estimated_pence === null).length ?? 0} orderBalance={pendingOrderValue(orders.data)} />}
     {!directory.error && !financeProject?.can_record_payment &&
       <Notice title={role === "commercial" ? "Read-only finance access" : "Payment recording requires an active project subscription"} />}
@@ -213,22 +237,34 @@ export async function FinancePortfolio() {
   if (directory.error) return <main className="site-container"><Warning message="The finance workspace could not be loaded." /></main>;
   if (!directory.data.length) notFound();
   const [costs, hire, orders] = await financeFigures(client);
-  const rows = directory.data.map(project => {
-    const totals = totalFinance((costs.data ?? []).filter(row => row.project_id === project.project_id),
-      (hire.data ?? []).filter(row => row.project_id === project.project_id));
-    return {
-      id: project.project_id,
-      cells: [<Link key="project" href={projectFinancePath(project.project_id)}>{project.name}</Link>,
-        hire.error ? "Unavailable" : pounds(totals.hire),
-        orders.error ? "Unavailable" : pounds(pendingOrderValue(orders.data.filter(row => row.project_id === project.project_id)) ?? zero),
-        ...financeAmounts.map(key => pounds(totals[key]))],
-    };
-  });
+  const authorisedIds = new Set(directory.data.map(project => project.project_id));
+  const scopeCosts = (costs.data ?? []).filter(row => authorisedIds.has(row.project_id));
+  const scopeHire = (hire.data ?? []).filter(row => authorisedIds.has(row.project_id));
+  const scopeOrders = orders.data?.filter(row => authorisedIds.has(row.project_id)) ?? null;
+  const projects = directory.data.map(project => ({
+    project,
+    totals: totalFinance(scopeCosts.filter(row => row.project_id === project.project_id),
+      scopeHire.filter(row => row.project_id === project.project_id)),
+    pendingValue: pendingOrderValue(scopeOrders?.filter(row => row.project_id === project.project_id) ?? null),
+  }));
+  const outstandingByProject = projects.flatMap(({ project, totals }) => {
+    const value = reportChartValue(totals.outstanding_pence, 100);
+    return value === null ? [] : [{ label: project.name, value }];
+  }).sort((a, b) => b.value - a.value);
+  const rows = projects.map(({ project, totals, pendingValue }) => ({
+    id: project.project_id,
+    cells: [<Link key="project" href={projectFinancePath(project.project_id)}>{project.name}</Link>,
+      hire.error ? "Unavailable" : pounds(totals.hire),
+      pendingValue === null ? "Unavailable" : pounds(pendingValue),
+      ...financeAmounts.map(key => pounds(totals[key]))],
+  }));
   return <main className="site-container stack">
     <PageTitle title="Finance" subtitle="Authorised projects · Amounts excluding VAT" action={<LinkButton href="/app/projects">Projects</LinkButton>} />
     {costs.error ? <Warning message="Financial totals could not be loaded." /> : <>
-      <FinanceMetrics totals={totalFinance(costs.data, hire.data ?? [])} hireAvailable={!hire.error}
-        unpricedHires={hire.data?.filter(row => row.estimated_pence === null).length ?? 0} orderBalance={pendingOrderValue(orders.data)} />
+      <FinanceOverview totals={totalFinance(scopeCosts, scopeHire)} hireAvailable={!hire.error}
+        unpricedHires={scopeHire.filter(row => row.estimated_pence === null).length} orderBalance={pendingOrderValue(scopeOrders)} />
+      <RecordsBarChart title="Outstanding invoice balance by project" format="gbp" subtitle="Amounts excluding VAT."
+        data={outstandingByProject.some(point => point.value !== 0) ? outstandingByProject : []} empty="No outstanding balances to chart" />
       <Card title="Project costs">
         <Records caption="Finance by authorised project" columns={["Project", "Estimated unbilled active hire", "Outstanding order value", ...financeAmounts.map(key => financeLabels[key])]}
           rows={rows} />

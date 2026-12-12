@@ -1,50 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, Card } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
+import { Badge, Card, MetricCards } from "@/components/ui";
 import { readAskDemo } from "./ask-engine";
 import { ReviewConfirmedWork } from "./ask-work-draft";
-import { allocationGroups, useAllocationReview, getAllocationReviewReminders } from "./bulk-allocation-data";
+import { useReviewWorkSnapshot } from "./ask-work-data";
+import { allocationGroups, getAllocationTotals, useAllocationReview } from "./bulk-allocation-data";
+import { reviewEquipmentLifecycle } from "./daily-intelligence-supplements";
 import { useReviewVisitorSummaries } from "./review-visitor-data";
 import { ManualVisitorReview } from "./review-visitors";
-import { toAskGateVisit, useReviewGateVisits } from "./manual-gate-data";
+import { useReviewGateVisits } from "./manual-gate-data";
 import { reviewHref, reviewRoles, type ReviewRole } from "./review-navigation";
 import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 
-const workflowMetrics = {
-  gate: [],
-  site: [{ label: "Awaiting collection", value: "3 assets" }],
-  procurement: [
-    { label: "Active orders", value: "4" },
-    { label: "Scheduled activity groups", value: "4" },
-    { label: "Supplier follow-ups", value: "2" },
-  ],
-  finance: [
-    { label: "Ordered", value: "£12,500" },
-    { label: "Accepted", value: "£12,000" },
-    { label: "Invoiced", value: "£12,500" },
-    { label: "Variance to review", value: "£500" },
-  ],
-  company: [
-    { label: "Projects", value: "2" },
-    { label: "Recorded invoice value", value: "£22,100" },
-    { label: "Open discrepancies", value: "2" },
-  ],
-} satisfies Record<Exclude<ReviewRole, "owner">, { label: string; value: string }[]>;
+type OperationalRole = Exclude<ReviewRole, "company" | "owner">;
 
-const todaysGroups = allocationGroups.filter(group => group.date === "2026-12-14");
+const reviewDay = "2026-12-14";
+const todaysGroups = allocationGroups.filter(group => group.date === reviewDay);
+const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const reviewDateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
 const reviewOrders = (groups: typeof allocationGroups) => groups.map(group => [
   group.reference, group.material, `${group.quantity} ${group.unit}`, group.supplier, reviewDateFormat.format(new Date(group.date)),
 ]);
 
-const sources = [
-  ["Purchase order", "PO-2118", "500 t", "£12,500"],
-  ["Goods receipts", "GR-2118A–C", "480 t", "£12,000"],
-  ["Supplier invoice", "INV-2118", "500 t", "£12,500"],
-  ["Payments", "—", "—", "Unrecorded"],
-];
+function reconciliationRecords() {
+  const [order, receipt, invoice, orderedQuantity, acceptedQuantity, invoicedQuantity, , ordered, accepted, invoiced, variance] = readAskDemo.finance()[0];
+
+  return { order, receipt, invoice, orderedQuantity, acceptedQuantity, invoicedQuantity, ordered, accepted, invoiced, variance };
+}
+
+function currencyValue(value: string) {
+  return Number(value.replace(/[£,+]/g, ""));
+}
 
 function csvCell(value: string) { return '"' + value.replaceAll('"', '""') + '"'; }
 
@@ -54,6 +43,13 @@ export function ReviewTable({ label, headings, rows }: { label: string; headings
 
 function ExampleReconciliation() {
   const headings = ["Record", "Reference", "Quantity", "Value excl. VAT"];
+  const record = reconciliationRecords();
+  const sources = [
+    ["Purchase order", record.order, record.orderedQuantity, record.ordered],
+    ["Goods receipts", record.receipt, record.acceptedQuantity, record.accepted],
+    ["Supplier invoice", record.invoice, record.invoicedQuantity, record.invoiced],
+    ["Payments", "—", "—", "Unrecorded"],
+  ];
   function exportExample() {
     const csv = [headings, ...sources].map(row => row.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -66,45 +62,104 @@ function ExampleReconciliation() {
   return <div id="three-way-match"><Card title="December reconciliation">
     <ReviewTable label="Three-way match" headings={headings} rows={sources} />
     <ReviewFactTable label="Reconciliation checks" rows={[
-      { label: "Invoice variance", value: <Badge tone="negative">£500 to investigate</Badge> },
-      { label: "Quantity variance", value: "20 t" },
+      { label: "Invoice variance", value: <Badge tone="negative">{pounds.format(currencyValue(record.variance))} to investigate</Badge> },
+      { label: "Quantity variance", value: `${parseFloat(record.invoicedQuantity) - parseFloat(record.acceptedQuantity)} t` },
       { label: "Payment status", value: <Badge tone="warning">Payment not recorded</Badge> },
       { label: "Export reconciliation", value: <button className="button button-secondary" type="button" onClick={exportExample}>Export CSV</button> },
     ]} />
   </Card></div>;
 }
 
-export function ReviewRecords({ role, overview }: { role: Exclude<ReviewRole, "owner">; overview: boolean }) {
+function ProjectOverview({ role }: { role: OperationalRole }) {
   const allocation = useAllocationReview();
   const gateVisits = useReviewGateVisits();
-  const visitorVisits = useReviewVisitorSummaries();
-  const recent = role === "gate" || role === "site" ? gateVisits.map(toAskGateVisit) : [];
-  const reminders = role === "site" ? getAllocationReviewReminders(allocation, "2026-12-14") : [];
-  const active = recent.filter(visit => !visit.departure).length;
-  const departedToday = gateVisits.filter(visit => visit.departedAt?.slice(0, 10) === "2026-12-14").length;
-  const awaiting = new Set(reminders
-    .filter(reminder => reminder.kind === "unallocated" || reminder.kind === "partial")
-    .flatMap(reminder => reminder.groupIds)).size;
-  const metrics = role === "gate" || role === "site" ? [
-    { label: "Expected today", value: `${todaysGroups.length} activity groups` },
-    { label: "Vehicles on site", value: String(active) },
-    role === "gate" ? { label: "Departed today", value: String(departedToday) }
-      : { label: "Groups requiring locations", value: String(awaiting) },
-    ...(role === "gate" ? [{ label: "Visitors on site", value: String(visitorVisits.filter(row => !row.departedAt).length) }] : workflowMetrics[role]),
-  ] : workflowMetrics[role];
+  const visitors = useReviewVisitorSummaries();
+  const work = useReviewWorkSnapshot();
+  const summary = reviewRoles[role].label + " summary";
+
+  if (role === "gate") {
+    const arrived = gateVisits.filter(visit => visit.arrivedAt.startsWith(reviewDay)).length;
+    const departed = gateVisits.filter(visit => visit.departedAt?.startsWith(reviewDay)).length;
+    const active = gateVisits.filter(visit => !visit.departedAt).length;
+    return <>
+      <MetricCards label={summary} items={[
+        { label: "Expected today", value: todaysGroups.length, detail: "Activity groups" },
+        { label: "Vehicle arrivals", value: arrived, detail: "Today" },
+        { label: "Vehicles on site", value: active },
+        { label: "Visitors on site", value: visitors.filter(visit => !visit.departedAt).length },
+      ]} />
+      <RecordsBarChart title="Vehicle movements today" data={[
+        { label: "Arrivals", value: arrived },
+        { label: "Departures", value: departed },
+      ]} />
+    </>;
+  }
+
+  if (role === "site") {
+    const routing = todaysGroups.map(group => getAllocationTotals(allocation, group));
+    const fullyAllocated = routing.filter(group => group.unallocated <= 0).length;
+    const partiallyAllocated = routing.filter(group => group.unallocated > 0 && group.allocated > 0).length;
+    const unallocated = routing.length - fullyAllocated - partiallyAllocated;
+    const collected = new Set(gateVisits.filter(visit => visit.activity === "equipment-collection" && visit.departedAt)
+      .map(visit => visit.departureAssetId ?? visit.assetId));
+    const awaitingCollection = reviewEquipmentLifecycle.filter(item => item.offHireAt && !item.collectedAt && !collected.has(item.asset)).length;
+
+    return <>
+      <MetricCards label={summary} items={[
+        { label: "Expected today", value: todaysGroups.length, detail: "Activity groups" },
+        { label: "Vehicles on site", value: gateVisits.filter(visit => !visit.departedAt).length },
+        { label: "Groups requiring locations", value: partiallyAllocated + unallocated, tone: unallocated + partiallyAllocated > 0 ? "warning" : "neutral" },
+        { label: "Assets awaiting collection", value: awaitingCollection },
+      ]} />
+      <RecordsBarChart title="Routing coverage today" data={[
+        { label: "Fully allocated", value: fullyAllocated },
+        { label: "Partially allocated", value: partiallyAllocated },
+        { label: "Unallocated", value: unallocated },
+      ]} />
+    </>;
+  }
+
+  if (role === "procurement") {
+    const suppliers = Map.groupBy(allocationGroups, group => group.supplier);
+    return <>
+      <MetricCards label={summary} items={[
+        { label: "Scheduled orders", value: new Set(allocationGroups.map(group => group.reference)).size },
+        { label: "Activity groups due today", value: todaysGroups.length },
+        { label: "Suppliers scheduled", value: suppliers.size },
+        { label: "Additional orders created", value: work.filter(record => record.role === "procurement" && record.mode === "order-draft").length },
+      ]} />
+      <RecordsBarChart title="Scheduled activity groups by supplier"
+        data={[...suppliers].map(([label, groups]) => ({ label, value: groups.length }))} />
+    </>;
+  }
+
+  const record = reconciliationRecords();
+  const ordered = currencyValue(record.ordered);
+  const accepted = currencyValue(record.accepted);
+  const invoiced = currencyValue(record.invoiced);
+  const variance = invoiced - accepted;
+  return <>
+    <MetricCards label={summary} items={[
+      { label: "Ordered", value: pounds.format(ordered) },
+      { label: "Accepted", value: pounds.format(accepted) },
+      { label: "Invoiced", value: pounds.format(invoiced) },
+      { label: "Variance to review", value: pounds.format(variance), tone: variance !== 0 ? "warning" : "neutral" },
+    ]} />
+    <RecordsBarChart title="Order to invoice value" subtitle={record.order + " · Excl. VAT"}
+      formatValue={pounds.format} data={[
+        { label: "Ordered", value: ordered },
+        { label: "Accepted", value: accepted },
+        { label: "Invoiced", value: invoiced },
+      ]} />
+  </>;
+}
+
+export function ReviewRecords({ role, overview }: { role: OperationalRole; overview: boolean }) {
   const primaryAction = role === "gate" ? "Record a vehicle" : role === "site" ? "Assign locations"
-    : role === "finance" ? "Review reconciliation" : role === "company" ? "View projects" : "View orders";
+    : role === "finance" ? "Review reconciliation" : "View orders";
   return <div className="stack">
-    <ReviewFactTable label={reviewRoles[role].label + " summary"} rows={metrics} />
-    {role === "finance" ? <ExampleReconciliation /> : role === "company" ? (
-      <Card title="Projects">
-        <ReviewTable label="Company project summary" headings={["Project", "Location", "Recorded invoices", "Open variances"]}
-          rows={[
-            ["Alderbank Works", "Chatham", "£12,500", "1"],
-            ["Foundry Access Road", "Rochester", "£9,600", "1"],
-          ]} />
-      </Card>
-    ) : (
+    {overview && <ProjectOverview role={role} />}
+    {role === "finance" ? <ExampleReconciliation /> : (
       <Card title={role === "procurement" ? "Scheduled orders" : "Expected activity groups"}>
         <ReviewTable label="Expected activity groups" headings={["Order", "Activity", "Quantity", "Supplier", "Expected date"]}
           rows={reviewOrders(role === "procurement" ? allocationGroups : todaysGroups)} />

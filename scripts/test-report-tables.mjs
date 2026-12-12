@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { projectDailyReport } from "../src/features/saas/daily-intelligence/report-table-data.ts";
 import { projectReportTables, supplierCollectionTable } from "../src/features/saas-project-report-data.ts";
-import { formatReportCell } from "../src/lib/saas/report-tables.ts";
+import { formatReportCell, reportChartValue } from "../src/lib/saas/report-tables.ts";
 
 const projectId = "11000000-0000-0000-0000-000000000001";
 const otherProject = "11000000-0000-0000-0000-000000000002";
@@ -111,5 +111,12 @@ assert.equal(formatReportCell("1234001", quantity), "1,234.001");
 assert.equal(formatReportCell("1234000", quantity), "1,234");
 assert.equal(formatReportCell(null, quantity), "Unavailable");
 assert.equal(formatReportCell(9007199254740992, money), "Unavailable");
+
+assert.equal(reportChartValue(historical.get("purchase-orders").rows[0].cells.ordered, 100), 2500);
+assert.equal(reportChartValue(historical.get("delivery-acceptance").rows[0].cells.accepted, 1000), 18);
+assert.equal(reportChartValue(historical.get("vehicle-turnaround").rows.find(row => row.id === "service").cells.average), null);
+assert.equal(reportChartValue(BigInt(0), 100), 0);
+assert.equal(reportChartValue("900719925474099101", 100), null);
+assert.equal(reportChartValue(undefined), null);
 
 console.log("Daily, project, company and owner report tables passed scope, source-reference and precision checks.");

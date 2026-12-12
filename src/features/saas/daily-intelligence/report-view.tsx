@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Card, Field, Notice } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
+import { Card, Field, MetricCards, Notice } from "@/components/ui";
 import { Details, Records, titleLabel } from "@/app/owner/_ui";
 import { formatReportCell, type ReportSourceReference, type ReportTable } from "@/lib/saas/report-tables";
 import type { DailyReport, DailyReportScope } from "./report";
@@ -66,6 +67,80 @@ function DailyTable({ table }: { table: ReportTable }) {
   })} />;
 }
 
+type SummaryMetric = { key: string; label: string; value: string; amount: number | null; unit: string; basis?: string };
+
+function summaryMetrics(table: ReportTable) {
+  const valueColumn = table.columns.find(column => column.key === "value");
+  if (!valueColumn) return [];
+  return table.rows.flatMap<SummaryMetric>(row => {
+    const label = row.cells.metric ?? row.cells.activity;
+    if (typeof label !== "string") return [];
+    const unit = typeof row.cells.unit === "string" ? row.cells.unit : "";
+    const raw = row.cells.value;
+    return [{
+      key: row.id,
+      label,
+      value: formatReportCell(raw, valueColumn, unit || undefined),
+      amount: typeof raw === "number" && Number.isFinite(raw) ? raw : null,
+      unit,
+      basis: typeof row.cells.basis === "string" ? row.cells.basis : undefined,
+    }];
+  });
+}
+
+const dailyComparisons: Readonly<Record<string, { title: string; keys: string[]; subtitle?: string }>> = {
+  gate: { title: "Vehicle movements", keys: ["vehicle_arrivals", "vehicle_departures"] },
+  schedule: { title: "Load routing", keys: ["scheduled_activities", "missing_routing", "partial_allocations"] },
+  receiving: { title: "Receipt quantities", keys: ["delivered_quantity", "accepted_quantity", "rejected_quantity"] },
+  procurement: { title: "Order quantities", keys: ["ordered_quantity", "outstanding_quantity"],
+    subtitle: "New orders on the report date and all outstanding quantities at cutoff" },
+  equipment: { title: "Equipment collections", keys: ["equipment_awaiting_collection", "equipment_late_collections"] },
+  finance: { title: "Order, receipt and invoice values", keys: ["ordered_value", "accepted_value", "invoice_value"],
+    subtitle: "Report date, excluding VAT" },
+  personal: { title: "My recorded actions by type", keys: [] },
+  platform_ai: { title: "Provider exceptions", keys: ["provider_rate_limits", "provider_errors"] },
+};
+
+function DailySectionSummary({ table, section }: { table: ReportTable; section?: string }) {
+  const metrics = summaryMetrics(table);
+  if (!metrics.length) return null;
+
+  const comparison = section ? dailyComparisons[section] : undefined;
+  const compared = new Map<string, { label: string; value: number }[]>();
+  if (comparison) {
+    const keys = section === "personal"
+      ? metrics.filter(metric => metric.unit === "actions" && metric.key !== "recorded_actions").map(metric => metric.key)
+      : comparison.keys;
+    for (const key of keys) {
+      for (const metric of metrics) {
+        if ((metric.key === key || metric.key.startsWith(key + ":")) && metric.amount !== null) {
+          const points = compared.get(metric.unit) ?? [];
+          points.push({ label: metric.label, value: metric.amount });
+          compared.set(metric.unit, points);
+        }
+      }
+    }
+  }
+
+  const duplicateLabels = new Set(metrics.filter((metric, index) =>
+    metrics.some((other, otherIndex) => otherIndex !== index && other.label === metric.label)).map(metric => metric.label));
+  const qualifiedLabel = (metric: SummaryMetric) => duplicateLabels.has(metric.label) && metric.unit
+    ? `${metric.label} (${metric.unit.replace(/_minor$| minor units$/, "")})`
+    : metric.label;
+  const charts = [...compared].filter(([, points]) => points.length >= 2);
+  return <>
+    <MetricCards label={`${table.title} key figures`} items={metrics.slice(0, 4).map(metric => ({
+      label: qualifiedLabel(metric),
+      value: metric.amount !== null && ["minutes", "hours", "ms"].includes(metric.unit)
+        ? `${metric.value} ${metric.unit}` : metric.value,
+      detail: metric.basis,
+    }))} />
+    {comparison && charts.map(([unit, points]) => <RecordsBarChart key={unit}
+      title={section === "receiving" || section === "procurement" ? `${comparison.title} (${unit})` : comparison.title}
+      subtitle={comparison.subtitle} data={points} format={unit === "GBP" ? "gbp" : "number"} />)}
+  </>;
+}
+
 function recordTimestamp(value: string) {
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? timestampFormat.format(parsed) : "Unavailable";
@@ -86,12 +161,19 @@ export function DailyReportView({ report, tables }: { report: DailyReport | null
     {report.sections.map(section => {
       const sectionTables = tables.filter(table => table.group === section.id);
       if (!sectionTables.length) return null;
+      const summary = sectionTables.find(table => table.kind === "metrics");
       return <Card key={section.id} title={section.title}>
-        <div className="stack">{sectionTables.map(table => <DailyTable key={table.id} table={table} />)}</div>
+        <div className="stack">
+          {summary && <DailySectionSummary table={summary} section={section.id.split(":").at(-1)} />}
+          {sectionTables.map(table => <DailyTable key={table.id} table={table} />)}
+        </div>
       </Card>;
     })}
     {tables.filter(table => table.group === undefined).map(table => <Card key={table.id} title={table.title}>
-      <DailyTable table={table} />
+      <div className="stack">
+        {table.kind === "metrics" && <DailySectionSummary table={table} />}
+        <DailyTable table={table} />
+      </div>
     </Card>)}
   </>;
 }

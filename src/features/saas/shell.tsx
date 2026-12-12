@@ -1,8 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ProfileAvatar } from "@/components/profile-avatar";
+import { requireUser } from "@/lib/saas/access";
+import { profileAvatarUrl } from "@/lib/saas/profile-avatar";
 
-export function SiteHeader({ signedIn = false, workspace }: { signedIn?: boolean; workspace?: string }) {
+export function SiteHeader({ signedIn = false, workspace, profile }: {
+  signedIn?: boolean;
+  workspace?: string;
+  profile?: { name: string; photo?: string | null };
+}) {
   return <header className="workspace-header">
     <div className="workspace-bar">
       <Link className="workspace-brand" href={signedIn ? "/app" : "/"}>
@@ -11,10 +18,19 @@ export function SiteHeader({ signedIn = false, workspace }: { signedIn?: boolean
       </Link>
       {workspace && <span className="subtle">{workspace}</span>}
       {signedIn && <div className="top-utilities">
-        <Link href="/profile">Profile</Link>
+        <Link className="account-link" href="/profile" aria-label="Profile" title="Profile">
+          <ProfileAvatar name={profile?.name ?? "Flowgrithm account"} src={profile?.photo} size={34} />
+        </Link>
       </div>}
     </div>
   </header>;
+}
+
+export async function SignedInSiteHeader({ workspace }: { workspace?: string }) {
+  const { client, user } = await requireUser();
+  const { data } = await client.from("profiles").select("full_name,avatar_url").eq("id", user.id).maybeSingle();
+  const name = data?.full_name?.trim() || user.email?.split("@")[0] || "Flowgrithm account";
+  return <SiteHeader signedIn workspace={workspace} profile={{ name, photo: profileAvatarUrl(user.id, data?.avatar_url) }} />;
 }
 
 export function AuthScreen({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {

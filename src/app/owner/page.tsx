@@ -1,6 +1,7 @@
 import { OwnerAiNavigation } from "@/features/saas/owner-ai-navigation";
 import Link from "next/link";
-import { Metrics } from "@/components/ui";
+import { MetricCards } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
 import { requireOwner } from "@/lib/saas/access";
 import { markPlatformNoticeRead, reviewBillingRequest } from "./actions";
 import { dateLabel, Feedback, moneyLabel, Panel, Records, Status, titleLabel, Warning } from "./_ui";
@@ -96,6 +97,11 @@ export default async function OwnerPage({ searchParams }: {
     for (const company of (data ?? []) as Company[]) companiesById.set(company.id, company);
   }
 
+  const queues = [
+    { label: "Pending registrations", count: pendingCount.count },
+    { label: "New leads", count: leadCount.count },
+    { label: "Unread notifications", count: unreadCount.count },
+  ].flatMap(item => typeof item.count === "number" ? [{ label: item.label, value: item.count }] : []);
   return (
     <main className="site-container">
       <header className="page-heading">
@@ -114,13 +120,14 @@ export default async function OwnerPage({ searchParams }: {
       </header>
       <OwnerAiNavigation />
       <Feedback value={result} messages={results} />
-      <Metrics label="Platform summary" items={[
+      <MetricCards label="Platform summary" items={[
         { label: "Companies", value: companyResponse.count },
         { label: "Pending registrations", value: pendingCount.count },
         { label: "Active subscriptions", value: activeCount.count },
         { label: "New website leads", value: leadCount.count },
         { label: "Unread notifications", value: unreadCount.count },
       ]} />
+      {queues.length > 0 && <RecordsBarChart title="Platform queues" data={queues} />}
       <Panel title="Company registrations" id="registrations">
         {applicationResponse.error ? <Warning /> : <Records
           caption="Company registration applications"

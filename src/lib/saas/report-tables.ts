@@ -75,3 +75,14 @@ export function formatReportCell(value: ReportCellValue, column: ReportColumn, u
   }
   return number.format(value);
 }
+
+/** Keep precise values in the report table and pass only chartable values to the numeric axis. */
+export function reportChartValue(value: ReportCellValue | bigint | undefined, divisor = 1): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value / divisor : null;
+  }
+  const integer = typeof value === "bigint" ? value : bigintValue(value ?? null);
+  return integer !== null && integer <= BigInt(Number.MAX_SAFE_INTEGER) && integer >= BigInt(Number.MIN_SAFE_INTEGER)
+    ? Number(integer) / divisor
+    : null;
+}

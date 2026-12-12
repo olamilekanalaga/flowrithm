@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, EmptyState, Notice, PageTitle } from "@/components/ui";
+import { RecordsBarChart } from "@/components/records-charts";
+import { Card, EmptyState, MetricCards, Notice, PageTitle } from "@/components/ui";
 import {
   operationsPath, readOperationalReportRecords, type OperationalRecords, type OperationalResource,
 } from "@/features/saas-operations-data";
@@ -9,7 +10,7 @@ import {
 } from "@/features/saas-project-report-data";
 import { requireProject } from "@/lib/saas/access";
 import { canOpenProjectResource } from "@/lib/saas/project-nav";
-import { formatReportCell, type ReportTable } from "@/lib/saas/report-tables";
+import { formatReportCell, reportChartValue, type ReportTable } from "@/lib/saas/report-tables";
 
 type PageProps = { params: Promise<{ projectId: string }> };
 
@@ -31,6 +32,55 @@ function ReportRecords({ table, empty }: { table: ReportTable; empty: string }) 
         })}
       </tr>)}</tbody>
     </table>
+  </div>;
+}
+
+function columnPoints(table: ReportTable | undefined, labelKey: string, valueKey: string, divisor = 1) {
+  return table?.rows.flatMap(({ cells }) => {
+    const value = reportChartValue(cells[valueKey], divisor);
+    return typeof cells[labelKey] === "string" && value !== null ? [{ label: cells[labelKey], value }] : [];
+  }) ?? [];
+}
+
+function ProjectReportOverview({ tables }: { tables: ReadonlyMap<string, ReportTable> }) {
+  const headlineRows = ["delivery-activity", "purchase-order-totals", "financial-totals"].flatMap(id =>
+    tables.get(id)?.rows.filter(row => ["approved-loads", "arrived-loads", "approved-receipts", "ordered", "open"].includes(row.id)) ?? []);
+  const metrics = headlineRows.map(({ id, cells }) => ({
+    label: String(cells.metric),
+    value: formatReportCell(cells.value, { key: "value", label: "Value", format: "number" },
+      typeof cells.unit === "string" ? cells.unit : undefined),
+    tone: id === "open" && typeof cells.value === "number" && cells.value > 0 ? "warning" as const : "neutral" as const,
+  }));
+  const turnaround = tables.get("vehicle-turnaround");
+  const match = tables.get("invoice-match-status");
+  const hasInvoiceLines = tables.get("financial-totals")?.rows.some(row => row.id === "lines" && typeof row.cells.value === "number" && row.cells.value > 0);
+  const orders = tables.get("purchase-orders");
+  const supplierSpend = columnPoints(orders, "supplier", "ordered", 100).sort((a, b) => b.value - a.value);
+  return <>
+    <MetricCards label="Project report overview" items={metrics} />
+    {(turnaround || match || orders) && <div className="detail-grid">
+      {turnaround && <RecordsBarChart title="Vehicle turnaround by purpose"
+        subtitle="Average minutes per visit with a recorded departure."
+        data={columnPoints(turnaround, "purpose", "average")} empty="No recorded departure times" />}
+      {orders && <RecordsBarChart title="Ordered value by supplier" format="gbp"
+        subtitle="Purchase orders, excluding VAT."
+        data={supplierSpend} empty="No purchase order values to chart" />}
+      {match && <RecordsBarChart title="Invoice lines by match status"
+        data={hasInvoiceLines ? columnPoints(match, "metric", "value") : []} empty="No invoice lines to chart" />}
+    </div>}
+  </>;
+}
+
+function ReceiptQuantityCharts({ table }: { table: ReportTable }) {
+  return table.rows.length > 0 && <div className="detail-grid">
+    {table.rows.map(({ id, cells }) => {
+      const columns = table.columns.filter(column => column.format === "quantity-thousandths");
+      const quantities = columns.flatMap(({ key, label }) => {
+        const value = reportChartValue(cells[key], 1000);
+        return value === null ? [] : [{ label, value }];
+      });
+      return <RecordsBarChart key={id} title={`Delivery quantities (${cells.unit})`} data={quantities} />;
+    })}
   </div>;
 }
 
@@ -83,14 +133,18 @@ export default async function ProjectReports({ params }: PageProps) {
   return <>
     {heading}
     {!records.permissions.project_writable && <Notice title="Historical project report">Exports and report history are available to authorised project roles.</Notice>}
+    <ProjectReportOverview tables={tables} />
     {reportGroups.map(group => {
       const items = group.tables.flatMap(id => tables.get(id) ?? []);
       if (!items.length) return null;
-      return <Card key={group.title} title={group.title} action={group.source && source(...group.source)}>
-        <div className="stack">
-          {items.map(table => <ReportRecords key={table.id} table={table} empty={group.empty} />)}
-        </div>
-      </Card>;
+      return <div key={group.title} className="stack">
+        {group.tables[0] === "delivery-acceptance" && <ReceiptQuantityCharts table={items[0]} />}
+        <Card title={group.title} action={group.source && source(...group.source)}>
+          <div className="stack">
+            {items.map(table => <ReportRecords key={table.id} table={table} empty={group.empty} />)}
+          </div>
+        </Card>
+      </div>;
     })}
     <Card title="Supplier collections" action={<Link className="button button-secondary"
       href={`/app/projects/${project.id}/equipment`}>View equipment</Link>}>

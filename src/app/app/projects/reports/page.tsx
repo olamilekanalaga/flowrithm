@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LinkButton, Panel, Records, Status, Warning } from "@/app/owner/_ui";
 import { RecordsBarChart } from "@/components/records-charts";
+import { MetricCards } from "@/components/ui";
 import { requireUser } from "@/lib/saas/access";
+import { reportChartValue } from "@/lib/saas/report-tables";
+import { reportMoney } from "@/features/saas-project-report-data";
 
 type Client = Awaited<ReturnType<typeof requireUser>>["client"];
 type Project = { id: string; company_id: string; name: string; status: string };
@@ -11,16 +14,16 @@ type Resolution = { id: string; invoice_id: string };
 
 const projectsPerPage = 10;
 const rowsPerBatch = 500;
-const pounds = new Intl.NumberFormat("en-GB", {
-  style: "currency", currency: "GBP", minimumFractionDigits: 0, maximumFractionDigits: 0,
-});
+const wholeNumber = new Intl.NumberFormat("en-GB");
 const zero = BigInt(0);
-const hundred = BigInt(100);
 const absolute = (value: bigint) => value < zero ? -value : value;
 
-function displayPence(value: bigint) {
-  const amount = absolute(value);
-  return `${value < zero ? "−" : ""}${pounds.format(amount / hundred)}.${String(amount % hundred).padStart(2, "0")}`;
+function sumRecordedCounts(values: (number | null | undefined)[]) {
+  return values.every(value => value != null) ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+}
+
+function displayCount(value: number | null) {
+  return value === null ? "Unavailable" : wholeNumber.format(value);
 }
 
 async function reportRows<T extends { id: string }>(client: Client, projectId: string, table: string, columns: string): Promise<T[] | null> {
@@ -114,11 +117,19 @@ export default async function CompanyReports({ searchParams }: {
     .order("name").order("id").range(first, first + projectsPerPage - 1);
   const projects: Project[] = projectResponse.data ?? [];
   const reports = await Promise.all(projects.map((project) => projectReport(client, project)));
+  const chartLabel = (project: Project) => company || companies.length === 1
+    ? project.name : `${project.name} · ${companyNames.get(project.company_id)}`;
   const loadData = reports.flatMap(({ project, lifecycle }) => {
-    const value = lifecycle?.[1];
-    const label = company || companies.length === 1 ? project.name : `${project.name} · ${companyNames.get(project.company_id)}`;
-    return value === null || value === undefined ? [] : [{ label, value }];
+    const value = reportChartValue(lifecycle?.[1]);
+    return value === null ? [] : [{ label: chartLabel(project), value }];
   });
+  const varianceData = reports.flatMap(({ project, invoices }) => {
+    const value = reportChartValue(invoices?.variance, 100);
+    return value === null ? [] : [{ label: chartLabel(project), value }];
+  });
+  const scheduled = sumRecordedCounts(reports.map(({ lifecycle }) => lifecycle?.[1]));
+  const approvedReceipts = sumRecordedCounts(reports.map(({ lifecycle }) => lifecycle?.[5]));
+  const openExceptions = sumRecordedCounts(reports.map(({ invoices }) => invoices?.open));
   const total = projectResponse.count;
   const hasNext = total !== null && first + projectsPerPage < total;
   const incomplete = reports.some((report) => !report.invoices || !report.lifecycle || report.lifecycle.some((entry) => entry === null));
@@ -141,7 +152,21 @@ export default async function CompanyReports({ searchParams }: {
         </form>
       )}
       {projectResponse.error ? <Warning message="The project report could not be loaded." /> : <>
-        {incomplete && <Warning message="Some project totals could not be loaded. Unavailable values appear as a dash." />}
+        {incomplete && <Warning message="Some project totals could not be loaded. Unavailable values appear as a dash in the record tables." />}
+        <MetricCards label="Company report overview" items={[
+          { label: "Registered projects", value: displayCount(total) },
+          { label: "Scheduled loads", value: displayCount(scheduled), detail: "Projects on this page" },
+          { label: "Approved receipts", value: displayCount(approvedReceipts), detail: "Projects on this page" },
+          { label: "Open invoice exceptions", value: displayCount(openExceptions), detail: "Projects on this page",
+            tone: openExceptions && openExceptions > 0 ? "warning" : "neutral" },
+        ]} />
+        {reports.length > 0 && <div className="detail-grid">
+          <RecordsBarChart title="Scheduled loads by project" subtitle="Projects on this page."
+            data={loadData} empty="Scheduled loads unavailable" />
+          <RecordsBarChart title="Open invoice variance by project" format="gbp"
+            subtitle="Absolute unresolved differences, excluding VAT. Projects on this page."
+            data={varianceData} empty="Invoice variance unavailable" />
+        </div>}
         <Panel title="Project lifecycle">
           <Records caption="Project lifecycle totals" columns={["Project", "Company", "Status", "Orders", "Scheduled loads", "Routing approved", "On site", "Departures", "Receipts"]}
             rows={reports.map(({ project, lifecycle }) => ({ id: project.id, cells: [
@@ -159,14 +184,13 @@ export default async function CompanyReports({ searchParams }: {
               project.name,
               companyNames.get(project.company_id),
               invoices?.count ?? "—",
-              invoices ? displayPence(invoices.invoiced) : "—",
+              invoices ? reportMoney(invoices.invoiced) : "—",
               invoices?.open ?? "—",
-              invoices ? displayPence(invoices.variance) : "—",
+              invoices ? reportMoney(invoices.variance) : "—",
             ] }))}
             empty="No projects on this report page"
           />
         </Panel>
-        {loadData.length > 1 && <RecordsBarChart title="Scheduled loads by project" data={loadData} allowPie />}
         {(page > 1 || hasNext) && (
           <nav className="actions" aria-label="Company report pages">
             {page > 1 && <LinkButton href={reportUrl(company, page - 1)}>Previous page</LinkButton>}
