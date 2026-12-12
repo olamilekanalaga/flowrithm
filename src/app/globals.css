@@ -42,9 +42,9 @@ h3 { font-size: 14px; font-weight: 600; }
 .button-secondary { font-weight: 400; }
 .button-ghost { border-color: transparent; background: transparent; }
 .badge { display: inline-flex; align-items: center; justify-content: center; border-radius: 100px; padding: 4px 10px; min-height: 25px; font-size: 11px; line-height: 15px; width: fit-content; background: var(--soft); color: var(--text); }
-.badge-positive { color: #305240; background: #eef3ef; }
-.badge-warning { color: #594a30; background: #f4f1e9; }
-.badge-negative { color: #643636; background: #f5eeee; }
+.badge-positive { color: #174b31; background: #dceddf; box-shadow: inset 0 0 0 1px #a8ccb4; }
+.badge-warning { color: #634000; background: #fff0cf; box-shadow: inset 0 0 0 1px #e4c586; }
+.badge-negative { color: #861f29; background: #fce1e4; box-shadow: inset 0 0 0 1px #e1a5ab; }
 .notice { padding: 12px 14px; border-radius: 12px; background: var(--soft); border: 1px solid var(--line); display: grid; gap: 5px; overflow-wrap: anywhere; }
 .notice-warning { background: #f7f5ee; }
 .notice-negative { background: #f7eeee; }
@@ -64,13 +64,13 @@ input:disabled,select:disabled,textarea:disabled { background: var(--soft); colo
 .table-scroll table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 14px; }
 .table-scroll :is(th,td) { padding: 10px 11px; vertical-align: middle; }
 .table-scroll th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--soft); height: 40px; white-space: nowrap; }
-.table-scroll td { background: var(--paper); border-top: 1px solid var(--line); height: 44px; max-width: 32rem; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.table-scroll td { background: var(--paper); border-top: 1px solid var(--line); height: 44px; max-width: 32rem; overflow-wrap: normal; word-break: normal; font-variant-numeric: tabular-nums; }
 .table-scroll td.table-empty { color: var(--muted); height: 64px; }
 .table-scroll tbody tr:nth-child(even) td { background: #fafafa; }
 .table-scroll tbody tr:focus-within td { background: #f5f5f5; }
 .table-scroll :is(th,td) + :is(th,td) { border-left: 1px solid #ededed; }
 .detail-table tr > :first-child { width: 39%; min-width: 112px; max-width: 178px; }
-.detail-table tbody th { font-weight: 500; font-size: inherit; white-space: normal; overflow-wrap: break-word; border-top: 1px solid var(--line); background: var(--paper); }
+.detail-table tbody th { font-weight: 500; font-size: inherit; white-space: normal; overflow-wrap: normal; word-break: normal; border-top: 1px solid var(--line); background: var(--paper); }
 .detail-table tbody tr:nth-child(even) th { background: #fafafa; }
 .detail-table tbody tr:focus-within th { background: #f5f5f5; }
 .detail-table tr > :last-child { min-width: 138px; }

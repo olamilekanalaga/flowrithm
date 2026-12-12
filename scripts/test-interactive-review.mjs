@@ -157,6 +157,34 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, role + "/" + view + " fits 320px");
     }
   }
+  await page.goto(examplePath("site", "work"));
+  const material = page.getByRole("table", { name: "Delivery groups", exact: true })
+    .getByText("6F5 crushed aggregate", { exact: true });
+  await expect(material).toBeVisible();
+  const aggregateLines = await material.evaluate(cell => {
+    const text = cell.firstChild;
+    const start = text.textContent.lastIndexOf("aggregate");
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + "aggregate".length);
+    return range.getClientRects().length;
+  });
+  assert.equal(aggregateLines, 1, "The word aggregate must stay on one line even at 320px");
+  const viewport = await material.evaluate(cell => {
+    const panel = cell.closest("table").parentElement;
+    return { tableScrolls: panel.scrollWidth > panel.clientWidth, pageFits: document.documentElement.scrollWidth <= window.innerWidth };
+  });
+  assert.deepEqual(viewport, { tableScrolls: true, pageFits: true }, "Wide columns scroll inside the table panel");
+
+  await page.goto(examplePath("owner", "subscriptions"));
+  const subscriptions = page.getByRole("table", { name: "Platform subscriptions", exact: true });
+  for (const [label, tone] of [["Active", "positive"], ["Expiring", "warning"], ["Payment failed", "negative"], ["Cancelled", "neutral"]]) {
+    const pill = subscriptions.locator(".badge-" + tone).getByText(label, { exact: true }).first();
+    await expect(pill).toBeVisible();
+    const bounds = await pill.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320, label + " pill fits without scrolling at 320px");
+  }
+
   assert.deepEqual([...external], [], "The demonstration must make no external requests");
   console.log("PASS company and owner conversational actions, temporary codes, shared records, role isolation, six mobile workspaces and no external requests.");
 } finally {

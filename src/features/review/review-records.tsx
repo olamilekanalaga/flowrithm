@@ -66,9 +66,9 @@ function ExampleReconciliation() {
   return <div id="three-way-match"><Card title="December reconciliation">
     <ReviewTable label="Three-way match" headings={headings} rows={sources} />
     <ReviewFactTable label="Reconciliation checks" rows={[
-      { label: "Invoice variance", value: <Badge tone="warning">£500 to investigate</Badge> },
+      { label: "Invoice variance", value: <Badge tone="negative">£500 to investigate</Badge> },
       { label: "Quantity variance", value: "20 t" },
-      { label: "Payment status", value: "Payment not recorded" },
+      { label: "Payment status", value: <Badge tone="warning">Payment not recorded</Badge> },
       { label: "Export reconciliation", value: <button className="button button-secondary" type="button" onClick={exportExample}>Export CSV</button> },
     ]} />
   </Card></div>;

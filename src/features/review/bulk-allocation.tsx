@@ -15,6 +15,8 @@ import styles from "./bulk-allocation.module.css";
 
 type Workspace = "site" | "gate";
 type Mode = "all" | "split";
+const allocationStatusTones = { Unallocated: "warning", Partial: "warning", Allocated: "positive" } as const;
+const destinationStatusTones = { Complete: "positive", "Next available": "positive", Alternative: "neutral", Queued: "neutral" } as const;
 
 function RecordTable({ name, columns, rows, rowHeading = 0 }: {
   name: string; columns: { title: string; className?: string }[]; rows: { id: string; anchor?: string; cells: ReactNode[] }[]; rowHeading?: number;
@@ -236,12 +238,13 @@ function SiteAllocation({ state, date, setDate }: {
         { title: "Unallocated", className: styles.quantity }, { title: "Status" },
       ]} rows={visible.map(group => {
         const totals = getAllocationTotals(state, group);
+        const status = totals.allocated === 0 ? "Unallocated" : totals.unallocated > 0 ? "Partial" : "Allocated";
         return { id: group.id, anchor: group.reference, cells: [
           <input key="select" type="checkbox" aria-label={"Select " + group.reference} checked={selected.includes(group.id)}
             onChange={event => updateSelection(event.target.checked ? [...selected, group.id] : selected.filter(id => id !== group.id))} />,
           group.reference, group.material, group.supplier, formatAllocationQuantity(group.quantity, group.unit),
           formatAllocationQuantity(totals.allocated, group.unit), formatAllocationQuantity(totals.unallocated, group.unit),
-          <Badge key="status">{totals.allocated === 0 ? "Unallocated" : totals.unallocated > 0 ? "Partial" : "Allocated"}</Badge>,
+          <Badge key="status" tone={allocationStatusTones[status]}>{status}</Badge>,
         ] };
       })} />}
     </Card>
@@ -315,7 +318,7 @@ function GateAllocation({ state, date, setDate }: {
       const instructionsChanged = previous && (previous.routes.length !== plan.routes.length || plan.routes.some(
         route => !previous.routes.some(old => old.locationId === route.locationId && old.gate === route.gate && old.instructions === route.instructions)
       ));
-      return <Card title={group.material + " · " + group.reference} key={group.id}>
+      return <div id={group.reference} key={group.id}><Card title={group.material + " · " + group.reference}>
         <div className="stack">
           {instructionsChanged && <Notice title="Approved instructions updated" />}
           <ReviewFactTable label={group.reference + " allocation summary"} rows={[
@@ -332,19 +335,19 @@ function GateAllocation({ state, date, setDate }: {
             { title: "Allocated", className: styles.quantity }, { title: "Arrived", className: styles.quantity },
             { title: "Remaining", className: styles.quantity }, { title: "Instructions for Traffic Marshal", className: styles.notes },
             { title: "Status" },
-          ]} rows={routes.map(route => ({
-            id: route.locationId,
-            cells: [route.sequence, route.locationName, route.available ? <Link key="arrival" className={"button " + (route === next ? "button-primary" : "button-secondary")}
-              href={`/review?role=gate&view=work&group=${group.id}&location=${route.locationId}#manual-entry`}
-              aria-label={`Record arrival for ${group.reference} at ${route.locationName}`}>Record arrival</Link> : "—",
-              route.gate, formatAllocationQuantity(route.quantity, group.unit),
-              formatAllocationQuantity(route.arrived, group.unit), formatAllocationQuantity(route.remaining, group.unit),
-              route.instructions,
-              <Badge key="status">{route.remaining === 0 ? "Complete" : route === next ? "Next available" : route.available ? "Alternative" : "Queued"}</Badge>,
-            ],
-          }))} />
+          ]} rows={routes.map(route => {
+            const status = route.remaining === 0 ? "Complete" : route === next ? "Next available" : route.available ? "Alternative" : "Queued";
+            return { id: route.locationId, cells: [
+              route.sequence, route.locationName, route.available ? <Link key="arrival" className={"button " + (route === next ? "button-primary" : "button-secondary")}
+                href={`/review?role=gate&view=work&group=${group.id}&location=${route.locationId}#manual-entry`}
+                aria-label={`Record arrival for ${group.reference} at ${route.locationName}`}>Record arrival</Link> : "—",
+              route.gate, formatAllocationQuantity(route.quantity, group.unit), formatAllocationQuantity(route.arrived, group.unit),
+              formatAllocationQuantity(route.remaining, group.unit), route.instructions,
+              <Badge key="status" tone={destinationStatusTones[status]}>{status}</Badge>,
+            ] };
+          })} />
         </div>
-      </Card>;
+      </Card></div>;
     })}
     {arrivals.length > 0 && <Card title="Allocation arrivals">
       <RecordTable name="Allocation arrivals" columns={[
@@ -356,7 +359,8 @@ function GateAllocation({ state, date, setDate }: {
           arrival.reference, arrival.registration, group.reference,
           allocationLocations.find(location => location.id === arrival.locationId)?.name,
           formatAllocationQuantity(arrival.milliQuantity / 1_000, group.unit),
-          arrival.evidence === "photo" ? <Badge key="evidence">Photo confirmed</Badge> : <Badge key="evidence">Evidence exception</Badge>,
+          arrival.evidence === "photo" ? <Badge key="evidence" tone="positive">Photo confirmed</Badge>
+            : <Badge key="evidence" tone="warning">Evidence exception</Badge>,
           arrival.allocationVersion,
         ] };
       })} />

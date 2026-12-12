@@ -15,11 +15,12 @@
 .frame > table > tbody > tr:nth-child(even) > :is(th, td) { background: #fafafa; }
 .frame > table > tbody > tr:last-child > :is(th, td) { border-bottom: 0; }
 .matrix > :is(thead, tbody) > tr > :is(th, td) { min-width: 7rem; }
-.matrix > tbody > tr > td { max-width: 36rem; overflow-wrap: anywhere; }
+.matrix > tbody > tr > td { max-width: 36rem; overflow-wrap: normal; word-break: normal; }
 .matrix > :is(thead, tbody) > tr > :is(th, td):first-child { min-width: 9rem; }
-.facts { table-layout: fixed; }
-.facts > :is(thead, tbody) > tr > th:first-child { width: 34%; }
-.facts > :is(thead, tbody) > tr > :is(th, td) { overflow-wrap: anywhere; }
+.facts > :is(thead, tbody) > tr > th:first-child { width: 34%; min-width: 6.5rem; max-width: 13rem; }
+.facts > :is(thead, tbody) > tr > :last-child { min-width: 7.5rem; max-width: 36rem; }
+.facts > :is(thead, tbody) > tr > :is(th, td) { overflow-wrap: normal; word-break: normal; }
+.frame :global(.badge) { white-space: nowrap; }
 .frame :is(input:not([type=checkbox], [type=radio]), select, textarea) { width: 100%; max-width: 100%; min-width: 0; }
 .conversation { table-layout: fixed; }
 .conversation > :is(thead, tbody) > tr > th:first-child { width: 7rem; }

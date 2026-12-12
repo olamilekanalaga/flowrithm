@@ -46,7 +46,7 @@
 .records th:first-child,
 .records td:first-child { min-width: 0; }
 
-.records :is(th, td).wide { min-width: 150px; }
+.records :is(th, td).wide { min-width: 185px; }
 .records :is(th, td).quantity { white-space: nowrap; }
 .records :is(th, td).notes { min-width: 180px; }
 
