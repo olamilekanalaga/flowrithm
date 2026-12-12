@@ -8,11 +8,11 @@ import styles from "./registration-fields.module.css";
 export const reviewRegistrationFieldLabels = {
   firstName: "First name",
   lastName: "Last name",
-  email: "Email address",
   companyName: "Company name",
+  email: "Email address",
+  phone: "Company phone number",
   registrationNumber: "Companies House registration number",
   representative: "Authorised representative",
-  phone: "Company phone number",
   address: "Company address",
   postcode: "Postcode",
 };
@@ -60,11 +60,11 @@ export function ReviewRegistrationFields({ photo, onPhotoChange, onPhotoRemove, 
       <RegistrationTextField field="firstName" value={values.firstName} />
       <RegistrationTextField field="lastName" value={values.lastName} />
     </div>
+    <RegistrationTextField field="companyName" value={values.companyName} />
     <div className={styles.paired}>
       <RegistrationTextField field="email" value={values.email} inputMode="email" />
       <RegistrationTextField field="phone" value={values.phone} />
     </div>
-    <RegistrationTextField field="companyName" value={values.companyName} />
     <div className={styles.paired}>
       <RegistrationTextField field="registrationNumber" value={values.registrationNumber} />
       <RegistrationTextField field="representative" value={values.representative} />
