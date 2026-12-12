@@ -1,6 +1,6 @@
 import "server-only";
 import type { serverClient } from "@/lib/saas/supabase";
-import type { EquipmentAsset, EquipmentEstimate, EquipmentEvent, EquipmentOrderChoice, GateLoad, GateVisit, VisitLoadLink } from "./model";
+import type { EquipmentAsset, EquipmentEstimate, EquipmentEvent, EquipmentOrderChoice, GateBulkRoute, GateLoad, GateVisit, VisitLoadLink } from "./model";
 
 type Client = Awaited<ReturnType<typeof serverClient>>;
 type Id = { id: string };
@@ -9,16 +9,16 @@ export const gateVisitColumns = [
   "id", "reference", "load_id", "vehicle_plate", "purpose", "direction", "gate", "notes", "arrived_at", "departed_at",
   "loaded_supplier", "driver_name", "vehicle_description", "observed_quantity", "observed_unit", "evidence_reference",
   "registration_source", "departure_gate", "departure_notes", "destination", "published_instructions",
-  "published_site_contact", "routing_approved_at",
+  "published_site_contact", "routing_approved_at", "arrival_evidence_status", "arrival_evidence_exception",
+  "departure_evidence_status", "departure_evidence_exception",
 ].join(",");
 
-async function projectRows<T extends Id>(client: Client, projectId: string, table: string, columns: string, approvedOnly = false) {
+async function projectRows<T extends Id>(client: Client, projectId: string, table: string, columns: string) {
   const pageSize = 500;
   const collected: T[] = [];
   let cursor: string | undefined;
   for (;;) {
     let query = client.from(table).select(columns).eq("project_id", projectId).order("id").limit(pageSize);
-    if (approvedOnly) query = query.not("approved_at", "is", null);
     if (cursor) query = query.gt("id", cursor);
     const { data, error } = await query;
     if (error) throw new Error("Project records are temporarily unavailable.");
@@ -33,9 +33,8 @@ export const getGateVisits = (client: Client, projectId: string) => projectRows<
 export const getEquipmentOrders = (client: Client, projectId: string) =>
   projectRows<EquipmentOrderChoice>(client, projectId, "op_orders", "id,reference");
 export const getGateLoads = (client: Client, projectId: string) => projectRows<GateLoad>(
-  client, projectId, "op_loads",
+  client, projectId, "op_gate_schedulable_loads",
   "id,reference,order_reference,supplier_name,material,unit,quantity,scheduled_date,scheduled_for,gate,unloading_location,marshal_instructions,site_contact,driver_name,vehicle_registration,approved_at,activity_type",
-  true,
 );
 
 export const getEquipmentAssets = (client: Client, projectId: string) => projectRows<EquipmentAsset>(
@@ -96,4 +95,16 @@ export async function canPublishGateRouting(client: Client, projectId: string) {
   const { data, error } = await client.rpc("project_operations_permissions", { target_project_id: projectId });
   if (error) throw new Error("Project permissions are temporarily unavailable.");
   return Array.isArray(data?.actions) && data.actions.includes("approve_load");
+}
+
+export async function getEquipmentWithoutGatePhotos(client: Client, projectId: string, visitId: string) {
+  const { data, error } = await client.rpc("gate_equipment_without_photos", { p_project_id: projectId, p_visit_id: visitId });
+  if (error) return null;
+  return (data ?? []) as string[];
+}
+
+export async function getGateBulkRouting(client: Client, projectId: string, loadId: string) {
+  const { data, error } = await client.rpc("gate_bulk_routing_for_load", { p_project_id: projectId, p_load_id: loadId });
+  if (error) return null;
+  return (data ?? []) as GateBulkRoute[];
 }

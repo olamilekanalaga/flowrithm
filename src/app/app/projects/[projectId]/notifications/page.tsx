@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, EmptyState, Notice, PageTitle } from "@/components/ui";
+import type { AllocationWorkspace } from "@/features/saas-bulk-allocation/model";
 import { ProjectNotificationClock } from "@/features/saas/project-realtime";
 import { requireProject } from "@/lib/saas/access";
 import { canOpenProjectResource } from "@/lib/saas/project-nav";
@@ -69,17 +70,27 @@ export default async function ProjectNotificationsPage({ params }: { params: Pro
   const { projectId } = await params;
   const { project, client, role } = await requireProject(projectId);
   const base = "/app/projects/" + projectId;
-  const [recent, overdue, counts] = await Promise.all([
+  const [recent, overdue, counts, allocation] = await Promise.all([
     client.from("project_operational_notices").select("id, entity_id, kind, created_at")
       .eq("project_id", projectId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50),
     client.rpc("project_overdue_deliveries", { target_project_id: projectId }),
     getProjectReminderCounts(client, projectId),
+    canOpenProjectResource(role, "site-management") ? client.rpc("bulk_routing_workspace", { p_project_id: projectId }) : null,
   ]);
   const events = (recent.data ?? []).filter(row => Object.hasOwn(eventTypes, row.kind)) as EventRow[];
   const overdueRows = (overdue.data ?? []) as OverdueRow[];
   const reminders = (counts ?? []).flatMap(({ kind, total }) => Object.hasOwn(reminderTypes, kind)
     ? [{ kind, total, ...reminderTypes[kind as keyof typeof reminderTypes] }]
     : []);
+  const allocationCounts = (allocation?.data as AllocationWorkspace | null)?.reminders;
+  const allocationReminders = allocationCounts ? [
+    ["Schedules with no allocation or routing", allocationCounts.missing],
+    ["Partially allocated schedules", allocationCounts.partial],
+    ["Tomorrow's schedules with an unallocated balance", allocationCounts.tomorrow_missing],
+    ["Actual amounts above approved allocations", allocationCounts.excess],
+    ["Published bulk routing revisions", allocationCounts.revised],
+    ["Actual movements without confirmed allocation", allocationCounts.unallocated_actuals],
+  ].filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0) : [];
   const groupedIds = Map.groupBy(events, event => eventTypes[event.kind].source);
   const linkedRecords = await Promise.all([...groupedIds].map(async ([source, records]) => {
     const ids = [...new Set(records.map(record => record.entity_id))];
@@ -105,6 +116,16 @@ export default async function ProjectNotificationsPage({ params }: { params: Pro
             </table>
           </div>}
     </Card>
+    {!!allocationReminders.length && <Card title="Bulk routing reminders">
+      <div className="table-scroll" role="region" aria-label="Bulk routing reminders" tabIndex={0}>
+        <table aria-label="Bulk routing reminders">
+          <thead><tr><th scope="col">Reminder</th><th scope="col">Count</th><th scope="col">Open</th></tr></thead>
+          <tbody>{allocationReminders.map(([label, count]) => <tr key={label}>
+            <th scope="row">{label}</th><td>{count}</td><td><Link href={base + "/allocation"}>Bulk routing</Link></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </Card>}
     {(overdue.error || overdueRows.length > 0) && <Card title="Overdue delivery records">
       {overdue.error ? <Notice title="Overdue deliveries are unavailable" tone="negative" />
         : <div className="table-scroll" role="region" aria-label="Overdue deliveries" tabIndex={0}>

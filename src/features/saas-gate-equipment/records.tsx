@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Badge, DataTable, Field, type Column } from "@/components/ui";
-import { departureMinutes, equipmentState, gateDateInputValue, gateDateTime, gatePath, gatePurposeLabel, measuredQuantity, scheduledPurpose,
+import { departureMinutes, equipmentState, gateDateInputValue, gateDateTime, gateEvidenceLabel, gatePath, gatePurposeLabel, measuredQuantity, scheduledPurpose,
   type EquipmentAsset, type GateLoad, type GateVisit, type VisitLoadLink } from "./model";
 
 export function ExpectedLoads({ projectId, rows, canRecord }: { projectId: string; rows: GateLoad[]; canRecord: boolean }) {
@@ -20,7 +20,8 @@ export function ExpectedLoads({ projectId, rows, canRecord }: { projectId: strin
     { key: "quantity", label: "Planned quantity", minWidth: "8.5rem", wrap: "nowrap",
       sortValue: row => row.quantity, render: row => measuredQuantity(row.quantity, row.unit) },
     { key: "gate", label: "Gate", minWidth: "6rem" },
-    { key: "unloading_location", label: "Approved destination", minWidth: "14rem", wrap: "words" },
+    { key: "unloading_location", label: "Approved destination", minWidth: "14rem", wrap: "words",
+      render: row => row.unloading_location || (row.approved_at ? "—" : "Bulk allocation") },
     { key: "marshal_instructions", label: "Instructions for Traffic Marshal", minWidth: "19rem", wrap: "words" },
     { key: "site_contact", label: "Site contact", minWidth: "10rem", wrap: "words" },
     { key: "action", label: "Action", render: row => <a className="button button-secondary"
@@ -47,7 +48,8 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
   }
   const rows = visits.filter(visit => (!date || gateDateInputValue(visit.arrived_at)?.slice(0, 10) === date)
     && (status === "all" || (status === "on-site" && !visit.departed_at) || (status === "departed" && !!visit.departed_at)
-      || (status === "routing" && !visit.departed_at && !visit.routing_approved_at)))
+      || (status === "routing" && !visit.departed_at && !visit.routing_approved_at)
+      || (status === "evidence" && (visit.arrival_evidence_status === "exception" || visit.departure_evidence_status === "exception"))))
     .sort((a, b) => b.arrived_at.localeCompare(a.arrived_at)).map(visit => {
       const batch = byVisit.get(visit.id) ?? [];
       return { ...visit, batch, expected: [...new Set(batch.map(row => row.scheduled_date))].sort().join(" ") };
@@ -74,6 +76,13 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
       render: row => { const duration = departureMinutes(row); return duration === null ? "—" : duration + " min"; } },
     { key: "status", label: "Status", minWidth: "10rem", wrap: "nowrap", render: row => row.departed_at
       ? <Badge tone="positive">Departed</Badge> : !row.routing_approved_at ? <Badge tone="warning">Awaiting routing</Badge> : <Badge>On site</Badge> },
+    { key: "arrival_evidence_status", label: "Arrival evidence", minWidth: "10rem", wrap: "nowrap",
+      sortValue: row => gateEvidenceLabel(row.arrival_evidence_status),
+      render: row => <Badge tone={row.arrival_evidence_status === "exception" ? "warning" : "neutral"}>{gateEvidenceLabel(row.arrival_evidence_status)}</Badge> },
+    { key: "departure_evidence_status", label: "Departure evidence", minWidth: "12rem", wrap: "nowrap",
+      sortValue: row => gateEvidenceLabel(row.departure_evidence_status),
+      render: row => row.departure_evidence_status ? <Badge tone={row.departure_evidence_status === "exception" ? "warning" : "neutral"}>
+        {gateEvidenceLabel(row.departure_evidence_status)}</Badge> : "—" },
     { key: "destination", label: "Destination", minWidth: "13rem", wrap: "words" },
     { key: "notes", label: "Arrival notes", minWidth: "min(68vw, 22rem)", wrap: "words" },
     { key: "action", label: "Action", render: row => <a className="button button-secondary" href={gatePath(projectId, "gate", { record: row.id })}>
@@ -83,7 +92,7 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
     <div className="form-grid">
       <Field label="Visit status"><select value={status} onChange={event => setStatus(event.currentTarget.value)}>
         <option value="all">All visits</option><option value="on-site">On site</option><option value="departed">Departed</option>
-        <option value="routing">Awaiting routing</option>
+        <option value="routing">Awaiting routing</option><option value="evidence">Evidence exceptions</option>
       </select></Field>
       <Field label="Arrival date"><input type="date" value={date} onChange={event => setDate(event.currentTarget.value)} /></Field>
     </div>

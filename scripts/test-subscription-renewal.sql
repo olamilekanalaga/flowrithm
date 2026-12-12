@@ -31,7 +31,7 @@ begin
   end if;
   begin
     perform public.write_gate_equipment('ad333333-3333-4333-8333-333333333333', 'record_gate_arrival',
-      '{"vehicle_plate":"QA02 ZZZ","purpose":"material-delivery","direction":"inbound","gate":"Gate 1"}');
+      '{"vehicle_plate":"QA02 ZZZ","evidence_exception_reason":"Fictional renewal fixture without a camera","purpose":"material-delivery","direction":"inbound","gate":"Gate 1"}');
     raise exception 'Expired project accepted a gate arrival';
   exception when insufficient_privilege then null;
   end;
@@ -42,7 +42,7 @@ select set_config('request.jwt.claim.sub', 'ad111111-1111-4111-8111-111111111111
 select public.renew_demo_subscription('ad333333-3333-4333-8333-333333333333', now() - interval '2 days');
 select set_config('request.jwt.claim.sub', 'ad111111-1111-4111-8111-111111111112', true);
 select public.write_gate_equipment('ad333333-3333-4333-8333-333333333333', 'record_gate_arrival',
-  '{"vehicle_plate":"QA02 ZZZ","purpose":"material-delivery","direction":"inbound","gate":"Gate 1"}');
+  '{"vehicle_plate":"QA02 ZZZ","evidence_exception_reason":"Fictional renewal fixture without a camera","purpose":"material-delivery","direction":"inbound","gate":"Gate 1"}');
 do $$
 begin
   if (select count(*) from public.op_visits where vehicle_plate in ('QA01 ZZZ', 'QA02 ZZZ')) <> 2 then

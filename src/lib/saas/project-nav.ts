@@ -1,5 +1,6 @@
 const resources = {
   "site-management": "Site Management",
+  allocation: "Allocations",
   orders: "Orders",
   gate: "Vehicles",
   visitors: "Visitors",
@@ -14,11 +15,11 @@ const resources = {
 export type ProjectResource = keyof typeof resources;
 
 const sections: Record<string, ProjectResource[]> = {
-  company_admin: ["site-management", "orders", "gate", "visitors", "equipment", "finance", "invoices", "reconciliation"],
-  site_manager: ["site-management", "gate", "visitors", "equipment"],
+  company_admin: ["site-management", "allocation", "orders", "gate", "visitors", "equipment", "finance", "invoices", "reconciliation"],
+  site_manager: ["site-management", "allocation", "gate", "visitors", "equipment"],
   procurement: ["orders", "equipment"],
   traffic_marshal: ["gate", "visitors", "equipment"],
-  supervisor: ["site-management", "gate", "visitors", "equipment"],
+  supervisor: ["site-management", "allocation", "gate", "visitors", "equipment"],
   finance: ["finance", "invoices", "reconciliation", "equipment"],
   commercial: ["finance", "orders", "invoices", "reconciliation", "equipment"],
 };

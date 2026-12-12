@@ -107,11 +107,11 @@ $$;
 
 -- Link the approved load and record two unexpected visit directions.
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_arrival',
-  '{"load_id":"de000000-0000-4000-8000-000000000001","vehicle_plate":"AB26 CDE"}');
+  '{"load_id":"de000000-0000-4000-8000-000000000001","vehicle_plate":"AB26 CDE", "evidence_exception_reason":"Fictional reminder fixture without a camera"}');
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_arrival',
-  '{"vehicle_plate":"AB26 CDF","direction":"inbound","gate":"Gate 1"}');
+  '{"vehicle_plate":"AB26 CDF", "evidence_exception_reason":"Fictional reminder fixture without a camera","direction":"inbound","gate":"Gate 1"}');
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_arrival',
-  '{"vehicle_plate":"AB26 CDG","direction":"outbound","gate":"Gate 1"}');
+  '{"vehicle_plate":"AB26 CDG", "evidence_exception_reason":"Fictional reminder fixture without a camera","direction":"outbound","gate":"Gate 1"}');
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_departure',
   jsonb_build_object('visit_id',(select id from public.op_visits where vehicle_plate='AB26 CDF')));
 
@@ -187,7 +187,7 @@ select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','regis
 
 select set_config('request.jwt.claim.sub','aa000000-0000-4000-8000-000000000002',true);
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_arrival',
-  jsonb_build_object('vehicle_plate','AB26 CDH','purpose','plant-delivery','gate','Gate 1',
+  jsonb_build_object('vehicle_plate','AB26 CDH', 'evidence_exception_reason','Fictional hire fixture without a camera','purpose','plant-delivery','gate','Gate 1',
     'asset_ids',jsonb_build_array((select id from public.op_equipment_assets where reference='E-SIGNALS'))));
 do $$
 begin
@@ -251,10 +251,11 @@ $$;
 
 select set_config('request.jwt.claim.sub','aa000000-0000-4000-8000-000000000002',true);
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_arrival',
-  jsonb_build_object('vehicle_plate','AB26 CDJ','purpose','plant-collection','gate','Gate 1',
+  jsonb_build_object('vehicle_plate','AB26 CDJ', 'evidence_exception_reason','Fictional hire fixture without a camera','purpose','plant-collection','gate','Gate 1',
     'asset_ids',jsonb_build_array((select id from public.op_equipment_assets where reference='E-SIGNALS'))));
 select public.write_gate_equipment('cc000000-0000-4000-8000-000000000001','record_gate_departure',
-  jsonb_build_object('visit_id',(select id from public.op_visits where vehicle_plate='AB26 CDJ')));
+  jsonb_build_object('visit_id',(select id from public.op_visits where vehicle_plate='AB26 CDJ'),
+    'evidence_exception_reason','Fictional collection fixture without a camera'));
 do $$
 begin
   assert (select count(*) from public.project_operational_notices where kind in

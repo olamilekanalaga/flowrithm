@@ -278,14 +278,14 @@ try {
   const arrival = panel(employee, "Arrival details");
   await arrival.locator('input[name="vehicle_plate"]').fill("AB12 CDE");
   await arrival.locator('input[name="observed_quantity"]').fill("18");
-  await submit(employee, arrival, "Record arrival", "record_gate_arrival");
-  const photo = panel(employee, "Photos");
-  await photo.locator('input[name="photo"]').setInputFiles({
+  await expect(arrival.getByRole("button", { name: "Record arrival", exact: true })).toBeDisabled();
+  const fictionalPhoto = {
     name: "fictional-ticket.png", mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2XcAAAAASUVORK5CYII=", "base64"),
-  });
-  await photo.getByRole("button", { name: "Add photo" }).click();
-  await expect(employee).toHaveURL(/photo=saved/);
+  };
+  await arrival.locator('input[type="file"][multiple]').setInputFiles(fictionalPhoto);
+  await expect(arrival.getByAltText("Evidence photo 1")).toBeVisible();
+  await submit(employee, arrival, "Record arrival", "record_gate_arrival");
   const viewPhoto = panel(employee, "Photos").getByRole("link", { name: "View photo 1" });
   const photoResponse = await employee.request.get(base + await viewPhoto.getAttribute("href"));
   assert.equal(photoResponse.status(), 200);

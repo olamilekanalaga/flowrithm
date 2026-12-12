@@ -4,6 +4,7 @@ import { Badge, Button, Card, DetailList, EmptyState, Field, Metrics, Notice, Pa
 import { formatDate, gbp } from "@/lib/calculations";
 import { requireUser } from "@/lib/saas/access";
 import { orderActivityLabels } from "@/lib/saas/order-activity";
+import type { AllocationWorkspace } from "./saas-bulk-allocation/model";
 import { saveOperation } from "./saas-operations-actions";
 import { latestPublishedRouting, orderLineFulfilment, rankedRoutingSuggestions } from "./saas-procurement-data";
 import {
@@ -212,12 +213,15 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
   const scope: PageScope = { projectId, resource: "site-management" };
   const { client } = await requireUser();
   let rows: OperationalRecords | null;
+  const bulkWorkspace = client.rpc("bulk_routing_workspace", { p_project_id: projectId });
   try {
     rows = await readOperationalRecords(client, projectId, scope.resource);
   } catch {
     return <><PageTitle title="Site Management" /><Notice title="Site Management is temporarily unavailable." tone="negative" /></>;
   }
   if (!rows) notFound();
+  const { data: allocations } = await bulkWorkspace;
+  const bulkLoadIds = new Set((allocations as AllocationWorkspace | null)?.portions.map(portion => portion.load_id) ?? []);
 
   const loadById = new Map(rows.loads.map(load => [load.id, load]));
   const approvedRouting = latestPublishedRouting(rows.routeVersions);
@@ -230,7 +234,7 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
     const load = loadById.get(assignment.load_id);
     return visit && load && !received.has(load.id) ? [{ visit, load }] : [];
   });
-  const pendingRouting = rows.loads.filter(load => !load.approved_at)
+  const pendingRouting = rows.loads.filter(load => !load.approved_at && !bulkLoadIds.has(load.id))
     .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date) || a.reference.localeCompare(b.reference));
   const today = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "Europe/London" }).format(new Date());
 
@@ -251,7 +255,10 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
 
   return <>
     <PageTitle title="Site Management"
-      action={<a className="button button-secondary" href={operationsPath(projectId, "site-management") + "/export"}>Export receipts</a>} />
+      action={<div className="actions">
+        <a className="button button-secondary" href={operationsPath(projectId, "site-management") + "/export"}>Export receipts</a>
+        <a className="button button-secondary" href={"/app/projects/" + projectId + "/allocation"}>Bulk routing</a>
+      </div>} />
     <Feedback records={rows} query={query} />
     <Metrics items={[
       { label: "Awaiting routing", value: pendingRouting.length },

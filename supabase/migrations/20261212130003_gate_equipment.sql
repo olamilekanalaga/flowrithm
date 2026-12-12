@@ -1,4 +1,17 @@
 -- Operational facts stay with the gate record. Hire rates and invoice links live under separate RLS.
+create function private.is_gate_schedulable(target_project_id uuid, target_load_id uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select private.ops_read_allowed(target_project_id, 'gate') and exists (
+    select 1 from public.op_loads load where load.project_id = target_project_id and load.id = target_load_id
+      and load.approved_at is not null
+  );
+$$;
+revoke all on function private.is_gate_schedulable(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.is_gate_schedulable(uuid, uuid) to authenticated;
+
 create sequence private.gate_visit_reference_seq;
 alter table public.op_visits
   drop constraint if exists op_visits_check,
@@ -80,15 +93,15 @@ begin
     return new;
   end if;
   select * into selected_load from public.op_loads
-    where project_id = new.project_id and id = new.load_id and approved_at is not null for share;
+    where project_id = new.project_id and id = new.load_id and private.is_gate_schedulable(new.project_id, new.load_id) for share;
   if not found then
     raise exception 'Select an approved load in this project.' using errcode = '22023';
   end if;
   new.purpose := private.gate_load_purpose(selected_load.activity_type::text);
   new.direction := case when new.purpose in ('material-collection','plant-collection') then 'outbound' else 'inbound' end;
-  new.destination := coalesce(selected_load.unloading_location, '');
-  new.published_instructions := coalesce(selected_load.marshal_instructions, '');
-  new.published_site_contact := coalesce(selected_load.site_contact, '');
+  new.destination := case when selected_load.approved_at is not null then coalesce(selected_load.unloading_location, '') else '' end;
+  new.published_instructions := case when selected_load.approved_at is not null then coalesce(selected_load.marshal_instructions, '') else '' end;
+  new.published_site_contact := case when selected_load.approved_at is not null then coalesce(selected_load.site_contact, '') else '' end;
   new.routing_approved_at := selected_load.approved_at;
   new.routing_approved_by := selected_load.approved_by;
   return new;
@@ -395,7 +408,7 @@ begin
   select array_agg(distinct load_id::uuid) into selected_ids from jsonb_array_elements_text(load_ids) chosen(load_id);
   for selected_load in
     select * from public.op_loads load where load.project_id = target_visit.project_id
-      and load.approved_at is not null and load.id = any(selected_ids)
+      and private.is_gate_schedulable(target_visit.project_id, load.id) and load.id = any(selected_ids)
       order by load.id for share
   loop
     if private.gate_load_purpose(selected_load.activity_type::text) <> target_visit.purpose then
@@ -457,7 +470,8 @@ begin
     end if;
     if nullif(payload->>'load_id','') is not null then
       select * into selected_load from public.op_loads
-        where project_id = target_project_id and id = (payload->>'load_id')::uuid and approved_at is not null for share;
+        where project_id = target_project_id and id = (payload->>'load_id')::uuid
+          and private.is_gate_schedulable(target_project_id, id) for share;
       if not found then
         raise exception 'Select an approved load in this project.' using errcode = '22023';
       end if;
@@ -473,7 +487,7 @@ begin
     ) values (
       target_project_id, selected_load.id, upper(regexp_replace(btrim(payload->>'vehicle_plate'), '[[:space:]]+', ' ', 'g')),
       selected_purpose, coalesce(nullif(payload->>'direction',''), case when selected_purpose in ('material-collection','plant-collection') then 'outbound' else 'inbound' end),
-      coalesce(nullif(btrim(payload->>'gate'),''), selected_load.gate), btrim(coalesce(payload->>'notes','')),
+      coalesce(nullif(btrim(payload->>'gate'),''), case when selected_load.approved_at is not null then selected_load.gate end), btrim(coalesce(payload->>'notes','')),
       recorded_time, actor, btrim(coalesce(payload->>'loaded_supplier','')), btrim(coalesce(payload->>'driver_name','')),
       btrim(coalesce(payload->>'vehicle_description','')), measured,
       case when measured is null then '' else coalesce(nullif(btrim(payload->>'observed_unit'),''), selected_load.unit, '') end,
@@ -562,7 +576,7 @@ begin
       if nullif(payload->>'expected_collection_load_id','') is not null then
         select * into selected_load from public.op_loads
           where project_id = target_project_id and id = (payload->>'expected_collection_load_id')::uuid
-            and activity_type = 'equipment_collection' and approved_at is not null for share;
+            and activity_type = 'equipment_collection' and private.is_gate_schedulable(target_project_id, id) for share;
         if not found then
           raise exception 'Select a published equipment collection from this project.' using errcode = '22023';
         end if;

@@ -6,15 +6,16 @@ import { gbp } from "@/lib/calculations";
 import { requireProject } from "@/lib/saas/access";
 import { saveGateEquipment } from "./actions";
 import { EquipmentChoices, GateArrivalForm, LoadChoices } from "./arrival-form";
+import { GatePhotoForm } from "./photo-form";
 import {
   canPublishGateRouting, canWriteGateEquipment, getEquipmentAssets, getEquipmentEvents, getEquipmentOrders,
-  getGateLoads, getGateVisits, getHireEvidence, getVisitLoadLinks,
+  getEquipmentWithoutGatePhotos, getGateBulkRouting, getGateLoads, getGateVisits, getHireEvidence, getVisitLoadLinks,
 } from "./data";
 import {
   departureMinutes, equipmentCommercialRoles, equipmentEventRoles, equipmentHireEditRoles, equipmentInvoiceEditRoles,
   equipmentMovementRoles, equipmentRegisterRoles, equipmentRoles, equipmentState, gateDateInputValue,
-  gateDateTime, gatePath, gatePurposeLabel, gateRoles, isEquipmentPurpose, measuredQuantity,
-  scheduledPurpose, type EquipmentAsset, type EquipmentEvent, type EquipmentOrderChoice, type GateLoad, type GateVisit,
+  gateDateTime, gateEvidenceLabel, gatePath, gatePurposeLabel, gateRoles, isEquipmentPurpose, measuredQuantity,
+  scheduledPurpose, type EquipmentAsset, type EquipmentEvent, type EquipmentOrderChoice, type GateBulkRoute, type GateLoad, type GateVisit,
 } from "./model";
 import { EquipmentRegister, ExpectedLoads, VisitHistory } from "./records";
 
@@ -46,7 +47,7 @@ function Feedback({ query, writable }: { query: GateEquipmentQuery; writable: bo
   </>;
 }
 
-function LoadDetails({ load }: { load: GateLoad }) {
+function LoadDetails({ load, routes }: { load: GateLoad; routes?: GateBulkRoute[] | null }) {
   return <Card title="Approved load and routing"><DetailList label="Approved load and routing" items={[
     { label: "Order / load", value: load.order_reference + " · " + load.reference },
     { label: "Purpose", value: gatePurposeLabel(scheduledPurpose(load.activity_type)) },
@@ -57,16 +58,27 @@ function LoadDetails({ load }: { load: GateLoad }) {
     { label: "Expected driver", value: load.driver_name || "—" },
     { label: "Expected registration", value: load.vehicle_registration || "—" },
     { label: "Expected gate", value: load.gate },
-    { label: "Approved destination", value: load.unloading_location },
+    { label: "Approved destination", value: load.unloading_location || (load.approved_at ? "—" : "Bulk allocation") },
     { label: "Instructions for Traffic Marshal", value: load.marshal_instructions },
     { label: "Site contact", value: load.site_contact || "—" },
     { label: "Published", value: gateDateTime(load.approved_at) },
-  ]} /></Card>;
+  ]} />
+    {routes === null && <Notice title="Bulk routing is temporarily unavailable" tone="warning" />}
+    {routes?.map(route => <DetailList key={route.portion_id} label={"Allocation " + route.reference} items={[
+      { label: "Allocation", value: route.reference },
+      { label: "Gate", value: route.gate || "—" },
+      { label: "Approved location", value: route.location },
+      { label: "Instructions for Traffic Marshal", value: route.instructions },
+      { label: "Site contact", value: route.site_contact || "—" },
+      { label: "Remaining", value: measuredQuantity(route.remaining_quantity, route.unit) },
+      { label: "Sequence", value: route.sequence_ready ? "Ready" : "Waiting for earlier allocation" },
+    ]} />)}
+  </Card>;
 }
 
-function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, canRecord, canRoute, canAttach, photo }: {
+function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, canRecord, canRoute, canAttach, photo, missingAssetIds }: {
   projectId: string; visit: GateVisit; loads: GateLoad[]; expected: GateLoad[]; assets: EquipmentAsset[]; writable: boolean;
-  canRecord: boolean; canRoute: boolean; canAttach: boolean; photo?: string;
+  canRecord: boolean; canRoute: boolean; canAttach: boolean; photo?: string; missingAssetIds: string[] | null;
 }) {
   const duration = departureMinutes(visit);
   const load = loads.find(row => row.id === visit.load_id);
@@ -75,13 +87,14 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
   const linked = assets.filter(asset => asset.delivery_visit_id === visit.id || asset.collection_visit_id === visit.id);
   const eligible = assets.filter(asset => visit.purpose === "plant-collection" ? asset.delivered_at && !asset.collection_visit_id : !asset.delivery_visit_id);
   const routable = !visit.load_id && !visit.routing_approved_at && !visit.departed_at;
+  const hasBulkRouting = loads.some(row => !row.approved_at);
   return <>
     <Card title="Vehicle visit" action={<Badge tone={routable ? "warning" : visit.departed_at ? "positive" : "neutral"}>
       {visit.departed_at ? "Departed" : routable ? "Awaiting routing" : "On site"}
     </Badge>}><DetailList label="Vehicle visit" items={[
       { label: "Visit reference", value: visit.reference },
       { label: "Registration", value: visit.vehicle_plate },
-      { label: "Registration capture", value: visit.registration_source === "ocr" ? "Reviewed OCR" : "Manual entry" },
+      { label: "Registration capture", value: visit.registration_source === "ocr" ? "Historical capture" : "Manual entry" },
       { label: "Purpose", value: gatePurposeLabel(visit.purpose) },
       { label: "Movement direction", value: visit.direction === "outbound" ? "Outbound" : "Inbound" },
       { label: "Arrival type", value: visit.load_id ? "Scheduled visit" : "Unexpected visit" },
@@ -91,6 +104,10 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
       { label: "Actual driver", value: visit.driver_name || "—" },
       { label: "Observed quantity", value: measuredQuantity(visit.observed_quantity, visit.observed_unit) },
       { label: "Evidence or ticket reference", value: visit.evidence_reference || "—" },
+      { label: "Arrival evidence", value: gateEvidenceLabel(visit.arrival_evidence_status) },
+      ...(visit.arrival_evidence_exception ? [{ label: "Arrival evidence exception", value: visit.arrival_evidence_exception }] : []),
+      { label: "Departure evidence", value: gateEvidenceLabel(visit.departure_evidence_status) },
+      ...(visit.departure_evidence_exception ? [{ label: "Departure evidence exception", value: visit.departure_evidence_exception }] : []),
       { label: "Entry gate", value: visit.gate },
       { label: "Expected dates", value: loads.length ? [...new Set(loads.map(row => row.scheduled_date))].sort().map(gateDateTime).join(", ") : "—" },
       { label: "Actual arrival", value: gateDateTime(visit.arrived_at) },
@@ -100,6 +117,13 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
       { label: "Arrival notes", value: visit.notes || "—" },
       { label: "Departure notes", value: visit.departure_notes || "—" },
     ]} /></Card>
+    {(visit.arrival_evidence_status === "exception" || visit.departure_evidence_status === "exception") &&
+      <Notice title="Evidence incomplete" tone="warning" />}
+    {writable && canRecord && !visit.departed_at && loads.length > 0 && <div className="actions">
+      <a className="button button-secondary" href={"/app/projects/" + projectId + "/allocation/gate?visit=" + visit.id}>
+        {hasBulkRouting ? "Choose approved bulk allocation" : "Check bulk allocations"}
+      </a>
+    </div>}
     {routable && <Notice title="Awaiting routing" tone="warning">Hold the vehicle at the gate until a destination and instructions are published.</Notice>}
     {visit.routing_approved_at && <Card title={visit.load_id ? "Routing recorded on arrival" : "Published routing"}>
       <DetailList label="Routing history" items={[
@@ -137,14 +161,15 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
     </Card>}
     <EvidencePanel projectId={projectId} recordType="visit" recordId={visit.id} feedback={photo} />
     {writable && canRecord && !visit.departed_at && <Card title="Record departure">
-      <form className="stack" action={saveGateEquipment.bind(null, projectId, "record_gate_departure")}>
+      {missingAssetIds === null && <Notice title="Could not check existing equipment photos" tone="warning" />}
+      <GatePhotoForm projectId={projectId} operation="record_gate_departure" equipment={linked.length > 0}
+        assets={linked} missingAssetIds={missingAssetIds ?? linked.map(asset => asset.id)} submitLabel="Record departure">
         <input type="hidden" name="visit_id" value={visit.id} />
         <div className="form-grid">
           <Field label="Exit gate"><input name="departure_gate" maxLength={150} defaultValue={visit.gate} required /></Field>
         </div>
         <Field label="Departure notes"><textarea name="departure_notes" maxLength={2000} rows={3} /></Field>
-        <div className="actions"><Button type="submit">Record departure</Button></div>
-      </form>
+      </GatePhotoForm>
     </Card>}
   </>;
 }
@@ -167,6 +192,11 @@ export async function GatePage({ projectId, query }: { projectId: string; query:
   if (query.load && !selectedLoad) notFound();
   const arrivalLoad = isOperationId(query.arrival) ? expected.find(row => row.id === query.arrival) : undefined;
   if (isOperationId(query.arrival) && !arrivalLoad) notFound();
+  const routeLoad = selectedLoad ?? arrivalLoad;
+  const [missingAssetIds, bulkRouting] = await Promise.all([
+    visit && canRecord && !visit.departed_at ? getEquipmentWithoutGatePhotos(client, projectId, visit.id) : Promise.resolve([]),
+    routeLoad ? getGateBulkRouting(client, projectId, routeLoad.id) : Promise.resolve(undefined),
+  ]);
   const specific = !!(visit || selectedLoad || query.arrival);
   const base = gatePath(projectId, "gate");
   return <div className="stack">
@@ -176,22 +206,22 @@ export async function GatePage({ projectId, query }: { projectId: string; query:
         : <a className="button button-secondary" href={base + "/export"}>Export CSV</a>} />
     <Feedback query={query} writable={writable} />
     {visit ? <GateVisitDetail projectId={projectId} visit={visit} loads={loads.filter(row => links.some(link => link.visit_id === visit.id && link.load_id === row.id))} expected={expected} assets={assets}
-      writable={writable} canRecord={canRecord} canRoute={canRoute} canAttach={equipmentMovementRoles.includes(role)} photo={query.photo} />
+      writable={writable} canRecord={canRecord} canRoute={canRoute} canAttach={equipmentMovementRoles.includes(role)} photo={query.photo} missingAssetIds={missingAssetIds} />
       : selectedLoad ? <>
-        <LoadDetails load={selectedLoad} />
+        <LoadDetails load={selectedLoad} routes={bulkRouting} />
         {canRecord && !usedLoads.has(selectedLoad.id) && <div className="actions"><a className="button button-primary" href={gatePath(projectId, "gate", { arrival: selectedLoad.id })}>Record arrival</a></div>}
       </> : query.arrival && canRecord ? query.arrival === "select" ? <Card title="Choose expected load">
         <form action={base}>
           <div className="actions">
             <Field label="Approved scheduled load"><select name="arrival" defaultValue="" required>
               <option value="" disabled>Select a load</option>
-              {expected.map(load => <option key={load.id} value={load.id}>{load.reference} · {load.unloading_location}</option>)}
+              {expected.map(load => <option key={load.id} value={load.id}>{load.reference} · {load.unloading_location || "Bulk allocation"}</option>)}
             </select></Field>
             <Button type="submit">Continue</Button>
           </div>
         </form>
       </Card> : arrivalLoad || query.arrival === "unexpected" ? <>
-        {arrivalLoad && <LoadDetails load={arrivalLoad} />}
+        {arrivalLoad && <LoadDetails load={arrivalLoad} routes={bulkRouting} />}
         <Card title="Arrival details"><GateArrivalForm projectId={projectId} load={arrivalLoad} assets={assets} expected={expected} /></Card>
       </> : <Notice title="Select an approved expected load" /> : query.arrival ? <Notice title="Arrival logging is unavailable for this project role" /> : <>
         <Metrics items={[

@@ -278,6 +278,11 @@ $$;
 revoke all on function public.project_overdue_deliveries(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.project_overdue_deliveries(uuid) to authenticated;
 
+create function private.bulk_routing_is_complete(p_project_id uuid, p_load_id uuid)
+returns boolean language sql stable set search_path = '' as $$ select false; $$;
+revoke all on function private.bulk_routing_is_complete(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.bulk_routing_is_complete(uuid, uuid) to authenticated;
+
 -- Current reminders are derived from the source states once, so resolving work clears a reminder.
 create function public.project_reminder_counts(target_project_id uuid)
 returns table (kind text, total bigint)
@@ -318,12 +323,12 @@ as $$
     select 'routing_due'::text as kind, count(*) as total
     from loads, current_day
     where private.ops_read_allowed(target_project_id, 'site-management')
-      and approved_at is null and scheduled_date <= today
+      and approved_at is null and scheduled_date <= today and not private.bulk_routing_is_complete(project_id, id)
     union all
     select 'routing_tomorrow', count(*)
     from loads, current_day
     where private.ops_read_allowed(target_project_id, 'site-management')
-      and approved_at is null and scheduled_date = today + 1
+      and approved_at is null and scheduled_date = today + 1 and not private.bulk_routing_is_complete(project_id, id)
     union all
     select 'expected_tomorrow', count(*)
     from loads, current_day

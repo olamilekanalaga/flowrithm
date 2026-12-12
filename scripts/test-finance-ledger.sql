@@ -36,10 +36,14 @@ insert into public.op_loads(id,project_id,order_id,item_id,reference,order_refer
 values
  ('fd000000-0000-4000-8000-000000000004','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000002','fd000000-0000-4000-8000-000000000003','L-01','PO-1042','Fenwick Aggregates','6F5','t',20,current_date,'Gate 1','Zone B','Direct to Zone B',now()),
  ('fd000000-0000-4000-8000-000000000005','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000002','fd000000-0000-4000-8000-000000000003','L-02','PO-1042','Fenwick Aggregates','6F5','t',5,current_date,'Gate 1','Zone B','Direct to Zone B',now());
+select set_config('request.jwt.claim.sub','fa000000-0000-4000-8000-000000000002',true);
+select set_config('flowgrithm.gate_evidence_reason','Fictional finance source without a camera',true);
 insert into public.op_visits(id,project_id,load_id,vehicle_plate,purpose,gate)
 values
  ('fd000000-0000-4000-8000-000000000006','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000004','AB26 CDE','material-delivery','Gate 1'),
  ('fd000000-0000-4000-8000-000000000007','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000005','AB26 CDF','material-delivery','Gate 1');
+select set_config('request.jwt.claim.sub','',true);
+select set_config('flowgrithm.gate_evidence_reason','',true);
 insert into public.op_receipts(id,project_id,order_id,item_id,load_id,visit_id,reference,scheduled_quantity,delivered_quantity,
  accepted_quantity,rejected_quantity,exception_note)
 values

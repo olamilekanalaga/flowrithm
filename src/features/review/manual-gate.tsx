@@ -1,0 +1,293 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Badge, Button, Card, DataTable, DetailList, Field, Notice, type Column } from "@/components/ui";
+import {
+  allocationDates, allocationGroups, formatAllocationQuantity, getAllocationRoutes, parseAllocationQuantity,
+  useAllocationReview,
+} from "./bulk-allocation-data";
+import {
+  isEquipmentActivity, recordReviewGateArrival, recordReviewGateDeparture, reviewGateActivities,
+  reviewGateClock, timeOfGateVisit, useReviewGateVisits, type ReviewGateActivity, type ReviewGateVisit,
+} from "./manual-gate-data";
+import { PhotoAttachments, PhotoEvidenceList, usePhotoAttachments } from "./photo-attachments";
+import styles from "./manual-gate.module.css";
+
+type RouteChoice = { source: string; groupId: string; locationId: string };
+type Feedback = { tone: "positive" | "negative"; text: string };
+
+function field(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function visitDuration(visit: ReviewGateVisit) {
+  if (!visit.departedAt) return "—";
+  const minutes = Math.max(0, Math.floor((Date.parse(visit.departedAt) - Date.parse(visit.arrivedAt)) / 60_000));
+  if (minutes < 1) return "Under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return remainder ? `${hours} h ${remainder} min` : `${hours} h`;
+}
+
+function photoSummary(visit: ReviewGateVisit) {
+  if (visit.example) return "Fictional example";
+  return visit.exception ? "Incomplete" : "Complete";
+}
+
+function GateHistory({
+  actor,
+  details,
+  showDetails,
+  onFeedback,
+}: {
+  actor: string;
+  details?: string;
+  showDetails: (id?: string) => void;
+  onFeedback: (feedback: Feedback) => void;
+}) {
+  const visits = useReviewGateVisits();
+  const selected = visits.find(visit => visit.id === details);
+
+  function depart(id: string) {
+    const result = recordReviewGateDeparture(id, actor);
+    if (!result.ok) {
+      onFeedback({ tone: "negative", text: result.error });
+      return;
+    }
+    showDetails(result.visit.id);
+    onFeedback({ tone: "positive", text: `Departure recorded for ${result.visit.plate}.` });
+  }
+
+  const columns: Column<ReviewGateVisit>[] = [
+    {
+      key: "plate", label: "Vehicle registration", minWidth: 135, wrap: "nowrap", sortValue: row => row.plate,
+      render: row => <button className={styles.recordLink} type="button" onClick={() => showDetails(row.id)}>
+        {row.plate}
+      </button>,
+    },
+    { key: "reference", label: "Visit", minWidth: 112, wrap: "nowrap" },
+    { key: "purpose", label: "Activity", minWidth: 162, wrap: "words" },
+    {
+      key: "status", label: "Vehicle status", minWidth: 118, wrap: "nowrap",
+      sortValue: row => row.departedAt ? "Departed" : "On site",
+      render: row => <Badge tone={row.departedAt ? "neutral" : "positive"}>{row.departedAt ? "Departed" : "On site"}</Badge>,
+    },
+    {
+      key: "arrivedAt", label: "Arrived", minWidth: 98, wrap: "nowrap", sortValue: row => row.arrivedAt,
+      render: row => timeOfGateVisit(row.arrivedAt),
+    },
+    {
+      key: "departedAt", label: "Departed", minWidth: 104, wrap: "nowrap",
+      sortValue: row => row.departedAt ?? "",
+      render: row => row.departedAt ? timeOfGateVisit(row.departedAt) : "—",
+    },
+    {
+      key: "turnaround", label: "Turnaround", minWidth: 124, wrap: "nowrap",
+      render: row => visitDuration(row),
+    },
+    {
+      key: "photos", label: "Evidence", minWidth: 130, wrap: "nowrap",
+      sortValue: row => photoSummary(row),
+      render: row => <Badge tone={row.exception ? "warning" : "neutral"}>{photoSummary(row)}</Badge>,
+    },
+    {
+      key: "action", label: "Action", minWidth: 170, wrap: "nowrap",
+      render: row => row.departedAt
+        ? <Button variant="ghost" onClick={() => showDetails(row.id)}>View record</Button>
+        : <Button variant="secondary" onClick={() => depart(row.id)}>Record departure</Button>,
+    },
+  ];
+
+  return <>
+    <Card title="Gate visit history" className={styles.history}>
+      <DataTable label="Gate visit history" columns={columns} rows={[...visits]} rowKey={row => row.id}
+        placeholder="Search vehicles, activities or visits" empty="No matching gate visits" />
+    </Card>
+    {selected && <Card title={`Visit ${selected.reference}`} action={<Button variant="ghost" onClick={() => showDetails()}>Close record</Button>}>
+      <DetailList label="Gate visit details" items={[
+        { label: "Vehicle registration", value: selected.plate },
+        { label: "Activity", value: selected.purpose },
+        { label: "Supplier / operator", value: selected.supplier },
+        { label: "Entry gate", value: selected.gate },
+        { label: "Arrival captured", value: `${timeOfGateVisit(selected.arrivedAt)} · ${selected.arrivalActor}` },
+        { label: "Departure captured", value: selected.departedAt ? `${timeOfGateVisit(selected.departedAt)} · ${selected.departureActor}` : undefined },
+        { label: "Turnaround", value: visitDuration(selected) },
+        { label: "Expected reference", value: selected.expectedReference },
+        { label: "Activity source", value: selected.allocation ? "Approved allocation" : selected.expectedReference ? "Expected vehicle" : "Unallocated operational vehicle" },
+        ...(selected.allocation ? [
+          { label: "Allocation record", value: selected.allocation.reference },
+          { label: "Allocated arrival", value: formatAllocationQuantity(selected.allocation.quantity, selected.allocation.unit) },
+          { label: "Unloading location", value: selected.allocation.location },
+          { label: "Instructions for traffic marshal", value: selected.allocation.instructions },
+          { label: "Allocation version", value: selected.allocation.version },
+        ] : []),
+        { label: "Equipment identifier", value: selected.assetId },
+        { label: "Vehicle photos recorded", value: selected.photoCount },
+        { label: "Equipment photos recorded", value: selected.equipmentPhotoCount },
+        { label: "Evidence exception", value: selected.exception },
+        { label: "Gate notes", value: selected.note },
+      ]} />
+      {!!selected.photos.length && <section className="stack"><h3>Vehicle photos</h3><PhotoEvidenceList attachments={selected.photos} /></section>}
+      {!!selected.equipmentPhotos.length && <section className="stack"><h3>Equipment identification photos</h3><PhotoEvidenceList attachments={selected.equipmentPhotos} /></section>}
+      {selected.photoCount + selected.equipmentPhotoCount > selected.photos.length + selected.equipmentPhotos.length &&
+        <p className="subtle">Photo previews are available until this page is reloaded.</p>}
+    </Card>}
+  </>;
+}
+
+export function ManualGateReview({
+  initialGroupId,
+  initialLocationId,
+  actor = "Casey Reed",
+}: {
+  initialGroupId?: string;
+  initialLocationId?: string;
+  actor?: string;
+}) {
+  const allocations = useAllocationReview();
+  const source = `${initialGroupId ?? ""}/${initialLocationId ?? ""}`;
+  const initialChoice: RouteChoice = { source, groupId: initialGroupId ?? "", locationId: initialLocationId ?? "" };
+  const [choice, setChoice] = useState(initialChoice);
+  const selection = choice.source === source ? choice : initialChoice;
+  const [activity, setActivity] = useState<ReviewGateActivity>("material-delivery");
+  const [exception, setException] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>();
+  const [details, showDetails] = useState<string>();
+  const vehiclePhotos = usePhotoAttachments({ actor, clock: reviewGateClock });
+  const equipmentPhotos = usePhotoAttachments({ actor, maxFiles: 4, clock: reviewGateClock });
+  const group = allocationGroups.find(item => item.id === selection.groupId);
+  const routes = group ? getAllocationRoutes(allocations, group.id) : [];
+  const eligibleRoutes = routes.filter(item => item.available);
+  const route = selection.locationId
+    ? eligibleRoutes.find(item => item.locationId === selection.locationId)
+    : eligibleRoutes.length === 1 ? eligibleRoutes[0] : undefined;
+  const entryActivity: ReviewGateActivity = group ? (group.unit === "units" ? "equipment-delivery" : "material-delivery") : activity;
+  const equipment = isEquipmentActivity(entryActivity);
+  const activityLabel = reviewGateActivities.find(item => item.value === entryActivity)?.label ?? "Operational vehicle";
+
+  function record(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (vehiclePhotos.busy || (equipment && equipmentPhotos.busy)) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const reason = exception ? field(values, "exceptionReason") : undefined;
+    if (group && !route) {
+      setFeedback({ tone: "negative", text: "Choose an approved unloading location." });
+      return;
+    }
+    const quantity = group ? parseAllocationQuantity(field(values, "quantity")) : null;
+    if (group && (quantity === null || quantity <= 0)) {
+      setFeedback({ tone: "negative", text: "Enter a valid quantity for this allocated arrival." });
+      return;
+    }
+
+    const result = recordReviewGateArrival({
+      plate: field(values, "plate"),
+      purpose: group ? group.material + " delivery" : activityLabel,
+      activity: entryActivity,
+      actor,
+      gate: route?.gate || field(values, "gate"),
+      supplier: group?.supplier ?? field(values, "supplier"),
+      assetId: equipment ? field(values, "assetId") : undefined,
+      photos: vehiclePhotos.ready,
+      equipmentPhotos: equipment ? equipmentPhotos.ready : undefined,
+      exception: reason,
+      note: field(values, "note"),
+      expectedReference: group?.reference,
+      allocation: group && route && quantity !== null ? {
+        groupId: group.id, locationId: route.locationId, quantity: quantity / 1000,
+      } : undefined,
+    });
+    if (!result.ok) {
+      setFeedback({ tone: "negative", text: result.error });
+      return;
+    }
+    form.reset();
+    vehiclePhotos.reset();
+    equipmentPhotos.reset();
+    setException(false);
+    showDetails(result.visit.id);
+    setFeedback({ tone: "positive", text: reason
+      ? `Arrival ${result.visit.reference} recorded with an evidence exception.`
+      : `Arrival ${result.visit.reference} recorded.` });
+  }
+
+  return <div className="stack">
+    {feedback && <div role={feedback.tone === "positive" ? "status" : undefined}>
+      <Notice title={feedback.text} tone={feedback.tone} />
+    </div>}
+    <section id="manual-entry" aria-label="Manual gate entry" className={styles.entryAnchor}>
+      <Card title="Manual gate entry">
+        <form className="stack" onSubmit={record}>
+          <div className={styles.formGrid}>
+            <Field label="Vehicle registration"><input name="plate" maxLength={16} required autoComplete="off" autoCapitalize="characters" spellCheck={false} className={styles.plate} /></Field>
+            <div className="field">
+              <label htmlFor="review-gate-group">Expected activity group</label>
+              <select id="review-gate-group" value={selection.groupId} onChange={event => setChoice({ source, groupId: event.currentTarget.value, locationId: "" })}>
+                <option value="">Unallocated operational vehicle</option>
+                {allocationGroups.map(item => <option key={item.id} value={item.id}>
+                  {item.reference} · {item.material} · {allocationDates.find(date => date.value === item.date)?.label ?? item.date}
+                </option>)}
+              </select>
+            </div>
+            {!group && <>
+              <div className="field">
+                <label htmlFor="review-gate-activity">Activity</label>
+                <select id="review-gate-activity" value={activity} onChange={event => setActivity(event.currentTarget.value as ReviewGateActivity)}>
+                  {reviewGateActivities.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="review-gate-entry">Entry gate</label>
+                <select id="review-gate-entry" name="gate">
+                  <option>Gate 1</option><option>Gate 2</option><option>Gate 3</option>
+                </select>
+              </div>
+              <Field label="Supplier / operator"><input name="supplier" autoComplete="organization" maxLength={120} /></Field>
+            </>}
+            {group && <>
+              <div className="field">
+                <label htmlFor="review-gate-location">Approved unloading location</label>
+                <select id="review-gate-location" value={route?.locationId ?? ""} required
+                  onChange={event => setChoice({ source, groupId: group.id, locationId: event.currentTarget.value })}>
+                  <option value="">Choose location</option>
+                  {eligibleRoutes.map(item => <option key={item.locationId} value={item.locationId}>
+                    {item.locationName} · {formatAllocationQuantity(item.remaining, group.unit)} remaining
+                  </option>)}
+                </select>
+              </div>
+              <Field label={`Arrival quantity (${group.unit})`}><input name="quantity" inputMode="decimal" defaultValue="1" required /></Field>
+            </>}
+            {equipment && <Field label="Equipment identifier"><input name="assetId" autoComplete="off" maxLength={60} required={!exception} /></Field>}
+          </div>
+          {group && !routes.length && <Notice title="No locations approved for this activity group." tone="warning" />}
+          {group && routes.length > 0 && eligibleRoutes.length === 0 && <Notice title="No approved quantity remains for this activity group." tone="warning" />}
+          {group && route && <DetailList label="Approved delivery routing" items={[
+            { label: "Supplier", value: group.supplier },
+            { label: "Entry gate", value: route.gate },
+            { label: "Unloading location", value: route.locationName },
+            { label: "Instructions for traffic marshal", value: route.instructions },
+            { label: "Remaining", value: formatAllocationQuantity(route.remaining, group.unit) },
+          ]} />}
+          <PhotoAttachments value={vehiclePhotos} label="Vehicle photos" required={!exception} />
+          {equipment && <PhotoAttachments value={equipmentPhotos} label="Equipment identification photos" required={!exception} />}
+          <div className={styles.exception}>
+            <label><input type="checkbox" checked={exception} onChange={event => setException(event.currentTarget.checked)} />
+              Flag incomplete evidence
+            </label>
+            {exception && <Field label="Evidence exception reason"><textarea name="exceptionReason" maxLength={300} required /></Field>}
+          </div>
+          <Field label="Gate notes"><textarea name="note" maxLength={500} /></Field>
+          <div className="actions">
+            <Button type="submit" disabled={vehiclePhotos.busy || equipment && equipmentPhotos.busy}>
+              {exception ? "Record incomplete arrival" : "Record arrival"}
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </section>
+    <GateHistory actor={actor} details={details} showDetails={showDetails} onFeedback={setFeedback} />
+  </div>;
+}

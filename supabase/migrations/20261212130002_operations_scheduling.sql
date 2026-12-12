@@ -26,6 +26,10 @@ alter table public.op_loads
   );
 create index op_loads_project_scheduled_date on public.op_loads (project_id, scheduled_date, scheduled_for);
 
+create function private.has_active_bulk_routing(target_project_id uuid, target_load_id uuid)
+returns boolean language sql stable set search_path = '' as $$ select false; $$;
+revoke all on function private.has_active_bulk_routing(uuid, uuid) from public, anon, authenticated;
+
 create table public.op_routing_versions (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null,
@@ -260,6 +264,9 @@ begin
       for update;
     if not found then
       raise exception 'Select a schedule from this project.' using errcode = '22023';
+    end if;
+    if private.has_active_bulk_routing(target_project_id, load.id) then
+      raise exception 'This scheduled line is published through a bulk allocation.' using errcode = '22023';
     end if;
 
     if payload->>'confirmed' is distinct from 'true' then

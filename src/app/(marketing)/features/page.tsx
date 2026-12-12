@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import Image from "next/image";
 import { FeatureCard, features, MarketingDemoPanel } from "../product-content";
 import { ReconciliationReportPreview } from "../report-miniature";
@@ -37,6 +38,9 @@ export default function FeaturesPage() {
         <figcaption className={screenshot.caption}>Gate and logistics · Fictional project data</figcaption>
       </figure>
       <ReconciliationReportPreview />
+      {process.env.VERCEL_ENV !== "production" && <div className={styles.actions}>
+        <Link className={`${styles.button} ${styles.buttonPrimary}`} href="/review">Open interactive review</Link>
+      </div>}
       <MarketingDemoPanel />
     </div>
   );

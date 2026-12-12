@@ -1,0 +1,150 @@
+.workspace {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.workspace [class~="metrics"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.workspace [class~="metric"] { min-width: 0; }
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 300px);
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.selection {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #292929;
+  font-size: 14px;
+}
+
+.check input,
+.workspace td input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #252525;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.actions [aria-pressed="true"] {
+  border-color: #262626;
+  background: #272727;
+  color: #fff;
+}
+
+.records {
+  margin: 0;
+}
+
+.records th,
+.records td {
+  min-width: 92px;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+
+.records th:first-child,
+.records td:first-child { min-width: 0; }
+
+.records :is(th, td).wide { min-width: 150px; }
+.records :is(th, td).quantity { white-space: nowrap; }
+.records :is(th, td).notes { min-width: 180px; }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.summary div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+}
+.summary dt { color: #555; font-size: 13px; }
+.summary dd { margin: 2px 0 0; font-weight: 650; }
+
+.details {
+  border: 1px solid #ddd;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.details summary {
+  padding: 12px 14px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+.details[open] summary { border-bottom: 1px solid #eee; }
+.detailsBody { padding: 13px 14px; }
+.detailsBody .records { margin-top: 12px; }
+
+.route {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+}
+.route legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.routeFields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.routeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirmation {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #e1e1e1;
+}
+
+.hint { color: #555; font-size: 13px; }
+.result { font-size: 14px; font-weight: 550; }
+.historyMeta { color: #555; font-size: 14px; margin: 0; }
+
+@media (max-width: 850px) {
+  .workspace [class~="metrics"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 550px) {
+  .controls, .routeFields { grid-template-columns: minmax(0, 1fr); }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .selection { align-items: flex-start; }
+  .route { padding: 10px; }
+}

@@ -290,7 +290,8 @@ select siteflow_access_test.check_access('Traffic marshal can read the approved 
 ));
 insert into siteflow_access_test.operation_records values ('visit', public.record_project_operation(
   'ac300000-0000-4000-8000-000000000001', 'record_arrival', jsonb_build_object(
-    'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'load'), 'vehicle_plate', 'ZZ26 ACL'
+    'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'load'), 'vehicle_plate', 'ZZ26 ACL',
+    'evidence_exception_reason', 'Fictional access-control fixture without a camera'
   )
 ));
 select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'record_departure', jsonb_build_object(
@@ -482,6 +483,7 @@ select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000010',
 insert into siteflow_access_test.operation_records values ('date_only_visit', public.write_gate_equipment(
   'ac300000-0000-4000-8000-000000000001', 'record_gate_arrival', jsonb_build_object(
     'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'), 'vehicle_plate', 'YY26 ACL',
+    'evidence_exception_reason', 'Fictional linked-load fixture without a camera',
     'load_ids', jsonb_build_array((select record_id from siteflow_access_test.operation_records where kind = 'supplemental_load'))
   )
 ));

@@ -22,8 +22,8 @@ export type GateEquipmentAction = typeof gateEquipmentActions[number];
 export type GateLoad = {
   id: string; reference: string; order_reference: string; supplier_name: string; material: string;
   unit: string; quantity: number; scheduled_date: string; scheduled_for: string | null;
-  gate: string; unloading_location: string; marshal_instructions: string; site_contact: string;
-  driver_name: string | null; vehicle_registration: string | null; approved_at: string; activity_type: string;
+  gate: string | null; unloading_location: string | null; marshal_instructions: string | null; site_contact: string | null;
+  driver_name: string | null; vehicle_registration: string | null; approved_at: string | null; activity_type: string;
 };
 
 export type GateVisit = {
@@ -31,6 +31,8 @@ export type GateVisit = {
   direction: "inbound" | "outbound"; gate: string; notes: string; arrived_at: string; departed_at: string | null;
   loaded_supplier: string; driver_name: string; vehicle_description: string; observed_quantity: number | null; observed_unit: string;
   evidence_reference: string; registration_source: "manual" | "ocr"; departure_gate: string; departure_notes: string;
+  arrival_evidence_status: "historical" | "photo_confirmed" | "exception"; arrival_evidence_exception: string;
+  departure_evidence_status: "not_required" | "reused_photo" | "photo_confirmed" | "exception" | null; departure_evidence_exception: string;
   destination: string; published_instructions: string; published_site_contact: string; routing_approved_at: string | null;
 };
 
@@ -57,6 +59,22 @@ export type EquipmentEstimate = {
   minimum_periods: number; billing_ends_on: "off_hire" | "collection"; estimated_periods: number | null; estimated_pence: number | null;
   estimate_open: boolean; usage_units: number | null; usage_unit: string;
 };
+
+export type GateBulkRoute = {
+  portion_id: string; load_id: string; reference: string; gate: string; location: string; instructions: string;
+  site_contact: string; mode: string; priority: number; remaining_quantity: number | null; unit: string; sequence_ready: boolean;
+};
+
+export function gateEvidenceLabel(status: GateVisit["arrival_evidence_status"] | GateVisit["departure_evidence_status"]) {
+  switch (status) {
+    case "exception": return "Evidence exception";
+    case "photo_confirmed": return "Photos recorded";
+    case "reused_photo": return "Existing photos verified";
+    case "historical": return "Historical";
+    case "not_required": return "No photo required";
+    default: return "—";
+  }
+}
 
 export function gatePath(projectId: string, resource: "gate" | "equipment", query?: Record<string, string>) {
   return "/app/projects/" + projectId + "/" + resource + (query ? "?" + new URLSearchParams(query) : "");

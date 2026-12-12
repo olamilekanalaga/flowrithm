@@ -66,7 +66,8 @@ insert into gate_lifecycle_qa.records values ('delivery',public.write_gate_equip
   'ee730000-0000-4000-8000-000000000001','record_gate_arrival',jsonb_build_object(
     'load_id','ee770000-0000-4000-8000-000000000001','load_ids',jsonb_build_array('ee770000-0000-4000-8000-000000000002'),
     'vehicle_plate','ZZ26 QAA','gate','Gate 2','arrived_at',now()-interval '10 days',
-    'asset_ids',(select jsonb_agg(id) from gate_lifecycle_qa.records where kind like 'asset%'))));
+    'asset_ids',(select jsonb_agg(id) from gate_lifecycle_qa.records where kind like 'asset%'),
+    'evidence_exception_reason','Equipment lifecycle fixture has no photo upload')));
 select gate_lifecycle_qa.assert_true('one actual arrival links two approved loads and five assets',
   (select count(*)=2 from public.op_visit_loads where visit_id=(select id from gate_lifecycle_qa.records where kind='delivery'))
   and (select count(*)=5 from public.op_equipment_movements where visit_id=(select id from gate_lifecycle_qa.records where kind='delivery')));
@@ -105,13 +106,15 @@ select set_config('request.jwt.claim.sub','ee710000-0000-4000-8000-000000000003'
 insert into gate_lifecycle_qa.records values ('collection',public.write_gate_equipment(
   'ee730000-0000-4000-8000-000000000001','record_gate_arrival',jsonb_build_object(
     'load_id','ee770000-0000-4000-8000-000000000003','vehicle_plate','ZZ26 QBB','gate','Gate 2','arrived_at',now()-interval '3 days',
-    'asset_ids',(select jsonb_agg(id) from gate_lifecycle_qa.records where kind in ('asset1','asset2','asset3')))));
+    'asset_ids',(select jsonb_agg(id) from gate_lifecycle_qa.records where kind in ('asset1','asset2','asset3')),
+    'evidence_exception_reason','Equipment lifecycle fixture has no photo upload')));
 select gate_lifecycle_qa.assert_true('equipment remains on site while its collection vehicle remains on site',
   count(*)=3 and count(collected_at)=0)
 from public.op_equipment_lifecycle where collection_visit_id=(select id from gate_lifecycle_qa.records where kind='collection');
 
 select public.write_gate_equipment('ee730000-0000-4000-8000-000000000001','record_gate_departure',
-  jsonb_build_object('visit_id',(select id from gate_lifecycle_qa.records where kind='collection'),'departed_at',now()-interval '2 days','departure_gate','Gate 3'));
+  jsonb_build_object('visit_id',(select id from gate_lifecycle_qa.records where kind='collection'),'departed_at',now()-interval '2 days','departure_gate','Gate 3',
+    'evidence_exception_reason','Equipment lifecycle fixture has no photo upload'));
 select gate_lifecycle_qa.assert_true('three collected, two stay active and each collected asset has eight physical days',
   count(*)=5 and count(collected_at)=3 and count(off_hired_at)=3 and count(off_hire_effective_at)=3
   and count(*) filter (where collected_at is not null and physical_days=8)=3
@@ -125,8 +128,9 @@ begin
     wrong_visit := public.write_gate_equipment(
       'ee730000-0000-4000-8000-000000000001','record_gate_arrival',jsonb_build_object(
         'load_id','ee770000-0000-4000-8000-000000000004','vehicle_plate','ZZ26 QCC','gate','Gate 2',
-        'asset_ids',jsonb_build_array((select id from gate_lifecycle_qa.records where kind='asset5'))));
-    perform public.write_gate_equipment('ee730000-0000-4000-8000-000000000001','record_gate_departure',jsonb_build_object('visit_id',wrong_visit));
+        'asset_ids',jsonb_build_array((select id from gate_lifecycle_qa.records where kind='asset5')),
+        'evidence_exception_reason','Equipment lifecycle fixture has no photo upload'));
+    perform public.write_gate_equipment('ee730000-0000-4000-8000-000000000001','record_gate_departure',jsonb_build_object('visit_id',wrong_visit,'evidence_exception_reason','Equipment lifecycle fixture has no photo upload'));
     perform gate_lifecycle_qa.assert_true('different actual asset is flagged and scheduled asset stays on site',
       (select collection_mismatch and collected_at is not null from public.op_equipment_lifecycle where reference='EQA-5')
       and (select collection_visit_id is null and collected_at is null from public.op_equipment_lifecycle where reference='EQA-4'));
@@ -138,7 +142,7 @@ $$;
 
 insert into gate_lifecycle_qa.records values ('unexpected',public.write_gate_equipment(
   'ee730000-0000-4000-8000-000000000001','record_gate_arrival',
-  jsonb_build_object('purpose','material-delivery','vehicle_plate','ZZ26 QDD','gate','Gate 2','notes','Original unexpected visit')));
+  jsonb_build_object('purpose','material-delivery','vehicle_plate','ZZ26 QDD','gate','Gate 2','notes','Original unexpected visit','evidence_exception_reason','Equipment lifecycle fixture has no photo upload')));
 select public.write_gate_equipment('ee730000-0000-4000-8000-000000000001','record_gate_departure',
   jsonb_build_object('visit_id',(select id from gate_lifecycle_qa.records where kind='unexpected')));
 select public.write_gate_equipment('ee730000-0000-4000-8000-000000000001','match_visit_loads',

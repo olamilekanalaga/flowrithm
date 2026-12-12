@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieOptions, supabaseConfig } from "@/lib/saas/config";
 
 export async function proxy(request: NextRequest) {
-  const config = supabaseConfig();
   let response = NextResponse.next({ request });
+  if (request.nextUrl.pathname === "/review" || request.nextUrl.pathname.startsWith("/review/")) return response;
+  const config = supabaseConfig();
   if (!config) return response;
 
   const supabase = createServerClient(config.url, config.key, {

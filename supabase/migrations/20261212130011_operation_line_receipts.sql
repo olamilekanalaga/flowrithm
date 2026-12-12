@@ -63,9 +63,10 @@ begin
     selected_load_id := assigned_loads[1];
   end if;
 
+  -- The visit assignment was authorized at the gate. Later routing revisions do not revoke that source record.
   select l.* into load from public.op_loads l
     join public.op_visit_loads assignment on assignment.project_id = l.project_id and assignment.load_id = l.id
-    where l.project_id = target_project_id and l.id = selected_load_id and l.approved_at is not null
+    where l.project_id = target_project_id and l.id = selected_load_id
       and assignment.visit_id = selected_visit_id
     for share of l, assignment;
   if not found then
