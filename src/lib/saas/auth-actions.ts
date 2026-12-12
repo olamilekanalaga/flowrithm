@@ -23,12 +23,19 @@ function credentials(form: FormData) {
   return { email: formText(form, "email").toLowerCase(), password: passwordFrom(form) };
 }
 
-export async function signIn(form: FormData) {
+export type SignInState = {
+  email: string;
+  attempt: number;
+  error?: "configuration" | "credentials" | "unverified";
+};
+
+export async function signIn(previous: SignInState, form: FormData): Promise<SignInState> {
   const next = safeNext(formText(form, "next"));
-  if (!supabaseConfig()) redirect(authPath("/login", { error: "configuration", next }));
+  const state = { email: formText(form, "email").slice(0, 254), attempt: previous.attempt + 1 };
+  if (!supabaseConfig()) return { ...state, error: "configuration" };
   const client = await serverClient();
   const { error } = await client.auth.signInWithPassword(credentials(form));
-  if (error) redirect(authPath("/login", { error: error.code === "email_not_confirmed" ? "unverified" : "credentials", next }));
+  if (error) return { ...state, error: error.code === "email_not_confirmed" ? "unverified" : "credentials" };
   redirect(next);
 }
 
