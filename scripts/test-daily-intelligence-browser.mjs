@@ -97,9 +97,11 @@ try {
   await expect(page.getByText("Saved for this report version · Simulated", { exact: true })).toBeVisible();
 
   await go("company", "ai-usage");
-  const entitlement = page.getByRole("table", { name: "AI entitlements", exact: true }).getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: "Alderbank Works", exact: true }) }).locator("details");
-  await entitlement.locator("summary").click();
+  const editAccess = page.getByRole("table", { name: "AI entitlements", exact: true })
+    .getByRole("button", { name: "Edit access for Alderbank Works", exact: true });
+  await editAccess.click();
+  const editorId = await editAccess.getAttribute("aria-controls");
+  const entitlement = page.locator(`[id="${editorId}"]`);
   await entitlement.getByLabel("Enable AI access").uncheck();
   await entitlement.getByRole("button", { name: "Save access settings" }).click();
   await expect(entitlement.getByRole("status")).toBeVisible();

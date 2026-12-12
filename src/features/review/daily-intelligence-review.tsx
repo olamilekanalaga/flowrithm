@@ -80,7 +80,7 @@ function OperationalFindings({ findings }: { findings: Report["findings"] }) {
           <EvidenceButton key="evidence" records={finding.evidence} context={finding.title} expanded={finding.id === selection}
             controls={panel} onClick={() => setSelection(selection === finding.id ? undefined : finding.id)} />,
         ])} />
-      <div id={panel} hidden={!current}>{current && <EvidenceTable rows={current.evidence} title={"Evidence for " + current.title} />}</div>
+      <div id={panel} className={styles.evidencePanel} hidden={!current}>{current && <EvidenceTable rows={current.evidence} title={"Evidence for " + current.title} />}</div>
     </div>
   </Card>;
 }
@@ -98,7 +98,7 @@ function OutstandingActions({ actions }: { actions: Report["actions"] }) {
             controls={panel} onClick={() => setSelection(selection === action.id ? undefined : action.id)} />,
           <Link key="review" href={action.href} className="button button-secondary" aria-label={"Review " + action.label}>Review records</Link>,
         ])} />
-      <div id={panel} hidden={!current}>{current && <EvidenceTable rows={current.evidence} title={"Evidence for " + current.label} />}</div>
+      <div id={panel} className={styles.evidencePanel} hidden={!current}>{current && <EvidenceTable rows={current.evidence} title={"Evidence for " + current.label} />}</div>
     </div>
   </Card>;
 }

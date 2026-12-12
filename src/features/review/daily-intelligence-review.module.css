@@ -19,6 +19,8 @@
 }
 .actions :is(a, button) { max-width: 100%; }
 
+.evidencePanel { min-width: 0; }
+
 .caption { color: var(--review-muted, #545454); font-size: .82rem; }
 .check { display: inline-flex; gap: 8px; align-items: center; font-size: .88rem; }
 .check input { width: 17px; height: 17px; accent-color: #292929; }

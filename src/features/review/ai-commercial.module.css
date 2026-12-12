@@ -8,11 +8,13 @@
   margin-bottom: 8px;
   gap: 24px;
 }
-.record {
+.record,
+.entitlementEditor {
   border: 1px solid var(--line);
   padding: 12px 14px;
   border-radius: 12px;
 }
+.entitlementEditor { min-width: 0; }
 .record summary {
   cursor: pointer;
   min-height: 28px;

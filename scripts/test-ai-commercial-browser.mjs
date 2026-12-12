@@ -19,9 +19,11 @@ async function ask(question) {
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 async function changeProjectAccess(projectName, enabled) {
-  const selector = page.getByRole("table", { name: "AI entitlements", exact: true }).getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: projectName, exact: true }) }).locator("details");
-  await selector.locator("summary").click();
+  const editAccess = page.getByRole("table", { name: "AI entitlements", exact: true })
+    .getByRole("button", { name: "Edit access for " + projectName, exact: true });
+  await editAccess.click();
+  const editorId = await editAccess.getAttribute("aria-controls");
+  const selector = page.locator(`[id="${editorId}"]`);
   await selector.getByLabel("Enable AI access").setChecked(enabled);
   await selector.getByRole("button", { name: "Save access settings" }).click();
   await expect(selector.getByRole("status")).toContainText("Saved for this review");

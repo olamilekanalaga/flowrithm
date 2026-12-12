@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, Card, Field, Notice } from "@/components/ui";
 import {
   addSimulatedAllowance, aiAlertLabels, aiAvailability, aiProviderLabels, aiRevenue, aiReviewEmployees, aiReviewProjects, companyAllowance,
@@ -105,28 +105,62 @@ export function EmployeeAiUsage({ role, projectId = defaultAiProject }: { role: 
   </div>;
 }
 
-function EntitlementForm({ kind, id, value, name }: {
-  kind: "company" | "project" | "employee"; id?: string; value: { enabled: boolean; allowance: number | null };
+type EntitlementEntry = {
+  kind: "company" | "project" | "employee";
+  id: string;
   name: string;
-}) {
+  department?: string;
+  projects?: string[];
+  value: { enabled: boolean; allowance: number | null };
+};
+
+function EntitlementForm({ entry }: { entry: EntitlementEntry }) {
   const [saved, setSaved] = useState(false);
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const limit = String(form.get("limit") ?? "").trim();
-    updateEntitlement({ kind, id, enabled: form.has("enabled"), allowance: limit === "" ? null : Number(limit) });
+    updateEntitlement({ kind: entry.kind, id: entry.id, enabled: form.has("enabled"), allowance: limit === "" ? null : Number(limit) });
     setSaved(true);
   }
-  return <details className={styles.record}>
-    <summary>Edit access<span className="sr-only">{name}</span></summary>
-    <form className="stack" onSubmit={save} onChange={() => setSaved(false)}>
-      <label className={styles.checkbox}><input type="checkbox" name="enabled" defaultChecked={value.enabled} /> Enable AI access</label>
-      <Field label="Cycle message limit (optional)"><input type="number" name="limit" min="0" max="10000000" step="1" defaultValue={value.allowance ?? ""} /></Field>
-      <div className="actions"><Button variant="secondary" type="submit">Save access settings</Button>
-        {saved && <span role="status">Saved for this review</span>}
+  return <form className="stack" onSubmit={save} onChange={() => setSaved(false)}>
+    <h3>{entry.name}</h3>
+    <label className={styles.checkbox}><input type="checkbox" name="enabled" defaultChecked={entry.value.enabled} /> Enable AI access</label>
+    <Field label="Cycle message limit (optional)"><input type="number" name="limit" min="0" max="10000000" step="1" defaultValue={entry.value.allowance ?? ""} /></Field>
+    <div className="actions"><Button variant="secondary" type="submit">Save access settings</Button>
+      {saved && <span role="status">Saved for this review</span>}
+    </div>
+  </form>;
+}
+
+function Entitlements({ title, entries, employees = false }: { title: string; entries: EntitlementEntry[]; employees?: boolean }) {
+  const [selection, setSelection] = useState<string>();
+  const editorId = useId();
+  const editor = useRef<HTMLDivElement>(null);
+  const current = entries.find(entry => entry.id === selection);
+
+  useEffect(() => {
+    if (selection) editor.current?.focus();
+  }, [selection]);
+
+  return <Card title={title}>
+    <div className="stack">
+      <ReviewMatrix label={title}
+        columns={[...(employees ? ["Employee", "Department", "Assigned projects"] : ["Workspace"]), "AI access", "Cycle message limit", "Settings"]}
+        rows={entries.map(entry => [
+          entry.name,
+          ...(employees ? [entry.department, entry.projects?.map(demoProjectName).join(" · ")] : []),
+          entry.value.enabled ? "AI enabled" : entry.kind === "project" ? "Core only" : "AI off",
+          entry.value.allowance === null ? "Shared allowance" : qty(entry.value.allowance),
+          <Button key="edit" variant="secondary" aria-label={"Edit access for " + entry.name}
+            aria-expanded={entry.id === selection} aria-controls={editorId}
+            onClick={() => setSelection(entry.id === selection ? undefined : entry.id)}>Edit access</Button>,
+        ])} />
+      <div className={styles.entitlementEditor} id={editorId} ref={editor} tabIndex={-1} hidden={!current}>
+        {current && <EntitlementForm key={current.id} entry={current} />}
       </div>
-    </form>
-  </details>;
+    </div>
+  </Card>;
 }
 
 function CompanyAllowanceControls({ state }: { state: AiCommercialState }) {
@@ -204,26 +238,16 @@ export function CompanyAiUsage() {
       { label: "Successful actions", value: qty(total.actions), detail: "Selected range" },
       { label: "Shared cycle allowance remaining", value: qty(balance) },
     ]} />
-    <Card title="AI entitlements">
-      <ReviewMatrix label="AI entitlements" columns={["Workspace", "AI access", "Cycle message limit", "Settings"]} rows={[
-        ["Company administration", state.company.enabled ? "AI enabled" : "AI off", state.company.allowance === null ? "Shared allowance" : qty(state.company.allowance),
-          <EntitlementForm kind="company" key="company" name="Company administration" value={state.company} />],
-        ...aiReviewProjects.map(project => {
-          const value = state.projects[project.id];
-          return [project.name, value.enabled ? "AI enabled" : "Core only", value.allowance === null ? "Shared allowance" : qty(value.allowance),
-            <EntitlementForm kind="project" key={project.id} id={project.id} name={project.name} value={value} />];
-        }),
-      ]} />
-    </Card>
-    <Card title="Employee access">
-      <ReviewMatrix label="Employee access" columns={["Employee", "Department", "Assigned projects", "AI access", "Cycle message limit", "Settings"]}
-        rows={Object.entries(aiReviewEmployees).map(([id, employee]) => {
-          const value = state.employees[id as EmployeeAiRole];
-          return [employee.name, employee.department, employee.projects.map(demoProjectName).join(" · "),
-            value.enabled ? "AI enabled" : "AI off", value.allowance === null ? "Shared allowance" : qty(value.allowance),
-            <EntitlementForm kind="employee" key={id} id={id} name={employee.name + " · " + employee.department} value={value} />];
-        })} />
-    </Card>
+    <Entitlements title="AI entitlements" entries={[
+      { kind: "company", id: "company", name: "Company administration", value: state.company },
+      ...aiReviewProjects.map(project => ({
+        kind: "project" as const, id: project.id, name: project.name, value: state.projects[project.id],
+      })),
+    ]} />
+    <Entitlements title="Employee access" employees entries={Object.entries(aiReviewEmployees).map(([id, employee]) => ({
+      kind: "employee", id, name: employee.name, department: employee.department, projects: employee.projects,
+      value: state.employees[id as EmployeeAiRole],
+    }))} />
     <Card title="Company allowance and additional purchases" subtitle="Illustrative cycle · 1–31 December 2026">
       <CompanyAllowanceControls state={state} />
     </Card>
