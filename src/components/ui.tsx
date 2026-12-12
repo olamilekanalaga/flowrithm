@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { cloneElement, isValidElement, useId, useMemo, useState, type AriaAttributes, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "ghost";
 type Tone = "neutral" | "positive" | "warning" | "negative";
@@ -57,9 +57,22 @@ export function MetricCards({ items, label = "Overview metrics" }: {
 }
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
-  return <label className="field">
-    <span>{label}</span>{children}
-    {hint && <small>{hint}</small>}{error && <small className="field-error">{error}</small>}
+  const id = useId();
+  const labelId = id + "-label";
+  const hintId = id + "-hint";
+  const errorId = id + "-error";
+  let control = children;
+  if ((hint || error) && isValidElement<AriaAttributes>(children)
+    && typeof children.type === "string" && ["input", "select", "textarea"].includes(children.type)) {
+    control = cloneElement(children, {
+      "aria-labelledby": children.props["aria-labelledby"] || (children.props["aria-label"] ? undefined : labelId),
+      "aria-describedby": [children.props["aria-describedby"], hint && hintId, error && errorId].filter(Boolean).join(" "),
+      "aria-invalid": error ? true : children.props["aria-invalid"],
+    });
+  }
+  return <label className="field" data-invalid={error ? true : undefined}>
+    <span id={labelId}>{label}</span>{control}
+    {hint && <small id={hintId}>{hint}</small>}{error && <small id={errorId} className="field-error">{error}</small>}
   </label>;
 }
 

@@ -116,7 +116,7 @@ function WalletSettings({ companyId, activity, selected, result, visibility }: {
           <span>Show site-level team usage totals to authorised Ask AI users</span>
         </label>
         <p className="subtle">This shares aggregate totals for an employee’s assigned site.</p>
-        <div className="actions"><button className="button button-secondary">Save site usage visibility</button></div>
+        <div className="actions"><button className="button button-primary">Save site usage visibility</button></div>
       </form>}
     <Records caption="Current AI wallet controls" columns={["Scope", "Access", "Daily limit", "Monthly limit", "Per-request limit", "Model allowlist"]}
       rows={activity.controls.map(item => ({ id: targetId(item), cells: [

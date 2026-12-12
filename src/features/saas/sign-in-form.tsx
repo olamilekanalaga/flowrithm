@@ -1,11 +1,14 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { PasswordField } from "@/components/password-field";
-import { Field, Notice } from "@/components/ui";
+import { Notice } from "@/components/ui";
 import { signIn, type SignInState } from "@/lib/saas/auth-actions";
 import { authPath } from "@/lib/saas/forms";
-import { SignInSubmit } from "./sign-in-submit";
+import { AuthEmailField } from "./auth-fields";
+import { AuthSubmit } from "./auth-submit";
+import styles from "./auth-screen.module.css";
 
 const messages = {
   configuration: "Authentication is awaiting configuration.",
@@ -14,7 +17,7 @@ const messages = {
   link: "This link has expired or is invalid.",
 };
 
-const initialState: SignInState = { email: "", attempt: 0 };
+const initialState: SignInState = { email: "", attempt: 0, keepSignedIn: true };
 
 export function SignInForm({ next, configured, initialError }: {
   next: string;
@@ -33,10 +36,15 @@ export function SignInForm({ next, configured, initialError }: {
   return <form ref={form} action={action} className="stack">
     {message && <Notice title={message} tone="negative" />}
     <input type="hidden" name="next" value={next} />
-    <Field label="Email">
-      <input name="email" type="email" autoComplete="email" defaultValue={state.email} maxLength={254} required />
-    </Field>
-    <PasswordField key={state.attempt} name="password" autoComplete="current-password" required />
-    <SignInSubmit disabled={!configured} />
+    <AuthEmailField defaultValue={state.email} required />
+    <PasswordField key={state.attempt} name="password" autoComplete="current-password" placeholder="Enter your password" showIcon required />
+    <div className={styles.options}>
+      <label className={styles.remember}>
+        <input name="keep_signed_in" type="checkbox" defaultChecked={state.keepSignedIn} />
+        Keep me signed in
+      </label>
+      <Link href="/forgot-password">Forgot your password?</Link>
+    </div>
+    <AuthSubmit disabled={!configured} pendingLabel="Signing in…">Sign in</AuthSubmit>
   </form>;
 }

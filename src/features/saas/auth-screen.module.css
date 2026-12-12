@@ -1,0 +1,247 @@
+.screen {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: clamp(24px, 4vh, 36px);
+  min-height: 100svh;
+  padding: clamp(28px, 7vh, 74px) clamp(16px, 4vw, 28px);
+  background: var(--canvas);
+}
+
+.screen:has(.wide) {
+  align-content: start;
+}
+
+:global(.workspace-header) + .screen {
+  min-height: calc(100svh - 64px);
+}
+
+.curves {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.curves::before,
+.curves::after,
+.curves span::before,
+.curves span::after {
+  position: absolute;
+  content: "";
+  background: var(--brand-tint);
+}
+
+.curves::before {
+  width: 64%;
+  height: clamp(110px, 19vw, 292px);
+  right: -27%;
+  top: -8%;
+  border-radius: 65% 0 54% 64% / 94% 0 83% 68%;
+  transform: rotate(-13deg);
+  background: color-mix(in srgb, var(--brand-accent) 9%, var(--brand-tint));
+}
+
+.curves::after {
+  width: 60%;
+  height: clamp(94px, 18vw, 270px);
+  right: -10%;
+  top: -9%;
+  transform: rotate(19deg);
+  border-radius: 48% 51% 44% 78% / 42% 70% 38% 74%;
+}
+
+.curves span::before {
+  width: 150%;
+  height: clamp(145px, 24vw, 310px);
+  left: -74%;
+  bottom: -13%;
+  transform: rotate(11deg);
+  border-radius: 61% 68% 0 0 / 56% 100% 0 0;
+  background: color-mix(in srgb, var(--brand-accent) 9%, var(--brand-tint));
+}
+
+.curves span::after {
+  width: 150%;
+  height: clamp(140px, 20vw, 275px);
+  right: -37%;
+  bottom: -12%;
+  transform: rotate(-6deg);
+  border-radius: 49% 72% 0 0 / 57% 52% 0 0;
+}
+
+.brand {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  text-align: center;
+  justify-items: center;
+  color: var(--muted);
+  font-size: clamp(.875rem, 3.8vw, 1rem);
+}
+
+.brandLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: clamp(1.8rem, 7vw, 2.35rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+}
+
+.mark {
+  width: clamp(64px, 16vw, 80px);
+  height: auto;
+  margin: -12px -5px -11px -10px;
+  mix-blend-mode: multiply;
+}
+
+.screen .card {
+  width: min(100%, 28rem);
+  padding: clamp(18px, 5vw, 28px);
+  gap: 20px;
+  border-radius: 22px;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--brand-primary) 7%, transparent);
+}
+
+.screen .wide {
+  width: min(100%, 37rem);
+}
+
+.heading {
+  display: grid;
+  gap: 4px;
+}
+
+.heading h1 {
+  font-size: clamp(1.75rem, 6.5vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+.heading p {
+  color: var(--muted);
+  font-size: .94rem;
+}
+
+.card :global(.field) {
+  font-size: .875rem;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.card :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), select, textarea) {
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.card :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), select) {
+  min-height: 48px;
+}
+
+.card :global(.button) {
+  min-height: 48px;
+}
+
+.card :global(.button-primary) {
+  font-size: 1rem;
+}
+
+.card a:not(:global(.button)) {
+  color: var(--brand-link, var(--brand-accent));
+  font-weight: 650;
+  text-underline-offset: .22em;
+}
+
+.card a:not(:global(.button)):hover {
+  text-decoration: underline;
+}
+
+.footer {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  align-items: center;
+  margin-top: -8px;
+  font-size: .8125rem;
+}
+
+.remember,
+.options a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.remember {
+  gap: 7px;
+  cursor: pointer;
+}
+
+.remember input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--brand-primary);
+}
+
+.options a {
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.emailControl {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.card .emailControl > input {
+  padding-inline-start: 42px;
+}
+
+.emailIcon {
+  pointer-events: none;
+  position: absolute;
+  inset-inline-start: 13px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 480px) {
+  .screen {
+    align-content: start;
+    gap: 25px;
+    padding-top: clamp(37px, 7vh, 63px);
+  }
+
+  .curves span::before,
+  .curves span::after {
+    bottom: -5%;
+  }
+}
+
+@media (max-width: 340px) {
+  .options {
+    column-gap: 8px;
+    font-size: .75rem;
+  }
+}

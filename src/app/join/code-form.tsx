@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Field } from "@/components/ui";
+import { AuthSubmit } from "@/features/saas/auth-submit";
 import { enterProjectInvitation } from "@/lib/saas/auth-actions";
 import { isInvitation } from "@/lib/saas/forms";
-import styles from "../marketing.module.css";
 
 export function InvitationLinkReader() {
   const form = useRef<HTMLFormElement>(null);
@@ -28,12 +29,11 @@ export function InvitationLinkReader() {
 
 export function InvitationCodeForm() {
   return (
-    <form action={enterProjectInvitation} className={styles.form}>
-      <label className={styles.formField}>
-        Invitation code or link
+    <form action={enterProjectInvitation} className="stack">
+      <Field label="Invitation code or link">
         <input name="invitation" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={500} required />
-      </label>
-      <button className={`${styles.button} ${styles.buttonPrimary}`}>Continue</button>
+      </Field>
+      <AuthSubmit>Continue</AuthSubmit>
     </form>
   );
 }

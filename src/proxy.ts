@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { sessionCookieOptions, supabaseConfig } from "@/lib/saas/config";
+import { authCookieOptions, browserSessionCookie, sessionCookieOptions, supabaseConfig } from "@/lib/saas/config";
 import { isRegistrationReview, isRegistrationReviewRoute, registrationReviewWorkspacePath } from "@/lib/saas/guided-review";
 
 export async function proxy(request: NextRequest) {
@@ -24,6 +24,7 @@ export async function proxy(request: NextRequest) {
   const config = supabaseConfig();
   if (!config) return response;
 
+  const sessionOnly = request.cookies.has(browserSessionCookie);
   const supabase = createServerClient(config.url, config.key, {
     cookieOptions: sessionCookieOptions(),
     cookies: {
@@ -31,7 +32,7 @@ export async function proxy(request: NextRequest) {
       setAll: (entries, headers) => {
         entries.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
-        entries.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        entries.forEach(({ name, value, options }) => response.cookies.set(name, value, authCookieOptions(options, sessionOnly)));
         if (headers) {
           Object.entries(headers).forEach(([name, value]) => response.headers.set(name, value));
         }

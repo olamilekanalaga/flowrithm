@@ -189,7 +189,7 @@ export function GuidedProjectManage({ projectId }: { projectId: string }) {
             invitation.code ? expiryFormat.format(new Date(invitation.code.expiresAt)) : `${invitation.days} ${invitation.days === 1 ? "day" : "days"}`,
             <Status key="status" value={status} />,
             status === "draft" ? <div key="draft" className="actions">
-              <button type="button" className="button button-secondary" disabled={busy} onClick={() => void generate(invitation, invitation.id)}>Generate code for draft</button>
+              <button type="button" className="button button-primary" disabled={busy} onClick={() => void generate(invitation, invitation.id)}>Generate code for draft</button>
               <button type="button" className="button button-ghost" onClick={() => discardDraft(invitation.id)}>Discard draft</button>
             </div> : status === "active" ? <button key="revoke" type="button" className="button button-ghost" onClick={() => revoke(invitation.id)}>Revoke code</button> : "—",
           ] };

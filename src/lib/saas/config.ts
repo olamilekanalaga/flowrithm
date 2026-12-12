@@ -1,4 +1,5 @@
 import "server-only";
+import type { CookieOptions } from "@supabase/ssr";
 
 export function supabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -23,4 +24,13 @@ export function sessionCookieOptions() {
     sameSite: "lax" as const,
     path: "/",
   };
+}
+
+export const browserSessionCookie = "flowgrithm-browser-session";
+
+export function authCookieOptions(options: CookieOptions, sessionOnly: boolean): CookieOptions {
+  if (!sessionOnly || (options.maxAge !== undefined && options.maxAge <= 0)) return options;
+
+  // Preserve cookie security attributes and deletion instructions on refresh.
+  return { ...options, maxAge: undefined, expires: undefined };
 }

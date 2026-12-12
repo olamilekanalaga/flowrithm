@@ -114,13 +114,13 @@ try {
   await admin.getByLabel(/^Password/).fill(password);
   await admin.getByLabel("Confirm password", { exact: true }).fill(password);
   await admin.getByRole("button", { name: "Submit registration" }).click();
-  await expect(admin.getByText("Check your email", { exact: true })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: "Check your email", exact: true })).toBeVisible();
   await verifyMail(admin, adminEmail, "Confirm your ");
   await expect(admin).toHaveURL(/\/app\/projects$/);
   await expect(admin.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
-  const adminCompanies = admin.locator('select[name="companyId"] option:not([disabled])');
-  await expect(adminCompanies).toHaveCount(1);
-  await expect(adminCompanies).toHaveText(companyName);
+  const createProject = panel(admin, "Create a project");
+  await expect(createProject.getByText(companyName, { exact: true })).toBeVisible();
+  await expect(createProject.locator('input[type="hidden"][name="companyId"]')).toHaveCount(1);
   await denied(admin, "/owner");
   console.log("PASS verified company signup opens the new customer’s own workspace");
 

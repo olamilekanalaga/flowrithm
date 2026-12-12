@@ -22,8 +22,7 @@ export function GuidedSignIn() {
   if (!ready) return <p className="subtle" role="status">Loading…</p>;
 
   if (!registration) return <div className="stack">
-    <p>No test account is saved in this browser.</p>
-    <div className="actions"><Link className="button button-primary" href="/register">Create account</Link></div>
+    <p>New to Flowgrithm? <Link href="/register">Create an account</Link></p>
   </div>;
 
   const { companyName, firstName, lastName, email } = registration.details;

@@ -6,26 +6,18 @@
   min-width: 0;
 }
 
-.paired > label {
+.paired > * {
   grid-row: span 2;
   grid-template-rows: subgrid;
 }
 
-.withHint > label {
+.withHint > * {
   grid-row: span 3;
 }
 
-.paired > label > span {
+.paired > label > span,
+.paired > div > label {
   overflow-wrap: anywhere;
-}
-
-.accountCard {
-  width: min(100%, 42rem);
-  justify-self: center;
-}
-
-.accountCard > h1 {
-  text-align: center;
 }
 
 .logoSection {
@@ -88,7 +80,7 @@
     row-gap: var(--section-gap);
   }
 
-  .paired:not(.mobilePair) > label {
+  .paired:not(.mobilePair) > * {
     grid-row: auto;
     grid-template-rows: none;
   }
@@ -104,7 +96,7 @@
     row-gap: var(--section-gap);
   }
 
-  .mobilePair > label {
+  .mobilePair > * {
     grid-row: auto;
     grid-template-rows: none;
   }

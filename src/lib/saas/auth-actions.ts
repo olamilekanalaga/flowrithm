@@ -6,7 +6,7 @@ import { appOrigin, supabaseConfig } from "./config";
 import { authPath, employeeRoles, formText, safeNext } from "./forms";
 import { isRegistrationReview, registrationReviewWorkspacePath } from "./guided-review";
 import { clearInvitationCode, lookupInvitation, parseInvitation, redeemStoredInvitation, storedInvitationCode, storeInvitationCode } from "./project-invitations";
-import { serverClient } from "./supabase";
+import { serverClient, setSessionPersistence } from "./supabase";
 
 function passwordFrom(form: FormData) {
   const value = form.get("password");
@@ -48,16 +48,19 @@ function companyRegistrationFields(form: FormData) {
 export type SignInState = {
   email: string;
   attempt: number;
+  keepSignedIn: boolean;
   error?: "configuration" | "credentials" | "unverified";
 };
 
 export async function signIn(previous: SignInState, form: FormData): Promise<SignInState> {
   const next = isRegistrationReview() ? "/app" : safeNext(formText(form, "next"));
-  const state = { email: formText(form, "email").slice(0, 254), attempt: previous.attempt + 1 };
+  const keepSignedIn = form.get("keep_signed_in") === "on";
+  const state = { email: formText(form, "email").slice(0, 254), attempt: previous.attempt + 1, keepSignedIn };
   if (!supabaseConfig()) return { ...state, error: "configuration" };
-  const client = await serverClient();
+  const client = await serverClient({ sessionOnly: !keepSignedIn });
   const { error } = await client.auth.signInWithPassword(credentials(form));
   if (error) return { ...state, error: error.code === "email_not_confirmed" ? "unverified" : "credentials" };
+  await setSessionPersistence(keepSignedIn);
   redirect(next);
 }
 

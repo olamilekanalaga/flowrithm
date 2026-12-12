@@ -9,17 +9,15 @@ import { safeNext } from "@/lib/saas/forms";
 import { isRegistrationReview } from "@/lib/saas/guided-review";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
-  if (isRegistrationReview()) return <AuthScreen title="Sign in"><GuidedSignIn /></AuthScreen>;
+  const subtitle = "Access your Flowgrithm workspace";
+  if (isRegistrationReview()) return <AuthScreen title="Sign in" subtitle={subtitle}><GuidedSignIn /></AuthScreen>;
 
   const query = await searchParams;
   const next = safeNext(query.next);
   if (await sessionUser()) redirect(next);
 
-  return <AuthScreen title="Sign in" footer={<>
-    <Link className="button button-ghost" href="/forgot-password">Forgot password?</Link>
-    <Link className="button button-secondary" href="/register">Company registration</Link>
-    <Link className="button button-secondary" href="/join">Employee registration</Link>
-  </>}>
+  return <AuthScreen title="Sign in" subtitle={subtitle}
+    footer={<span>New to Flowgrithm? <Link href="/register">Create an account</Link></span>}>
     <SignInForm next={next} configured={!!supabaseConfig()} initialError={query.error} />
   </AuthScreen>;
 }

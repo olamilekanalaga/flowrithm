@@ -60,7 +60,7 @@ export default async function SitePermissions({
                       <label><input type="checkbox" name="publish_instructions" defaultChecked={publish_instructions} /> Publish instructions</label>
                       <label><input type="checkbox" name="approve_receipts" defaultChecked={approve_receipts} /> Approve receipts</label>
                     </div>
-                    <div className="actions"><button className="button button-secondary">Save permissions</button></div>
+                    <div className="actions"><button className="button button-primary">Save permissions</button></div>
                   </form>
                 </td>
               </tr>

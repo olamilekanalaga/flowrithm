@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ChangeEvent, type HTMLAttributes } from "react";
+import { PasswordField } from "@/components/password-field";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Field } from "@/components/ui";
 import styles from "./registration-fields.module.css";
@@ -73,8 +74,8 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
       <textarea name="address" defaultValue={values.address ?? ""} autoComplete="off" />
     </Field>
     <div className={styles.paired}>
-      <Field label="Password"><input type="password" autoComplete="off" /></Field>
-      <Field label="Confirm password"><input type="password" autoComplete="off" /></Field>
+      <PasswordField autoComplete="off" showIcon />
+      <PasswordField label="Confirm password" autoComplete="off" showIcon />
     </div>
   </>;
 }

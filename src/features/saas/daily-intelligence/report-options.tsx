@@ -60,7 +60,7 @@ export function DailyReportOptions({ query, version, schedule, result }: Options
         {schedule.next_due_at && <Details caption="Schedule details" items={[
           { label: "Next scheduled time (UK)", value: nextDate.format(new Date(schedule.next_due_at)) },
         ]} />}
-        <div className="actions"><button type="submit" className="button button-secondary">Save report timing</button></div>
+        <div className="actions"><button type="submit" className="button button-primary">Save report timing</button></div>
       </form>
     </Card>}
   </div>;

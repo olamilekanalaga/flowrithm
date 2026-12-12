@@ -127,7 +127,7 @@ function EntitlementForm({ entry }: { entry: EntitlementEntry }) {
     <h3>{entry.name}</h3>
     <label className={styles.checkbox}><input type="checkbox" name="enabled" defaultChecked={entry.value.enabled} /> Enable AI access</label>
     <Field label="Cycle message limit (optional)"><input type="number" name="limit" min="0" max="10000000" step="1" defaultValue={entry.value.allowance ?? ""} /></Field>
-    <div className="actions"><Button variant="secondary" type="submit">Save access settings</Button>
+    <div className="actions"><Button type="submit">Save access settings</Button>
       {saved && <span role="status">Saved for this review</span>}
     </div>
   </form>;
@@ -183,7 +183,7 @@ function CompanyAllowanceControls({ state }: { state: AiCommercialState }) {
       <form className="stack" onSubmit={event => save(event, false)}>
         <Field label="Shared company cycle allowance"><input type="number" name="units" min="0" max="10000000" step="1" required defaultValue={state.sharedAllowance} /></Field>
         <Field label="Warn at remaining allowance (%)"><input type="number" name="warning" min="0" max="100" step="1" required defaultValue={state.warningPercent} /></Field>
-        <div className="actions"><Button type="submit" variant="secondary">Save shared allowance</Button></div>
+        <div className="actions"><Button type="submit">Save shared allowance</Button></div>
       </form>
       <form className="stack" onSubmit={event => save(event, true)}>
         <Field label="Additional messages"><input type="number" name="units" min="1" max="10000000" step="1" required /></Field>
@@ -438,7 +438,7 @@ export function AiInfrastructure() {
           <Field label="Recharge amount (£)"><input name="amount" type="number" min="0" max="100000" step=".01" required defaultValue={provider.recharge.amountMinor / 100} /></Field>
           <Field label="Monthly recharge limit (£)"><input name="limit" type="number" min="0" max="100000" step=".01" required defaultValue={provider.recharge.monthlyLimitMinor / 100} /></Field>
         </div>
-        <div className="actions"><Button type="submit" variant="secondary">Save recharge draft</Button>
+        <div className="actions"><Button type="submit">Save recharge draft</Button>
           {saved?.section === "recharge" && <span role="status">{saved.message}</span>}</div>
       </form>
     </Card>
@@ -446,7 +446,7 @@ export function AiInfrastructure() {
       <form className="stack" onSubmit={event => save(event, "balance")}>
         <Field label="Fictional statement balance (£)"><input name="balance" type="number" min="0" max="100000" step=".01"
           defaultValue={provider.statementBalanceMinor === null ? "" : provider.statementBalanceMinor / 100} /></Field>
-        <div className="actions"><Button type="submit" variant="secondary">Save statement record</Button>
+        <div className="actions"><Button type="submit">Save statement record</Button>
           {saved?.section === "balance" && <span role="status">{saved.message}</span>}</div>
       </form>
     </Card>

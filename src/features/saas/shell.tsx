@@ -5,6 +5,7 @@ import { ProfileAvatar } from "@/components/profile-avatar";
 import { requireUser } from "@/lib/saas/access";
 import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { profileAvatarUrl } from "@/lib/saas/profile-avatar";
+import styles from "./auth-screen.module.css";
 
 export function SiteHeader({ signedIn = false, workspace, profile }: {
   signedIn?: boolean;
@@ -35,15 +36,31 @@ export async function SignedInSiteHeader({ workspace }: { workspace?: string }) 
   return <SiteHeader signedIn workspace={workspace} profile={{ name, photo: profileAvatarUrl(user.id, data?.avatar_url) }} />;
 }
 
-export function AuthScreen({ title, children, footer, className = "" }: { title: string; children: ReactNode; footer?: ReactNode; className?: string }) {
-  return <>
-    <SiteHeader />
-    <main className="access-content">
-      <section className={"card auth-card " + className}>
+export function AuthScreen({ title, subtitle, children, footer, wide }: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+}) {
+  const home = isRegistrationReview() ? "/register" : "/";
+
+  return <main className={styles.screen}>
+    <div className={styles.curves} aria-hidden="true"><span /></div>
+    <header className={styles.brand}>
+      <Link className={styles.brandLink} href={home}>
+        <Image className={styles.mark} src="/icons/flowgrithm-192.png" width={80} height={80} alt="" unoptimized />
+        Flowgrithm
+      </Link>
+      <p>Construction Operations Platform</p>
+    </header>
+    <section className={`card auth-card ${styles.card} ${wide ? styles.wide : ""}`}>
+      <div className={styles.heading}>
         <h1>{title}</h1>
-        {children}
-        {footer && <div className="actions">{footer}</div>}
-      </section>
-    </main>
-  </>;
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {children}
+      {footer && <div className={styles.footer}>{footer}</div>}
+    </section>
+  </main>;
 }
