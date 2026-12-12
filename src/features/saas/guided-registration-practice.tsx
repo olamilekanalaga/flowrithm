@@ -17,7 +17,7 @@ export function GuidedRegistrationPractice({ editing }: { editing: boolean }) {
 
   const shouldContinue = ready && registration !== null && !editing;
   useEffect(() => {
-    if (shouldContinue) router.replace("/app");
+    if (shouldContinue) router.replace("/app/projects");
   }, [router, shouldContinue]);
 
   async function changePhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -50,7 +50,7 @@ export function GuidedRegistrationPractice({ editing }: { editing: boolean }) {
     event.preventDefault();
     if (readingPhoto) return;
     saveGuidedRegistration(new FormData(event.currentTarget), photo);
-    if (editing) router.replace("/app");
+    if (editing) router.replace("/app/projects");
   }
 
   if (shouldContinue || (editing && !ready)) return <p className="subtle" role="status">Loading…</p>;

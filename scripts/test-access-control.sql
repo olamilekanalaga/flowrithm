@@ -621,13 +621,13 @@ select siteflow_access_test.check_access('The platform owner can review submitte
   where application.id = (select record_id from siteflow_access_test.operation_records where kind = 'company_application')
     and details.registered_postcode = 'ME4 4ZZ'
 ));
-select public.decide_company_registration((select record_id from siteflow_access_test.operation_records where kind = 'company_application'), 'approve', null);
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000013', 'acl-registrant@example.test');
-select siteflow_access_test.check_access('Platform approval grants the applicant company administration only for the registered company', exists (
+select siteflow_access_test.check_access('Verified signup grants company administration only for the registered company', exists (
   select 1 from public.company_memberships as membership
   join public.company_applications as application on application.company_id = membership.company_id
   where application.id = (select record_id from siteflow_access_test.operation_records where kind = 'company_application')
-    and application.status = 'approved' and membership.role = 'company_admin' and membership.status = 'approved'
+    and application.status = 'approved' and application.reviewed_at is null
+    and membership.role = 'company_admin' and membership.status = 'approved'
 ) and not public.can_read_project('ac300000-0000-4000-8000-000000000001'));
 reset role;
 insert into public.projects (id, company_id, name, location)

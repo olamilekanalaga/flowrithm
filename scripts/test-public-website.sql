@@ -139,9 +139,21 @@ select siteflow_website_test.require(
   'real subscription milestones queue once and demo subscriptions are ignored'
 );
 select siteflow_website_test.require(
-  (select count(*) = 1 from private.website_email_outbox where event_type = 'company_registration_submitted'
+  (select count(*) = 0 from private.website_email_outbox where event_type = 'company_registration_submitted'
     and source_id = current_setting('siteflow.test.company_application')::uuid),
-  'registration queues an event'
+  'verified company signup does not queue a manual review email'
+);
+
+-- An older pending application still follows the legacy review workflow.
+insert into public.companies (id, name, registration_number, contact_name, contact_email)
+values ('d5300000-0000-4000-8000-000000000001', 'Website Legacy Test Company',
+  'WEB90002', 'Legacy Applicant', 'legacy-website@example.test');
+insert into public.company_applications (id, company_id)
+values ('d5400000-0000-4000-8000-000000000001', 'd5300000-0000-4000-8000-000000000001');
+select siteflow_website_test.require(
+  (select count(*) = 1 from private.website_email_outbox where event_type = 'company_registration_submitted'
+    and source_id = 'd5400000-0000-4000-8000-000000000001'),
+  'legacy pending applications retain their review notification'
 );
 select siteflow_website_test.require(
   (select payload = jsonb_build_object('lead_id', source_id) from private.website_email_outbox

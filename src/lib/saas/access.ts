@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { supabaseConfig } from "./config";
-import { isRegistrationReview, registrationReviewStatusPath } from "./guided-review";
+import { isRegistrationReview, registrationReviewWorkspacePath } from "./guided-review";
 import { serverClient } from "./supabase";
 
 export const sessionUser = cache(async () => {
@@ -20,7 +20,7 @@ export const requireUser = cache(async () => {
 });
 
 function requireWorkspaceReviewAccess() {
-  if (isRegistrationReview()) redirect(registrationReviewStatusPath);
+  if (isRegistrationReview()) redirect(registrationReviewWorkspacePath);
 }
 
 export const requireOwner = cache(async () => {

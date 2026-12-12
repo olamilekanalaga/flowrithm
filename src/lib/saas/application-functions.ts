@@ -65,14 +65,14 @@ const sourceDenied = "Return an unavailable or out-of-scope result without expos
 
 export const applicationFunctions = {
   register_company: {
-    id: "register_company", purpose: "Register a company for platform owner review.", roles: ["public", "verified_user"], scope: "own-account",
+    id: "register_company", purpose: "Register a company and open the customer’s workspace after email verification.", roles: ["public", "verified_user"], scope: "own-account",
     requiredFields: ["registered_name", "registration_number", "representative_name", "work_email", "phone", "registered_address", "postcode"],
     optionalFields: ["password", "password_confirmation"],
     validation: ["Require an eight-character company registration number, valid business contact fields and verified email.", "Create an Auth account with matching passwords if the representative has no account."],
-    evidence: "Verified Auth email and representative-entered business details.", affectedEntities: ["companies", "company_applications", "company_registration_details"],
-    output: "Pending application ID and review status.", confirmation: "explicit",
-    errorBehavior: "Ask for missing or invalid business fields and show existing pending application status where available.",
-    audit: "company_registration_submitted with applicant and company IDs.", implementation: rpc("submit_company_registration"),
+    evidence: "Verified Auth email and representative-entered business details.", affectedEntities: ["companies", "company_applications", "company_registration_details", "company_memberships"],
+    output: "Registration ID and access to the new company as Company Admin.", confirmation: "explicit",
+    errorBehavior: "Ask for missing or invalid business fields and report a duplicate registration without sharing company records.",
+    audit: "company_registration_self_provisioned with the registering user and company IDs.", implementation: rpc("submit_company_registration"),
   },
   sign_in: {
     id: "sign_in", purpose: "Open a verified user’s authorised workspace.", roles: signedOut, scope: "own-account",

@@ -116,18 +116,16 @@ try {
   await admin.getByRole("button", { name: "Submit registration" }).click();
   await expect(admin.getByText("Check your email", { exact: true })).toBeVisible();
   await verifyMail(admin, adminEmail, "Confirm your ");
-  await expect(admin.getByRole("heading", { name: "Access status" })).toBeVisible();
-  await expect(admin.getByText("Awaiting approval", { exact: true })).toBeVisible();
+  await expect(admin).toHaveURL(/\/app\/projects$/);
+  await expect(admin.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  const adminCompanies = admin.locator('select[name="companyId"] option:not([disabled])');
+  await expect(adminCompanies).toHaveCount(1);
+  await expect(adminCompanies).toHaveText(companyName);
   await denied(admin, "/owner");
-  console.log("PASS verified company signup and pending workspace");
+  console.log("PASS verified company signup opens the new customer’s own workspace");
 
   await signIn(owner, ownerEmail, ownerPassword);
   await expect(owner).toHaveURL(/\/owner$/);
-  const companyQueue = owner.getByRole("row").filter({ hasText: companyName }).filter({ has: owner.getByRole("link", { name: "Review registration" }) });
-  await companyQueue.getByRole("link", { name: "Review registration" }).click();
-  await expect(owner.getByRole("table", { name: "Company registration details" })).toContainText("1 Fictional Review Road, Chatham");
-  await owner.getByRole("button", { name: "Approve registration" }).click();
-  await expect(owner).toHaveURL(/\/owner\/registrations\/[^/?]+\?result=saved$/);
 
   await admin.goto(base + "/app");
   await expect(admin).toHaveURL(/\/app\/projects$/);
@@ -138,7 +136,7 @@ try {
   const projectPath = new URL(admin.url()).pathname.replace(/\/manage$/, "");
   await admin.getByRole("button", { name: "Activate development subscription" }).click();
   await expect(admin.getByRole("button", { name: "Renew development subscription" })).toBeVisible();
-  console.log("PASS owner approval, company project creation and development billing");
+  console.log("PASS company project creation and development billing");
 
   const inviteUrl = await createEmployeeInvitation(admin, "traffic_marshal");
   await employee.goto(inviteUrl);

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieOptions, supabaseConfig } from "@/lib/saas/config";
-import { isRegistrationReview, isRegistrationReviewRoute, registrationReviewStatusPath } from "@/lib/saas/guided-review";
+import { isRegistrationReview, isRegistrationReviewRoute, registrationReviewWorkspacePath } from "@/lib/saas/guided-review";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -11,7 +11,7 @@ export async function proxy(request: NextRequest) {
       return new NextResponse("This step is locked.", { status: 403, headers });
     }
     if (!isRegistrationReviewRoute(pathname)) {
-      const destination = pathname === "/" || pathname === "/login" ? "/register" : registrationReviewStatusPath;
+      const destination = pathname === "/" || pathname === "/login" ? "/register" : registrationReviewWorkspacePath;
       return NextResponse.redirect(new URL(destination, request.url), { headers });
     }
     return NextResponse.next({ request, headers });

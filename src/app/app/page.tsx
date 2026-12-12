@@ -4,17 +4,16 @@ import { Badge, Card, PageTitle } from "@/components/ui";
 import { requireUser } from "@/lib/saas/access";
 import { signOut } from "@/lib/saas/auth-actions";
 import { roleLabel } from "@/lib/saas/forms";
-import { isRegistrationReview } from "@/lib/saas/guided-review";
+import { isRegistrationReview, registrationReviewWorkspacePath } from "@/lib/saas/guided-review";
 import { projectResources } from "@/lib/saas/project-nav";
 import { AccessStatus } from "./_access-status";
-import { GuidedAccessStatus } from "./_guided-access-status";
 
 const statuses: Record<string, string> = {
   pending: "Awaiting approval", action_required: "Action required", rejected: "Rejected", revoked: "Access revoked", approved: "Approved",
 };
 
 export default async function WorkspaceEntry() {
-  if (isRegistrationReview()) return <GuidedAccessStatus />;
+  if (isRegistrationReview()) redirect(registrationReviewWorkspacePath);
   const { client, user } = await requireUser();
   const [owner, companies, memberships] = await Promise.all([
     client.rpc("is_platform_owner"),

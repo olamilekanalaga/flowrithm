@@ -26,9 +26,9 @@ export default async function Register({ searchParams }: { searchParams: Promise
   </>;
 
   return <AuthScreen title="Register your company" footer={footer}>
-    {query.sent && !session ? <Notice title="Check your email" tone="positive">Confirm your email to submit your company for review.</Notice> : <>
+    {query.sent && !session ? <Notice title="Check your email" tone="positive">Confirm your email to open your company workspace.</Notice> : <>
       {!supabaseConfig() && <Notice title="Authentication is awaiting configuration." tone="warning" />}
-      {query.error && <Notice title="Registration could not be submitted." tone="negative">Check the details or review your existing application.</Notice>}
+      {query.error && <Notice title="Registration could not be submitted." tone="negative">Check the company details and try again.</Notice>}
       <form action={session ? submitCompanyRegistration : registerCompanyAccount} className="stack">
         <Field label="Registered company name"><input name="company_name" autoComplete="organization" minLength={2} maxLength={160} defaultValue={typeof draft?.name === "string" ? draft.name : ""} required /></Field>
         <div className={`${styles.paired} ${styles.withHint}`}>

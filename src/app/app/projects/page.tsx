@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { MetricCards } from "@/components/ui";
-import { RecordsBarChart } from "@/components/records-charts";
 import { requireUser } from "@/lib/saas/access";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { dateLabel, Feedback, LinkButton, Panel, Records, Status, Warning } from "@/app/owner/_ui";
+import { GuidedProjects } from "./_guided-projects";
+import { ProjectsWorkspace } from "./_projects-workspace";
 import { createProject } from "./actions";
 
 type Project = { id: string; company_id: string; name: string; location: string; status: string; created_at: string };
@@ -16,6 +17,7 @@ const results = {
 export default async function ProjectsPage({ searchParams }: {
   searchParams: Promise<{ result?: string | string[] }>;
 }) {
+  if (isRegistrationReview()) return <GuidedProjects />;
   const { client, user } = await requireUser();
   const { result } = await searchParams;
   const [projectResponse, companyRoles, projectRoles, registrationResponse] = await Promise.all([
@@ -41,42 +43,23 @@ export default async function ProjectsPage({ searchParams }: {
     .map(([status, value]) => ({ label: status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " "), value }));
 
   return (
-    <main className="site-container">
-      <header className="page-heading">
-        <h1>Projects</h1>
-        {managedCompanies.length > 0 && (
-          <div className="actions">
-            <LinkButton href="/app/billing">Billing</LinkButton>
-            <LinkButton href="/app/projects/daily-intelligence">Daily Intelligence</LinkButton>
-            <LinkButton href="/app/projects/reports">Company reports</LinkButton>
-            <LinkButton href="/app/finance">Finance</LinkButton>
-          </div>
-        )}
-      </header>
-      <Feedback value={result} messages={results} />
-      {!projectResponse.error && <MetricCards label="Workspace overview" items={[
-        { label: "Listed projects", value: projects.length },
-        { label: "Active projects in this list", value: projectStatuses.get("active") ?? 0 },
-        { label: "Managed companies", value: managedCompanies.length },
-      ]} />}
-      {statusChart.length > 0 && <RecordsBarChart title="Listed projects by status" data={statusChart} />}
-      <Panel title="Project workspaces">
-        {projectResponse.error ? <Warning /> : <Records
-          caption="Accessible projects"
-          columns={["Project", "Company", "Location", "Status", "Created", "Administration"]}
-          rows={projects.map((project) => ({ id: project.id, cells: [
-            <Link key="project" href={`/app/projects/${project.id}`}>{project.name}</Link>,
-            companiesById.get(project.company_id) ?? "—",
-            project.location,
-            <Status key="status" value={project.status} />,
-            dateLabel(project.created_at),
-            managedCompanyIds.has(project.company_id) || managedProjectIds.has(project.id)
-              ? <Link key="manage" href={`/app/projects/${project.id}/manage`}>Manage project</Link>
-              : "—",
-          ] }))}
-          empty="No project workspaces are available to this account."
-        />}
-      </Panel>
+    <ProjectsWorkspace actions={managedCompanies.length > 0 && <>
+      <LinkButton href="/app/billing">Billing</LinkButton>
+      <LinkButton href="/app/projects/daily-intelligence">Daily Intelligence</LinkButton>
+      <LinkButton href="/app/projects/reports">Company reports</LinkButton>
+      <LinkButton href="/app/finance">Finance</LinkButton>
+    </>} feedback={<Feedback value={result} messages={results} />}
+    rows={projects.map((project) => ({ id: project.id, cells: [
+      <Link key="project" href={`/app/projects/${project.id}`}>{project.name}</Link>,
+      companiesById.get(project.company_id) ?? "—",
+      project.location,
+      <Status key="status" value={project.status} />,
+      dateLabel(project.created_at),
+      managedCompanyIds.has(project.company_id) || managedProjectIds.has(project.id)
+        ? <Link key="manage" href={`/app/projects/${project.id}/manage`}>Manage project</Link>
+        : "—",
+    ] }))} loadError={Boolean(projectResponse.error)} activeProjectCount={projectStatuses.get("active") ?? 0}
+    managedCompanyCount={managedCompanies.length} statusChart={statusChart}>
       {(companyRoles.error || projectRoles.error || companiesResponse.error) && <Warning message="Some project permissions or company names could not be loaded." />}
       {managedCompanies.length > 0 ? (
         <Panel title="Create a project">
@@ -103,6 +86,6 @@ export default async function ProjectsPage({ searchParams }: {
           </Panel>
         ) : <div className="actions"><LinkButton href="/register">Register a company</LinkButton></div>
       )}
-    </main>
+    </ProjectsWorkspace>
   );
 }
