@@ -79,7 +79,7 @@ try {
   await expect(page.getByRole("status").filter({ hasText: /preferences saved/i })).toBeVisible();
   await page.getByRole("link", { name: "Notifications", exact: true }).last().click();
   await expect(page.getByText("Action reminders are off", { exact: true })).toBeVisible();
-  await expect(page.getByText("weekly report preference saved", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Report delivery", exact: true }).getByRole("cell", { name: "weekly", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Open reports", exact: true }).click();
   await expect(valueOf("Vehicle arrivals")).toHaveText("4");
 

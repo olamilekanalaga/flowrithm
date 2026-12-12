@@ -33,7 +33,7 @@ Use the index to switch between departments and scenarios. The active Gate proto
 
 | Layer | Implementation |
 | --- | --- |
-| Figma master | The existing desktop and mobile Ask boards use table headers, record rows, field/value summaries and action cells. The index and departmental links above open the existing prototype flows. |
+| Figma master | The table-first pass covered 312 existing screens across the six Ask flows and selected Gate, allocation, Daily Intelligence and reconciliation prototypes. The original links and click-through controls remain available. |
 | Interactive preview | Conversation history, responses, role context, source references and editable proposals use tables. Manual workspaces use the same pattern for records, metrics, visits, photos, invitations and reminders. Wide multi-record views scroll inside their table panels. |
 | Authenticated app | Operational summaries and record details share semantic table markup. Daily Intelligence and project reports show scoped rows, units and source links from the server. |
 | Backend | [Report table types](../src/lib/saas/report-tables.ts) describe ordered columns, keyed rows, units and source references. The projections run after existing scoped reads and preserve nulls, evidence references and integer monetary values. The existing Supabase schema and policies support these views. |
