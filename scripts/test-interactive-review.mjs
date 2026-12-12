@@ -144,7 +144,9 @@ try {
     await expect(page.getByRole("heading", { name: "Ask Flowgrithm", exact: true })).toHaveCount(1);
     await expect(page.getByRole("table", { name: "Workspace context" }).getByRole("columnheader", { name: "Scope" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Conversation transcript" }).getByRole("columnheader", { name: "Speaker" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Suggested Flowgrithm questions" })).toBeVisible();
+    const questions = page.getByRole("table", { name: "Suggested Flowgrithm questions" });
+    if (!await questions.isVisible()) await page.locator("summary").getByText("Suggested questions", { exact: true }).click();
+    await expect(questions).toBeVisible();
     const widths = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     assert.ok(widths[0] <= widths[1], role + " layout should not overflow on mobile");
     const menu = page.getByRole("button", { name: "Open review navigation" });
@@ -179,7 +181,7 @@ try {
   await page.goto(examplePath("owner", "subscriptions"));
   const subscriptions = page.getByRole("table", { name: "Platform subscriptions", exact: true });
   for (const [label, tone] of [["Active", "positive"], ["Expiring", "warning"], ["Payment failed", "negative"], ["Cancelled", "neutral"]]) {
-    const pill = subscriptions.locator(".badge-" + tone).getByText(label, { exact: true }).first();
+    const pill = subscriptions.locator(".badge-" + tone).filter({ hasText: new RegExp("^" + label + "$") }).first();
     await expect(pill).toBeVisible();
     const bounds = await pill.boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320, label + " pill fits without scrolling at 320px");
