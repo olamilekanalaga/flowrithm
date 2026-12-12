@@ -79,7 +79,7 @@ try {
   await admin.getByLabel(/^Password/).fill(password);
   await admin.getByRole("button", { name: "Submit registration" }).click();
   await expect(admin.getByText("Check your email", { exact: true })).toBeVisible();
-  await verifyMail(admin, adminEmail, "Confirm your SiteFlow account");
+  await verifyMail(admin, adminEmail, "Confirm your ");
   await expect(admin.getByRole("heading", { name: "Access status" })).toBeVisible();
   await expect(admin.getByText("Awaiting approval", { exact: true })).toBeVisible();
   await denied(admin, "/owner");
@@ -117,7 +117,7 @@ try {
   await employee.getByLabel("Requested role").selectOption("supervisor");
   await employee.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(employee.getByText("Check your email", { exact: true })).toBeVisible();
-  await verifyMail(employee, employeeEmail, "Confirm your SiteFlow account");
+  await verifyMail(employee, employeeEmail, "Confirm your ");
   await expect(employee.getByText("Awaiting approval", { exact: true })).toBeVisible();
   await denied(employee, projectPath + "/gate");
   console.log("PASS verified, project-bound employee application remains pending");
@@ -148,7 +148,7 @@ try {
   await employee.goto(base + "/forgot-password");
   await employee.getByLabel("Email", { exact: true }).fill(employeeEmail);
   await employee.getByRole("button", { name: "Send reset link" }).click();
-  await verifyMail(employee, employeeEmail, "Reset your SiteFlow password");
+  await verifyMail(employee, employeeEmail, "Reset your ");
   await expect(employee).toHaveURL(/\/reset-password$/);
   await employee.getByLabel(/^New password/).fill(newPassword);
   await employee.getByLabel("Confirm password", { exact: true }).fill(newPassword);

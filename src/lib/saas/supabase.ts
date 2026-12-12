@@ -6,7 +6,7 @@ import { sessionCookieOptions, supabaseConfig } from "./config";
 
 export async function serverClient() {
   const config = supabaseConfig();
-  if (!config) throw new Error("SiteFlow has no configured Supabase connection.");
+  if (!config) throw new Error("Flowgrithm has no configured Supabase connection.");
   const jar = await cookies();
 
   return createServerClient(config.url, config.key, {

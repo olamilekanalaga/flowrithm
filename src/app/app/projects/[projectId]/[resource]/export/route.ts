@@ -15,7 +15,7 @@ export async function GET(_request: Request, context: {
     return new Response(operationalCsv(rows, resource), {
       headers: {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": 'attachment; filename="siteflow-' + resource + '.csv"',
+        "Content-Disposition": 'attachment; filename="flowgrithm-' + resource + '.csv"',
         "Content-Type": "text/csv; charset=utf-8",
         "X-Content-Type-Options": "nosniff",
       },

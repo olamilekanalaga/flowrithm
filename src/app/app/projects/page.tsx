@@ -40,6 +40,7 @@ export default async function ProjectsPage({ searchParams }: {
         <h1>Projects</h1>
         {managedCompanies.length > 0 && (
           <div className="actions">
+            <LinkButton href="/app/billing">Billing</LinkButton>
             <LinkButton href="/app/projects/reports">Company reports</LinkButton>
             <LinkButton href="/app/projects/compliance">Employment settings</LinkButton>
           </div>

@@ -1,0 +1,75 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.fullWidth {
+  grid-column: 1 / -1;
+}
+
+.trap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.optional,
+.formPrivacy {
+  color: #595959;
+  font-size: 0.875rem;
+}
+
+.formPrivacy a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.error {
+  color: #a02b26;
+}
+
+.calculatorRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.calculatorTotal {
+  width: 100%;
+  border-top: 1px solid #dedede;
+  padding-top: 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.calculatorTotal strong {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.15;
+  margin-block: 8px;
+}
+
+.planList {
+  list-style: disc;
+  margin: 16px 0 22px;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .fields,
+  .calculatorRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

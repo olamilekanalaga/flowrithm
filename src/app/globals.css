@@ -210,9 +210,9 @@ body:has(.workspace-drawer[open]) { overflow: hidden; }
   background: var(--paper);
 }
 .brand-splash-overlay { position: fixed; inset: 0; z-index: 50; }
-.brand-splash-logo { display: block; width: min(76vw, 260px); height: auto; }
+.brand-splash-lockup { display: flex; align-items: center; gap: 4px; color: #08243e; font-size: clamp(26px, 7vw, 36px); font-weight: 700; letter-spacing: -.04em; }
 @media (prefers-reduced-motion: no-preference) {
-  .brand-splash-logo { animation: brand-splash-in 220ms ease-out both; }
+  .brand-splash-lockup { animation: brand-splash-in 220ms ease-out both; }
 }
 @keyframes brand-splash-in {
   from { opacity: 0; }

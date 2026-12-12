@@ -41,24 +41,14 @@ export async function markPlatformNoticeRead(form: FormData) {
   redirect("/owner#notifications");
 }
 
-export async function endPlatformSubscription(form: FormData) {
+export async function reviewBillingRequest(form: FormData) {
   const { client } = await requireOwner();
-  const projectId = uuid(form.get("projectId"));
-  const operation = form.get("operation");
-  if (!projectId || (operation !== "schedule" && operation !== "end")) redirect("/owner?result=invalid#subscriptions");
-
-  const { error } = await client.rpc("end_demo_subscription", {
-    p_project_id: projectId,
-    p_cancel_at_period_end: operation === "schedule",
-  });
-  if (error) {
-    const reason = error.code === "55000" && error.message === "Manual demo billing is disabled for this database."
-      ? "billing-disabled" : "subscription-failed";
-    redirect(`/owner?result=${reason}#subscriptions`);
-  }
+  const requestId = uuid(form.get("requestId"));
+  if (!requestId) redirect("/owner?result=invalid#billing");
+  const { error } = await client.rpc("review_company_billing_request", { p_request_id: requestId });
+  if (error) redirect("/owner?result=billing-review-failed#billing");
 
   revalidatePath("/owner");
-  revalidatePath(`/app/projects/${projectId}`);
-  revalidatePath(`/app/projects/${projectId}/manage`);
-  redirect("/owner?result=subscription-saved#subscriptions");
+  revalidatePath("/app/billing");
+  redirect("/owner?result=billing-reviewed#billing");
 }

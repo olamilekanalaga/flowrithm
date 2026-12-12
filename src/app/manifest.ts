@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Flowgrithm",
     short_name: "Flowgrithm",
     description: "Construction operations and project reconciliation.",
-    start_url: "/",
+    start_url: "/login",
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",

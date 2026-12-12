@@ -11,7 +11,7 @@ export function appOrigin() {
     ?? (process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL : "http://localhost:3000");
   const url = new URL(configured);
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
-    throw new Error("The SiteFlow URL must use HTTPS.");
+    throw new Error("The Flowgrithm URL must use HTTPS.");
   }
   return url.origin;
 }
