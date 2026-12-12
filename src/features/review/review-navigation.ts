@@ -16,6 +16,7 @@ type ReviewNavItem = { view: ReviewView; label: string };
 const ownerNavigation: ReviewNavItem[] = [
   { view: "overview", label: "Overview" },
   { view: "daily-intelligence", label: "Daily Intelligence" },
+  { view: "ask", label: "Ask Flowgrithm" },
   { view: "work", label: "Companies" },
   { view: "subscriptions", label: "Subscriptions" },
   { view: "revenue", label: "Revenue" },
@@ -25,7 +26,6 @@ const ownerNavigation: ReviewNavItem[] = [
   { view: "ai-infrastructure", label: "AI Infrastructure" },
   { view: "security", label: "Security & Diagnostics" },
   { view: "notifications", label: "Notifications" },
-  { view: "ask", label: "Ask Flowgrithm" },
   { view: "settings", label: "Settings" },
 ];
 
@@ -38,10 +38,10 @@ export function reviewNavigation(role: ReviewRole): ReviewNavItem[] {
   return [
     { view: "overview", label: "Overview" },
     { view: "daily-intelligence", label: "Daily Intelligence" },
+    { view: "ask", label: "Ask Flowgrithm" },
     { view: "my-activity", label: "My Activity" },
     { view: "work", label: reviewRoles[role].work },
     ...(role === "gate" ? [{ view: "allocations" as const, label: "Allocations" }] : []),
-    { view: "ask", label: "Ask Flowgrithm" },
     { view: "ai-usage", label: role === "company" ? "AI access and usage" : "My AI usage" },
     ...(role === "company" ? [{ view: "plans" as const, label: "Plans" }] : []),
     { view: "notifications", label: "Notifications" },

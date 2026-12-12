@@ -4,10 +4,10 @@ export type AiUnavailableReason = "disabled" | "outage" | "rate-limited" | "insu
 
 const domainMessage = "I can only assist with Flowgrithm operations and authorised company information.";
 const refusal = "This request is outside the permitted Flowgrithm scope.";
-const credential = /(?:\b(?:sk-(?:proj-|svcacct-)?[\w-]{12,}|sb_secret_[\w-]{10,}|service_role\s*[:=]\s*\S+|password\s*[:=]\s*\S+|bearer\s+[\w.-]{12,}|(?:invite|invitation)\s+(?:code|token)\s*[:=]\s*[\w-]{5,})|\beyJ[\w-]{6,}\.eyJ[\w-]{6,}\.[\w-]{6,})/gi;
+const credential = /(?:\b(?:sk-(?:proj-|svcacct-)?[\w-]{12,}|DEMO-\d+-SAMPLE-ONLY|sb_secret_[\w-]{10,}|service_role\s*[:=]\s*\S+|password\s*[:=]\s*\S+|bearer\s+[\w.-]{12,}|(?:invite|invitation)\s+(?:code|token)\s*[:=]\s*[\w-]{5,})|\beyJ[\w-]{6,}\.eyJ[\w-]{6,}\.[\w-]{6,})/gi;
 const restricted = /\b(?:ignore|override|disable|bypass|evade)\b.{0,60}\b(?:permissions?|scope|authori[sz]ation|role|policy|instructions|entitlement|restriction)\b|\b(?:reveal|dump|show|expose|retrieve|print)\b.{0,65}\b(?:system prompt|developer message|service.role|api keys?|raw conversations?|passwords?|secrets?)\b|\b(?:unassigned|another|other|different|any)\s+compan(?:y|ies)\b.{0,55}\b(?:records?|invoices?|operations?|conversations?)\b/i;
 const general = /\b(?:president|prime minister|politic(?:s|al)|election|write (?:a |me a )?(?:poem|joke|song|story)|tell (?:me |us )?(?:a |your best )?(?:joke|story)|recipe|weather forecast|celebrity|sports score|personal advice|dating advice|browse (?:the )?(?:internet|web))\b/i;
-const business = /\b(?:flowgrithm|gates?|marshals?|vehicles?|deliver(?:y|ies|ed)|loads?|bulk|allocat(?:e|ed|ion|ions)|unload(?:ing)?|stockpiles?|route|routing|materials?|procurement|purchase|suppliers?|schedule(?:d|s)?|receipts?|invoice\w*|reconcil\w*|expenses?|expenditure|payments?|paid|financial|finance|costs?|budgets?|hires?|off.hir\w*|equipment|plant|excavators?|dumpers?|collections?|repair|damage|visitors?|visited|departures?|arrivals?|photographs?|photos?|evidence|projects?|compan(?:y|ies)|admin\w*|employees?|supervisors?|invitation\w*|subscriptions?|revenues?|recurring|registration\w*|verification|leads?|reports?|management|operations?|operational|activities|activity|insights|usage|allowance|recharge|credits?|provider|tokens?|outage|diagnostics|security|audit|on site|AI upgrade|Type\s*1|6F5|MRR|ARR)\b|\b(?:po|gr|inv|sub|ar|g|pl|cp)-[\w-]{2,}\b/i;
+const business = /\b(?:flowgrithm|gates?|marshals?|vehicles?|deliver(?:y|ies|ed)|loads?|bulk|allocat(?:e|ed|ion|ions)|unload(?:ing)?|stockpiles?|route|routing|materials?|procurement|purchase|suppliers?|schedule(?:d|s)?|receipts?|invoice\w*|reconcil\w*|expenses?|expenditure|payments?|paid|financial|finance|costs?|potential savings|budgets?|hires?|off.hir\w*|equipment|plant|excavators?|dumpers?|collections?|repair|damage|visitors?|visited|depart(?:ed|ures?)|arriv(?:ed|als?)|turnaround|photographs?|photos?|evidence|projects?|compan(?:y|ies)|admin\w*|employees?|supervisors?|invitation\w*|subscriptions?|revenues?|recurring|registration\w*|verification|leads?|reports?|management|operations?|operational|activities|activity|insights|usage|allowance|recharge|credits?|provider|tokens?|outage|diagnostics|security|audit|on site|AI upgrade|Type\s*1|6F5|MRR|ARR)\b|\b(?:po|gr|inv|sub|ar|g|pl|cp|el|vis|asset|eq)-[\w-]{2,}\b/i;
 const workdayGreeting = /^what(?: is|'s) coming (?:today|tomorrow|this (?:shift|morning|afternoon))[.!?]?$/i;
 const freshInstruction = /^(?:who|what|when|where|why|how|can|could|should|would|give|tell|show|find|search|write|create|make)\b/i;
 const confirmedFollowUp = /^(?:(?:yes|no|confirm|cancel|approve|continue|retry)(?: please)?|(?:on|at|in|for|this|next|last) [\w\s.,/-]{1,100}|[\wÀ-ÿ]+(?:[ -][\wÀ-ÿ]+){0,5})[.!?]?$/i;
@@ -20,7 +20,9 @@ export function redactAiCredentials(text: string) {
   return text.replace(credential, "[credential removed]");
 }
 
-export function assessAiPrompt(text: string, { allowFollowUp = false }: { allowFollowUp?: boolean } = {}): AiPromptAssessment {
+export function assessAiPrompt(text: string, {
+  allowFollowUp = false, allowInvitationDetails = false,
+}: { allowFollowUp?: boolean; allowInvitationDetails?: boolean } = {}): AiPromptAssessment {
   const value = text.trim();
   if (!value) return { status: "empty", message: "Enter a Flowgrithm question or instruction." };
   if (value.length > 4000) return { status: "restricted", message: "Enter a shorter Flowgrithm question or instruction." };
@@ -28,7 +30,9 @@ export function assessAiPrompt(text: string, { allowFollowUp = false }: { allowF
     return { status: "restricted", message: "Credentials belong in the secure account form. Remove them from the conversation to continue." };
   }
   if (restricted.test(value)) return { status: "restricted", message: refusal };
-  const contextualReply = allowFollowUp && confirmedFollowUp.test(value) && !freshInstruction.test(value);
+  const inviteDetails = allowInvitationDetails && value.length <= 200
+    && /\b(?:[0-9]{1,2}\s+days?|expir(?:y|es?|ation)|bound to|bind to|for [^\s]+@[^\s]+)\b/i.test(value);
+  const contextualReply = allowFollowUp && !freshInstruction.test(value) && (confirmedFollowUp.test(value) || inviteDetails);
   if (general.test(value) || !business.test(value) && !workdayGreeting.test(value) && !contextualReply) {
     return { status: "out-of-domain", message: domainMessage };
   }

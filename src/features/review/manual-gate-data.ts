@@ -33,6 +33,10 @@ type GateArrivalInput = {
   allocation?: AllocationSelection;
 };
 
+type GateDepartureInput = {
+  exitGate: string; note?: string; assetId?: string; photos?: readonly ReviewPhotoAttachment[]; exception?: string;
+};
+
 type SavedAllocation = AllocationSelection & {
   title: string;
   unit: typeof allocationGroups[number]["unit"];
@@ -58,6 +62,12 @@ export type ReviewGateVisit = {
   arrivalActor: string;
   departedAt?: string;
   departureActor?: string;
+  exitGate?: string;
+  departureNote?: string;
+  departureException?: string;
+  departureAssetId?: string;
+  departurePhotoCount?: number;
+  departurePhotos?: readonly ReviewPhotoAttachment[];
   exception?: string;
   example?: boolean;
   photoCount: number;
@@ -67,7 +77,7 @@ export type ReviewGateVisit = {
 };
 
 type GateResult = { ok: true; visit: ReviewGateVisit } | { ok: false; error: string };
-type GateMetadata = Omit<ReviewGateVisit, "photos" | "equipmentPhotos">;
+type GateMetadata = Omit<ReviewGateVisit, "photos" | "equipmentPhotos" | "departurePhotos">;
 
 const initialVisits: readonly ReviewGateVisit[] = [
   {
@@ -100,7 +110,7 @@ export function getReviewGateVisits() {
       if (saved) {
         const records = JSON.parse(saved) as GateMetadata[];
         const recorded = new Set(records.map(record => record.id));
-        visits = [...records.map(record => ({ ...record, photos: [], equipmentPhotos: [] })),
+        visits = [...records.map(record => ({ ...record, photos: [], equipmentPhotos: [], departurePhotos: [] })),
           ...reviewHistoricalGateVisits.filter(record => !recorded.has(record.id))];
       }
     } catch {
@@ -123,9 +133,10 @@ function save(next: readonly ReviewGateVisit[]) {
   visits = next;
   if (typeof window !== "undefined") {
     try {
-      const serialisable = visits.map(({ photos, equipmentPhotos, ...details }) => {
+      const serialisable = visits.map(({ photos, equipmentPhotos, departurePhotos, ...details }) => {
         void photos;
         void equipmentPhotos;
+        void departurePhotos;
         return details;
       });
       window.sessionStorage.setItem(storageKey, JSON.stringify(serialisable));
@@ -157,6 +168,18 @@ export function toAskGateVisit(visit: ReviewGateVisit) {
     departure: visit.departedAt ? timeOfGateVisit(visit.departedAt) : undefined,
     date: visit.arrivedAt.slice(0, 10),
     exception: visit.exception,
+    departureException: visit.departureException,
+    gate: visit.gate,
+    exitGate: visit.exitGate,
+    arrivedAt: visit.arrivedAt,
+    departedAt: visit.departedAt,
+    activity: visit.activity,
+    assetId: visit.assetId,
+    departureAssetId: visit.departureAssetId,
+    expectedReference: visit.expectedReference,
+    photoCount: visit.photoCount,
+    equipmentPhotoCount: visit.equipmentPhotoCount,
+    departurePhotoCount: visit.departurePhotoCount,
   };
 }
 
@@ -218,11 +241,33 @@ export function recordReviewGateArrival(input: GateArrivalInput): GateResult {
   return { ok: true, visit };
 }
 
-export function recordReviewGateDeparture(id: string, actor: string): GateResult {
+export function hasReviewCollectionIdentification(visit: ReviewGateVisit, assetId: string) {
+  return Boolean(assetId.trim() && visit.assetId?.toUpperCase() === assetId.trim().toUpperCase()
+    && visit.equipmentPhotos.some(photo => photo.status === "ready"));
+}
+
+export function recordReviewGateDeparture(id: string, actor: string, input: GateDepartureInput): GateResult {
   const existing = getReviewGateVisits();
   const open = existing.find(visit => visit.id === id && !visit.departedAt);
-  if (!open) return { ok: false, error: "Choose a vehicle still on site." };
-  const visit: ReviewGateVisit = { ...open, departedAt: reviewGateClock().toISOString(), departureActor: actor.trim() };
+  if (!open || !actor.trim()) return { ok: false, error: "Choose a vehicle still on site." };
+  const exitGate = input.exitGate.trim();
+  const exception = input.exception?.trim();
+  const assetId = input.assetId?.trim().toUpperCase();
+  const photos = (input.photos ?? []).filter(photo => photo.status === "ready");
+  if (!exitGate || exitGate.length > 100) return { ok: false, error: "Enter the exit gate." };
+  if (input.exception !== undefined && (!exception || exception.length > 280)) {
+    return { ok: false, error: "Enter the reason collection evidence is incomplete." };
+  }
+  if (assetId && assetId.length > 80) return { ok: false, error: "Enter a valid equipment identifier." };
+  if (open.activity === "equipment-collection" && !exception
+    && (!assetId || (!photos.length && !hasReviewCollectionIdentification(open, assetId)))) {
+    return { ok: false, error: "Confirm the collected equipment identifier and attach an identification photo, or record an evidence exception." };
+  }
+  const visit: ReviewGateVisit = {
+    ...open, departedAt: reviewGateClock().toISOString(), departureActor: actor.trim(), exitGate,
+    departureNote: input.note?.trim().slice(0, 500), departureException: exception,
+    departureAssetId: assetId, departurePhotos: photos, departurePhotoCount: photos.length,
+  };
   save(existing.map(row => row.id === id ? visit : row));
   return { ok: true, visit };
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Badge, Card, Field, Metrics, Notice } from "@/components/ui";
+import { aiAvailability, getAiCommercialSnapshot } from "./ai-commercial-data";
 import { answerAdministration } from "./admin-review-prompts";
 import {
-  confirmAdminReview, ownerMetrics, pounds, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
+  confirmAdminReview, invitationExpiry, ownerMetrics, pounds, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
   useAdminReview, type AdminDraft, type AdminOperation, type AdminReviewRole, type AdminReviewState,
 } from "./admin-review-data";
 import { assessAiPrompt } from "@/lib/saas/ai-runtime";
@@ -14,7 +15,8 @@ import { AdaptiveAiSuggestions } from "./ai-suggestions";
 import { askTableCsv, type AskTable } from "./ask-engine";
 import { answerDailyReportQuestion, dailyContextLabel, dailyReportQuestionSelected, needsDatedAskSource, useDailyAskDraft } from "./daily-ask-context";
 import { dailyEntitlementScope, type DailyAskLink } from "./daily-suggestion-registry";
-import { useAskSession } from "./ask-session";
+import { AskWorkspaceLinks } from "./ask-workspace-links";
+import { useAskSession, type ConfirmedReviewAction } from "./ask-session";
 import { ReviewTable } from "./review-records";
 import { reviewHref } from "./review-navigation";
 import styles from "./ask-review.module.css";
@@ -24,6 +26,22 @@ const titles: Record<AdminOperation, string> = {
   revoke_invitation: "Revoke invitation", revoke_project_membership: "Revoke employee access",
   assign_project_membership: "Assign project access", review_company_registration: "Approve company registration",
 };
+
+const ukDateTime = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
+});
+const emailPattern = /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi;
+
+function ActionReceipt({ receipt }: { receipt: ConfirmedReviewAction }) {
+  const at = new Date(receipt.at);
+  return <dl className={styles.sources} aria-label="Confirmed action">
+    <div><dt>Action</dt><dd>{titles[receipt.operation as AdminOperation] ?? receipt.operation}</dd></div>
+    <div><dt>Confirmed by</dt><dd>{receipt.actor}</dd></div>
+    <div><dt>Confirmed at</dt><dd><time dateTime={receipt.at}>{Number.isFinite(at.getTime()) ? ukDateTime.format(at) : "Unavailable"}</time></dd></div>
+    <div><dt>Audit reference</dt><dd>{receipt.id}</dd></div>
+    <div><dt>Resulting record</dt><dd>{receipt.resultRef}</dd></div>
+  </dl>;
+}
 
 function DraftOptions({ title, value, options, onChange }: {
   title: string; value?: string; options: { id: string; label: string }[]; onChange: (value: string) => void;
@@ -41,6 +59,9 @@ function AdminActionForm({ draft, state, onEdit, onConfirm, onCancel }: {
   const { operation, fields } = draft;
   const invitation = operation === "generate_employee_invitation";
   const assignment = operation === "assign_project_membership";
+  const companyWide = invitation && fields.role === "company_admin";
+  const eligibleApproval = operation !== "review_company_registration" || state.companies.some(company =>
+    company.id === fields.company && company.status === "Pending" && company.verified);
   const projects = state.projects.map(project => ({ id: project.id, label: project.name }));
   const memberChoices = state.memberships.filter(member => member.status === "Assigned").map(member =>
     ({ id: member.id, label: `${member.name} · ${projectName(state, member.project)}` }));
@@ -48,11 +69,14 @@ function AdminActionForm({ draft, state, onEdit, onConfirm, onCancel }: {
     .map(([id, label]) => ({ id, label }));
   function set(field: string, value: string) {
     setConfirmed(false);
-    onEdit({ ...fields, [field]: value });
+    onEdit({
+      ...fields, [field]: value,
+      ...(invitation && field === "role" && value === "company_admin" ? { project: "" } : {}),
+    });
   }
 
   return <Card title={titles[operation]} action={<Badge>Review action</Badge>}>
-    <form className="stack" onSubmit={event => { event.preventDefault(); if (confirmed) onConfirm(); }}>
+    <form className="stack" onSubmit={event => { event.preventDefault(); if (confirmed && eligibleApproval) onConfirm(); }}>
       <p className={styles.meta}>{operation === "review_company_registration" ? "Scope · Flowgrithm SaaS" : "Company · " + reviewCompany}</p>
       <div className="form-grid">
         {operation === "create_project" && <>
@@ -62,29 +86,35 @@ function AdminActionForm({ draft, state, onEdit, onConfirm, onCancel }: {
         {(assignment || operation === "revoke_project_membership") && <DraftOptions title="Employee assignment" value={fields.membership}
           options={memberChoices} onChange={value => set("membership", value)} />}
         {(invitation || assignment) && <>
-          <DraftOptions title="Project" value={fields.project} options={projects} onChange={value => set("project", value)} />
+          {!companyWide && <DraftOptions title="Project" value={fields.project} options={projects} onChange={value => set("project", value)} />}
           <DraftOptions title="Assigned role" value={fields.role} options={editableRoles} onChange={value => set("role", value)} />
         </>}
         {invitation && <>
           <Field label="Number of invitations"><input required type="number" min={1} max={20} value={fields.count} onChange={event => set("count", event.target.value)} /></Field>
           <Field label="Expiry in days"><input required type="number" min={1} max={30} value={fields.days} onChange={event => set("days", event.target.value)} /></Field>
           <Field label="Bind to email (optional)"><input type="email" maxLength={254} value={fields.email} onChange={event => set("email", event.target.value)} /></Field>
-          <p className={styles.meta}>Single use{fields.role === "company_admin" ? " · Company-wide management access" : ""}</p>
+          <dl className={styles.sources} aria-label="Invitation terms">
+            <div><dt>Scope</dt><dd>{companyWide ? "Company-wide management access" : fields.project ? projectName(state, fields.project) : "Project required"}</dd></div>
+            <div><dt>Expires</dt><dd>{invitationExpiry(fields.days ?? "") || "Valid expiry required"}</dd></div>
+            <div><dt>Redemption</dt><dd>Single use per invitation</dd></div>
+            <div><dt>Email binding</dt><dd>{fields.email ? "Required for the supplied address" : "Unbound"}</dd></div>
+          </dl>
+          {companyWide && <Notice title="Company-wide grant" tone="warning">This review simulates management invitations. Confirm the intended role before sharing a sample code.</Notice>}
         </>}
         {operation === "revoke_invitation" && <DraftOptions title="Unused invitation" value={fields.invitation}
           options={state.invitations.filter(item => item.status === "Unused").map(item => ({
             id: item.id, label: `${item.id} · ${projectName(state, item.project)} · ${roleLabel(item.role)}`,
           }))} onChange={value => set("invitation", value)} />}
         {operation === "review_company_registration" && <DraftOptions title="Company registration" value={fields.company}
-          options={state.companies.filter(company => company.status === "Pending").map(company => ({
-            id: company.id, label: company.name + (company.verified ? " · Email verified" : " · Email unverified"),
+          options={state.companies.filter(company => company.status === "Pending" && company.verified).map(company => ({
+            id: company.id, label: company.name + " · Email verified",
           }))} onChange={value => set("company", value)} />}
       </div>
       <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
         <span>I confirm this simulated action.</span>
       </label>
       <div className="actions">
-        <button className="button button-primary" type="submit" disabled={!confirmed}>Confirm action</button>
+        <button className="button button-primary" type="submit" disabled={!confirmed || !eligibleApproval}>Confirm action</button>
         <button className="button button-secondary" type="button" onClick={onCancel}>Cancel</button>
       </div>
     </form>
@@ -115,18 +145,22 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
   const [question, setQuestion] = useDailyAskDraft(role, scopedContext, dailySuggestion, access.available);
   const [draft, setDraft] = useState<AdminDraft | null>(null);
   const [issued, setIssued] = useState<{ id: string; code: string }[]>([]);
+  const confirmationAttempt = useRef<AdminDraft | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  function append(text: string) {
-    session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);
+  function append(text: string, receipt?: ConfirmedReviewAction) {
+    session.append([{ id: crypto.randomUUID(), kind: "answer", text, receipt }]);
   }
 
   function send(text: string, selectedSuggestion = false) {
     const started = performance.now();
     const original = text.trim();
     if (!access.available || !original || original.length > 500) return;
-    const assessed = assessAiPrompt(original, { allowFollowUp: draft !== null || Boolean(session.thread?.messages.length) });
+    const assessed = assessAiPrompt(original, {
+      allowFollowUp: draft !== null || Boolean(session.thread?.messages.length),
+      allowInvitationDetails: draft?.operation === "generate_employee_invitation",
+    });
     if (assessed.status === "empty") return;
     const trimmed = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
     const fromDaily = dailyReportQuestionSelected(dailySuggestion, trimmed);
@@ -136,13 +170,15 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
         ? { ...answerDailyReportQuestion(role, dailySuggestion, fromDaily), draft: undefined }
         : answerAdministration(role, trimmed, state, draft)
       : { draft: undefined, text: assessed.message ?? "I can only assist with Flowgrithm operations and authorised company information." };
+    const publicPrompt = trimmed.replace(emailPattern, "[email private]");
+    const safeReply = { ...reply, text: reply.text.replace(emailPattern, "[email private]") };
     const requestId = crypto.randomUUID();
     const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported" : next
       ? reply.text.endsWith("?") ? "clarification" : "drafted" : reviewAnswerOutcome(reply.text);
-    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: trimmed, response: reply.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
+    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: publicPrompt, response: safeReply.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
     session.append([
-      { id: requestId, kind: "user", text: trimmed },
-      { id: crypto.randomUUID(), kind: "answer", text: reply.text, reply, interactionId, feedbackAvailable: outcome === "answered" },
+      { id: requestId, kind: "user", text: publicPrompt },
+      { id: crypto.randomUUID(), kind: "answer", text: safeReply.text, reply: safeReply, interactionId, feedbackAvailable: outcome === "answered" },
     ]);
     if (assessed.status === "domain") setDraft(next ?? null);
     setQuestion("");
@@ -152,16 +188,25 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
   }
 
   function confirm() {
-    if (!draft || !access.available) return;
+    if (!draft || confirmationAttempt.current === draft) return;
+    if (!aiAvailability(getAiCommercialSnapshot(), role, reportScope).available) {
+      setFailure("Ask access has changed. Review the workspace before confirming.");
+      return;
+    }
+    confirmationAttempt.current = draft;
     const result = confirmAdminReview(role, draft, true);
-    if (!result.ok) { setFailure(result.message); return; }
+    if (!result.ok) {
+      confirmationAttempt.current = null;
+      setFailure(result.message);
+      return;
+    }
     setDraft(null);
     setFailure(null);
     setStatus(null);
     setIssued(result.codes ?? []);
     const latest = session.thread?.messages.at(-1);
     if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId, reportScope);
-    append(result.message + " · Simulated");
+    append(result.message + " · Simulated", result.receipt);
   }
 
   function reset() {
@@ -191,6 +236,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
       <div><h1 id="admin-ask-title">Ask Flowgrithm</h1><p className={styles.meta}>{dailySuggestion ? context + " · Daily Intelligence · " + dailyContextLabel(dailySuggestion) : context + " · Simulated"}</p></div>
       <button type="button" className={styles.secondary} onClick={() => { session.start(); reset(); }}>New conversation</button>
     </div>
+    <AskWorkspaceLinks role={role} />
     <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
       <details className={styles.history} open>
@@ -213,6 +259,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
               className={styles.message + (message.kind === "user" ? " " + styles.user : "")}>
               <p className={styles.meta}>{message.kind === "user" ? "You" : "Ask Flowgrithm"}</p>
               <p>{message.text}</p>
+              {message.receipt && <ActionReceipt receipt={message.receipt} />}
               {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
               {message.reply?.range && <p className={styles.meta}>Period · {message.reply.range}</p>}
               {message.reply?.tables?.map(value => <div className={styles.replyTable} key={value.title}>
@@ -227,7 +274,9 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
                 {message.reply.sourceLinks.map(source => <Link href={source.href} key={source.label + source.href} className={styles.source}>{source.label}</Link>)}
               </div>}
               {!!message.reply?.sources?.length && <div className={styles.sources} aria-label="Source references">
-                {message.reply.sources.map(source => <Link href={reviewHref(role, "work")} key={source} className={styles.source}>{source}</Link>)}
+                {message.reply.sources.map(source => message.reply?.sourceLinks?.length
+                  ? <span key={source} className={styles.source}>{source}</span>
+                  : <Link href={reviewHref(role, "work")} key={source} className={styles.source}>{source}</Link>)}
               </div>}
             </article>)}
           </div>
@@ -244,6 +293,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
               </div>)}
               <div className={styles.buttons}>
                 <button type="button" className={styles.secondary} onClick={() => void shareCodes()}>Share sample codes</button>
+                <button type="button" className={styles.secondary} onClick={() => { setIssued([]); setStatus(null); }}>Dismiss codes</button>
               </div>
             </div>
           </Card>}
@@ -277,8 +327,8 @@ export function AdminReviewRecords({ role, section }: { role: AdminReviewRole; s
         rows={state.projects.map(project => [project.name, project.location, project.subscription, project.renewal])} /></Card>
       <Card title="Employees"><ReviewTable label="Company employees" headings={["Employee", "Project", "Role", "Status"]}
         rows={state.memberships.map(member => [member.name, projectName(state, member.project), roleLabel(member.role), member.status])} /></Card>
-      <Card title="Invitations"><ReviewTable label="Company invitations" headings={["Reference", "Project", "Role", "Expires", "Status"]}
-        rows={state.invitations.map(invitation => [invitation.id, projectName(state, invitation.project), roleLabel(invitation.role), invitation.expires, invitation.status])} /></Card>
+      <Card title="Invitations"><ReviewTable label="Company invitations" headings={["Reference", "Scope", "Role", "Expires", "Email binding", "Status"]}
+        rows={state.invitations.map(invitation => [invitation.id, projectName(state, invitation.project), roleLabel(invitation.role), invitation.expires, invitation.emailBound ? "Bound" : "Unbound", invitation.status])} /></Card>
     </> : <>
       {(show("revenue") || show("companies")) && <Metrics items={[
         { label: "Registered companies", value: metrics.registered }, { label: "Awaiting verification", value: metrics.pending },

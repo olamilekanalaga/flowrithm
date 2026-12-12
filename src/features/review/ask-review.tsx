@@ -5,15 +5,19 @@ import { useState } from "react";
 import { assessAiPrompt } from "@/lib/saas/ai-runtime";
 import { meterReviewConfirmation, meterReviewReply, ReviewAiUnavailable, ReviewAnswerFeedback, reviewAnswerOutcome, useReviewAiAccess } from "./ai-review-access";
 import { AdaptiveAiSuggestions } from "./ai-suggestions";
+import { AskWorkspaceLinks } from "./ask-workspace-links";
 import { AskAllocationProposal } from "./ask-allocation";
-import { answerAsk, askTableCsv, primaryProject, readAskDemo, type AskReply, type AskRole, type AskTable } from "./ask-engine";
+import { answerAsk, askTableCsv, isVisitorQuestion, primaryProject, readAskDemo, visitorNameFromPrompt, type AskReply, type AskRole, type AskTable } from "./ask-engine";
 import { AskGateDraft, getAskGateLoads } from "./ask-gate";
+import { AskVisitorDraft } from "./review-visitors";
+import { getReviewVisitorSummaries } from "./review-visitor-data";
 import { AskWorkDraft } from "./ask-work-draft";
+import { readConfirmedWork, workDraftDefinitions, workDraftRoles } from "./ask-work-data";
 import { answerDailyReportQuestion, dailyContextLabel, dailyReportQuestionSelected, needsDatedAskSource, useDailyAskDraft } from "./daily-ask-context";
 import { dailyEntitlementScope, type DailyAskLink } from "./daily-suggestion-registry";
 import { useAskSession, type AskMessage } from "./ask-session";
 import { allocationGroups, formatAllocationQuantity, getAllocationRoutes, getAllocationTotals, type AllocationReviewState, useAllocationReview } from "./bulk-allocation-data";
-import { getReviewGateVisits, toAskGateVisit } from "./manual-gate-data";
+import { getReviewGateVisits, reviewGateClock, toAskGateVisit } from "./manual-gate-data";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
 import { reviewHref, reviewRoles } from "./review-navigation";
 import styles from "./ask-review.module.css";
@@ -97,20 +101,33 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
   const [question, setQuestion] = useDailyAskDraft(role, scopedContext, dailySuggestion, access.available);
   const [attach, setAttach] = useState(false);
   const actor = reviewRoles[role].actor;
-  const photos = usePhotoAttachments({ actor, maxFiles: 3 });
+  const gateContext = role === "gate" && projectName === primaryProject && (!reportScope || reportScope === "alderbank-works");
+  const [visitorPrefill, setVisitorPrefill] = useState<{ messageId: string; name: string }>();
+  const photos = usePhotoAttachments({ actor, maxFiles: 3, clock: gateContext ? reviewGateClock : undefined });
   const messages = session.thread?.messages ?? [];
   const latest = messages.at(-1);
   const showComposerAttachments = attach && !(role === "gate" && latest?.reply?.draft);
 
   function say(text: string) {
+    setVisitorPrefill(undefined);
     if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId, reportScope);
-    session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);
+    const visit = gateContext ? text.match(/\bG-\d+\b/)?.[0] : undefined;
+    const visitor = gateContext ? text.match(/\bVIS-[A-Z0-9-]+\b/)?.[0] : undefined;
+    const sourceLinks = visit ? [{ label: visit, href: reviewHref("gate", "work") + "#" + visit }]
+      : visitor ? [{ label: "Visitor register", href: reviewHref("gate", "overview") + "#visitor-report-sources" }] : undefined;
+    session.append([{ id: crypto.randomUUID(), kind: "answer", text, ...(sourceLinks ? { reply: { text, sourceLinks } } : {}) }]);
   }
+  function cancelGateDraft() {
+    setVisitorPrefill(undefined);
+    photos.reset();
+    session.append([{ id: crypto.randomUUID(), kind: "answer", text: "Draft cancelled." }]);
+  }
+
   function ask(raw: string, selectedSuggestion = false) {
     const started = performance.now();
     const original = raw.trim();
     if (!access.available || !original || original.length > 500 || photos.busy) return;
-    const assessed = assessAiPrompt(original, { allowFollowUp: Boolean(latest?.reply?.draft || latest?.reply?.choices?.length) });
+    const assessed = assessAiPrompt(original, { allowFollowUp: Boolean(latest?.reply?.draft || latest?.reply?.visitorDraft || latest?.reply?.choices?.length) });
     if (assessed.status === "empty") return;
     const text = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
     const fromDaily = dailyReportQuestionSelected(dailySuggestion, text);
@@ -119,8 +136,10 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       ? answerDailyReportQuestion(role, dailySuggestion, fromDaily)
       : answerAsk(role, text, [], {
       ...readAskDemo,
+      work: readConfirmedWork(role),
       loads: () => allocation ? getAskGateLoads(allocation) : [],
-      visits: () => getReviewGateVisits().map(toAskGateVisit),
+      visits: () => role !== "gate" || gateContext ? getReviewGateVisits().map(toAskGateVisit) : [],
+      visitors: () => role === "site" || gateContext ? getReviewVisitorSummaries() : [],
       programme: () => allocation ? allocationGroups.filter(group => group.date === "2026-12-14").map(group => {
         const routes = getAllocationRoutes(allocation, group.id);
         const unallocated = getAllocationTotals(allocation, group).unallocated;
@@ -130,19 +149,25 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       }) : readAskDemo.programme(),
     }, projectName) : { text: assessed.message ?? "I can only assist with Flowgrithm operations and authorised company information." };
     const requestId = crypto.randomUUID();
+    const answerId = crypto.randomUUID();
+    const visitorQuestion = assessed.status === "domain" && isVisitorQuestion(text);
+    const safePrompt = !visitorQuestion ? text : response.visitorDraft?.mode === "visitor-arrival" ? "Register a visitor"
+      : response.visitorDraft?.mode === "visitor-departure" ? "Record visitor departure" : "Ask about the visitor register";
+    const visitorName = gateContext && response.visitorDraft?.mode === "visitor-arrival" ? visitorNameFromPrompt(text) : undefined;
+    setVisitorPrefill(visitorName ? { messageId: answerId, name: visitorName } : undefined);
     const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported"
-      : response.choices?.length ? "clarification" : response.draft || response.workDraft || response.action ? "drafted" : reviewAnswerOutcome(response.text);
-    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: text, response: response.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, images: photos.ready.length,
+      : response.choices?.length ? "clarification" : response.draft || response.visitorDraft || response.workDraft || response.action ? "drafted" : reviewAnswerOutcome(response.text);
+    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: safePrompt, response: response.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, images: visitorQuestion ? 0 : photos.ready.length,
       needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
-    const attached = assessed.status === "domain" && photos.ready.length ? photos.ready.map((_, index) => "Photo " + (index + 1)) : undefined;
+    const attached = assessed.status === "domain" && !visitorQuestion && photos.ready.length ? photos.ready.map((_, index) => "Photo " + (index + 1)) : undefined;
     const next: AskMessage[] = [
-      { id: requestId, kind: "user", text, attachments: attached },
-      { id: crypto.randomUUID(), kind: "answer", text: response.text, reply: response, interactionId, feedbackAvailable: outcome === "answered" },
+      { id: requestId, kind: "user", text: safePrompt, attachments: attached },
+      { id: answerId, kind: "answer", text: response.text, reply: response, interactionId, feedbackAvailable: outcome === "answered" },
     ];
     session.append(next);
     setQuestion("");
     setAttach(false);
-    if (!(role === "gate" && (response.draft || response.action === "chooseArrival"))) photos.reset();
+    if (!(gateContext && (response.draft && response.draft.mode !== "departure" || response.action === "chooseArrival"))) photos.reset();
   }
 
   function answer(reply: AskReply, message: AskMessage) {
@@ -160,23 +185,32 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
         <span className={styles.meta}>Sources</span>
         {reply.sources.map(source => <Link key={source} className={styles.source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{source}</Link>)}
       </div>}
-      {isCurrent && role === "gate" && reply.action && reply.action !== "bulk" && <div className={styles.choices}>
+      {isCurrent && gateContext && reply.action && reply.action !== "bulk" && <div className={styles.choices}>
         {reply.choices?.map(choice => <button type="button" className={styles.choice} key={choice.id}
           onClick={() => ask((reply.action === "chooseArrival" ? "Record arrival " : "Record departure ") + choice.id + (reply.plate ? " " + reply.plate : ""))}>
           <strong>{choice.label}</strong>{choice.detail && <span className={styles.meta}>{choice.detail}</span>}
         </button>)}
         {reply.action === "chooseArrival" && <button className={styles.secondary} type="button"
-          onClick={() => ask("Log unexpected vehicle" + (reply.plate ? " " + reply.plate : ""))}>Log unexpected vehicle</button>}
+          onClick={() => ask("Log unexpected vehicle" + (reply.plate ? " " + reply.plate : "") + (reply.material ? " delivering " + reply.material : ""))}>Log unexpected vehicle</button>}
       </div>}
-      {isCurrent && role === "gate" && reply.draft && allocation &&
-        <AskGateDraft key={message.id} draft={reply.draft} visits={getReviewGateVisits().map(toAskGateVisit)}
-          loads={getAskGateLoads(allocation)} photos={photos} actor={actor} onSaved={say} />}
-      {isCurrent && (role === "finance" || role === "procurement") && reply.workDraft &&
-        <AskWorkDraft key={message.id} mode={reply.workDraft} prompt={messages.at(-2)?.text ?? ""} onStage={table => {
-          const text = role === "finance" ? "Payment draft saved for review. The invoice payment status remains unconfirmed."
-            : "Draft saved in this conversation for Procurement review.";
-          session.append([{ id: crypto.randomUUID(), kind: "answer", text, reply: { text, tables: [table] } }]);
-        }} />}
+      {isCurrent && gateContext && reply.draft && allocation &&
+        <AskGateDraft key={message.id} draft={reply.draft} loads={getAskGateLoads(allocation)}
+          photos={photos} actor={actor} onSaved={say} onCancel={cancelGateDraft} />}
+      {isCurrent && gateContext && reply.visitorDraft &&
+        <AskVisitorDraft key={message.id} draft={reply.visitorDraft} actor={actor}
+          initialName={visitorPrefill?.messageId === message.id ? visitorPrefill.name : undefined}
+          onSaved={say} onCancel={cancelGateDraft} />}
+      {isCurrent && access.available && workDraftRoles(role) && reply.workDraft &&
+        <AskWorkDraft key={message.id} role={role} requestId={message.id} mode={reply.workDraft} prompt={messages.at(-2)?.text ?? ""}
+          onStage={(table, record) => {
+            const text = workDraftDefinitions[record.mode].record + " " + record.id + " recorded in this review.";
+            meterReviewConfirmation(role, message.id, message.interactionId, reportScope);
+            session.append([{ id: crypto.randomUUID(), kind: "answer", text,
+              reply: { text, tables: [table], sources: [record.id], sourceLinks: [{ label: "Open recorded action", href: reviewHref(role, "work") + "#" + record.id }] } }]);
+          }} onCancel={() => {
+            const text = "Draft cancelled. You can start another action when ready.";
+            session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);
+          }} />}
       {isCurrent && role === "site" && reply.action === "bulk" && <AskAllocationProposal key={message.id}
         prompt={messages.at(-2)?.text ?? ""} onStage={() => session.append([{
           kind: "answer", id: crypto.randomUUID(), text: "Proposal staged. Review the allocations and confirm any publication in Site Management.",
@@ -191,10 +225,11 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       <div className={styles.buttons}>
         <span className={styles.connection}>Review session</span>
         <button className={styles.secondary} type="button" onClick={() => {
-          session.start(); setQuestion(""); setAttach(false); photos.reset();
+          session.start(); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined);
         }}>New conversation</button>
       </div>
     </div>
+    <AskWorkspaceLinks role={role} />
     <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
       <details className={styles.history} open>
@@ -202,7 +237,7 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
         <div className={styles.historyBody}>
           {session.threads.length ? session.threads.map(thread => <button type="button" className={styles.secondary}
             aria-current={thread.id === session.thread?.id ? "true" : undefined} key={thread.id}
-            onClick={() => { session.select(thread.id); setQuestion(""); setAttach(false); photos.reset(); }}>{thread.title}</button>)
+            onClick={() => { session.select(thread.id); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined); }}>{thread.title}</button>)
             : <p className={styles.meta}>No conversations saved.</p>}
         </div>
       </details>

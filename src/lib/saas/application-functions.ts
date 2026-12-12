@@ -18,6 +18,7 @@ export type ApplicationFunctionBinding =
   | { kind: "rpc"; name: string; operation?: string; grants: readonly ("anon" | "authenticated")[];
       alternatives?: readonly { name: string; operation?: string }[] }
   | { kind: "read"; sources: readonly string[]; grant: "authenticated-rls" }
+  | { kind: "application"; entry: string }
   | { kind: "review-only"; source: string }
   | { kind: "none" };
 
@@ -115,8 +116,38 @@ export const applicationFunctions = {
     id: "generate_employee_invitation", purpose: "Issue a single-use invitation for a fixed project role.", roles: projectManagers, scope: "project",
     requiredFields: ["project_id", "assigned_role"], optionalFields: ["employee_email", "expires_at"],
     validation: ["Require access to the active project.", "Only company admins can invite a Site Manager.", "Limit expiry to 30 days and validate optional email."],
-    evidence: noEvidence, affectedEntities: ["project_invitations"], output: "Invitation ID, expiry and one-time shareable code.", confirmation: "explicit",
+    evidence: noEvidence, affectedEntities: ["project_invitations"], output: "Invitation ID and expiry. Show the one-time shareable code only in the authenticated application.", confirmation: "explicit",
     errorBehavior: "Reject unsupported roles, invalid expiry or out-of-scope projects.", audit: "project_invitation_created identifies project and invitation.", implementation: rpc("create_project_invitation"),
+  },
+  generate_employee_invitation_batch: {
+    id: "generate_employee_invitation_batch", purpose: "Request an atomic batch of fixed-role project invitations through the secure application form.",
+    roles: admins, scope: "project", requiredFields: ["project_id", "assigned_role", "invitation_count", "request_id"],
+    optionalFields: ["employee_email", "expires_at"],
+    validation: ["Require an approved company admin, an active same-company project subscription, an eligible role and 1–20 invitations.",
+      "Bind an email only for one invitation. Deduplicate each actor’s request ID without replaying plaintext."],
+    evidence: "Reviewed project, eligible role, quantity and optional recipient.", affectedEntities: ["project_invitations", "invitation batch metadata"],
+    output: "Invitation IDs and expiry. Show newly issued invitation codes once in the authenticated application.",
+    confirmation: "explicit", errorBehavior: "Ask for a valid count or role. A duplicate returns an already-processed error and no codes.",
+    audit: "Record the actor, project and invitation batch without plaintext tokens.", implementation: rpc("create_project_invitation_batch"),
+  },
+  prepare_company_admin_invitation_review: {
+    id: "prepare_company_admin_invitation_review", purpose: "Illustrate a company-wide administrator invitation draft in the fictional workspace.",
+    roles: admins, scope: "company", requiredFields: ["company_id", "assigned_role"], optionalFields: ["employee_email", "expires_at"],
+    validation: ["Restrict the sample to Company Admin and show its company-wide effect before confirmation. A project invitation cannot grant Company Admin."],
+    evidence: "Fictional company and proposed administrative role.", affectedEntities: ["Review company invitation draft"],
+    output: "Clearly fictional invitation sample for UI review.", confirmation: "explicit",
+    errorBehavior: "Show that no real company-wide invitation service is connected.", audit: "Local fictional action only.",
+    implementation: reviewOnly("Company Admin invitation review flow"),
+  },
+  prepare_new_project_membership_review: {
+    id: "prepare_new_project_membership_review", purpose: "Illustrate an existing employee receiving a first assignment to a different project in the same company.",
+    roles: admins, scope: "company", requiredFields: ["company_id", "employee_id", "destination_project_id", "assigned_role"], optionalFields: [],
+    validation: ["Verify the fictional employee belongs to the company and the separate destination project and eligible role are explicit.",
+      "Keep the original assignment. The existing live update_project_access service changes only an existing membership."],
+    evidence: "Fictional employee record, source membership and destination selection.", affectedEntities: ["Review project memberships"],
+    output: "Fictional destination assignment with the original membership retained.", confirmation: "explicit",
+    errorBehavior: "Ask for the employee, eligible role or destination. In the live app use a role-bound invitation for a new assignment.",
+    audit: "Local fictional action only.", implementation: reviewOnly("Cross-project assignment review flow"),
   },
   redeem_employee_invitation: {
     id: "redeem_employee_invitation", purpose: "Grant the fixed project role after verified acceptance of an invitation.", roles: verified, scope: "project",
@@ -359,9 +390,9 @@ export const applicationFunctions = {
     implementation: rpc("record_invoice_document"),
   },
   reconcile_invoice: {
-    id: "reconcile_invoice", purpose: "Record a supported decision for a legacy invoice discrepancy.", roles: finance, scope: "project",
-    requiredFields: ["project_id", "invoice_id", "decision"], optionalFields: ["credit_pence", "details"],
-    validation: [liveProject, "Compare ordered, accepted and invoiced values and require a supported resolution with any required credit amount.", "The resolution writer applies to legacy supplier invoice records."],
+    id: "reconcile_invoice", purpose: "Record a supported decision for an unmatched invoice record or grouped document line.", roles: finance, scope: "project",
+    requiredFields: ["project_id", "invoice_id", "decision", "details"], optionalFields: ["credit_pence"],
+    validation: [liveProject, "Compare ordered, accepted and invoiced values and require a supported resolution with any required credit amount.", "Grouped supplier documents reconcile through their underlying individual invoice lines."],
     evidence: "Invoice, approved receipt, order and agreed discrepancy outcome.", affectedEntities: ["op_invoices", "op_invoice_resolutions"],
     output: "Recorded resolution with links to source records.", confirmation: "explicit",
     errorBehavior: "Ask for missing sources, decision, credit amount or a supported invoice type.", audit: "resolve_invoice with the invoice resolution entity.",
@@ -372,7 +403,7 @@ export const applicationFunctions = {
     requiredFields: ["project_id", "invoice_or_document_id", "submission_key", "amount_pence", "paid_on", "payment_reference"],
     optionalFields: [],
     validation: [liveProject, "Choose the document or legacy-invoice writer. Validate a positive amount within outstanding balance, payment date and submission idempotency."],
-    evidence: "Recorded bank or payment reference and the scoped outstanding invoice.", affectedEntities: ["op_invoice_payments", "op_invoice_document_payments"],
+    evidence: "Recorded bank or payment reference and the scoped outstanding invoice.", affectedEntities: ["op_invoice_payments", "op_invoice_document_lines"],
     output: "Payment ledger entry and updated paid/outstanding balance.", confirmation: "explicit",
     errorBehavior: "Reject duplicate submissions, invalid dates and amounts above the outstanding balance.", audit: "Invoice payment audit with actor, invoice and payment record IDs.",
     implementation: rpc("record_invoice_document_payment", undefined, ["authenticated"], [{ name: "record_invoice_payment" }]),
@@ -393,6 +424,15 @@ export const applicationFunctions = {
     output: "Collected, awaiting and late counts with observed collection intervals.", confirmation: "none",
     errorBehavior: "Show unavailable metrics when expected dates or matching records are absent.", audit: readAudit,
     implementation: read("op_supplier_collection_performance", "project reports"),
+  },
+  export_project_records: {
+    id: "export_project_records", purpose: "Open the authorised CSV download for one project and record type.", roles: projectMembers, scope: "project",
+    requiredFields: ["project_id", "record_type"], optionalFields: [],
+    validation: ["Use the existing export route and its record-specific permission checks. Do not return file bodies to an external model."],
+    evidence: "Authorised project resource with an active export route.", affectedEntities: ["project operations exports"],
+    output: "Authenticated download link for the requested resource.", confirmation: "none",
+    errorBehavior: sourceDenied, audit: "Authenticated read under the export route’s resource policy.",
+    implementation: { kind: "application", entry: "Project resource, Gate or equipment CSV route" },
   },
   retrieve_company_billing: {
     id: "retrieve_company_billing", purpose: "Read one registered company’s bill, subscriptions and recorded billing history.", roles: admins, scope: "company",
@@ -427,7 +467,7 @@ export const applicationFunctions = {
     errorBehavior: "Report a missing or previously reviewed request.", audit: "Billing review audit with actor and request ID.", implementation: rpc("review_company_billing_request"),
   },
   activate_development_subscription: {
-    id: "activate_development_subscription", purpose: "Activate a project entitlement in the controlled development environment.", roles: ["company_admin", "platform_owner"], scope: "project",
+    id: "activate_development_subscription", purpose: "Activate a project entitlement in the controlled development environment.", roles: admins, scope: "project",
     requiredFields: ["project_id"], optionalFields: [], validation: ["Require the database’s development billing opt-in, eligible project and authorised billing actor.", "Apply only the demo subscription provider."],
     evidence: "Approved active project and development billing settings.", affectedEntities: ["subscriptions", "notifications"],
     output: "Development subscription and entitlement period.", confirmation: "explicit",
@@ -474,6 +514,335 @@ export const applicationFunctions = {
     evidence: "Actor-scoped audit records.", affectedEntities: ["audit_logs"], output: "Time, action and accessible record references.", confirmation: "none",
     errorBehavior: "Show an empty history or scope denial when relevant audit records are unavailable.", audit: readAudit, implementation: read("audit_logs", "profile activity"),
   },
+  add_purchase_order_line: {
+    id: "add_purchase_order_line", purpose: "Add a line to an order before any activity is scheduled.", roles: procurement, scope: "project",
+    requiredFields: ["project_id", "order_id", "material", "quantity", "unit", "unit_price"], optionalFields: ["specification"],
+    validation: [liveProject, "Lock the same-project order and reject new lines after scheduling has started.", "Validate quantity precision and unit rate."],
+    evidence: "Existing order and supplier line details.", affectedEntities: ["op_order_items"], output: "New order-line ID.", confirmation: "explicit",
+    errorBehavior: "Refresh the order or ask for missing line values.", audit: "add_order_item with order-line and project IDs.",
+    implementation: rpc("record_project_operation", "add_order_item"),
+  },
+  retrieve_procurement_orders: {
+    id: "retrieve_procurement_orders", purpose: "Read authorised orders, scheduled activities, supplier references and receipt-based balances.", roles: procurement, scope: "project",
+    requiredFields: ["project_id"], optionalFields: ["order_reference", "supplier", "date_range"],
+    validation: ["Limit to the assigned project and approved receipt evidence. Preserve units and separate an absent recorded receipt from a verified zero."],
+    evidence: "Purchase orders, scheduled loads and approved receipts.", affectedEntities: ["op_orders", "op_loads", "op_receipts"],
+    output: "Ordered, scheduled and approved received quantities with source references.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("procurement workspace", "op_orders", "op_loads", "op_receipts"),
+  },
+  retrieve_gate_visits: {
+    id: "retrieve_gate_visits", purpose: "Read Gate vehicle movements, open visits and evidence exceptions.", roles: [...gate, ...siteTeam], scope: "project",
+    requiredFields: ["project_id"], optionalFields: ["date_range", "visit_reference", "status"],
+    validation: ["Use the Gate-safe fields for this project. Keep the separate visitor register and commercial prices outside this projection."],
+    evidence: "Vehicle visits, approval snapshots and evidence status.", affectedEntities: ["op_visits", "op_visit_loads"],
+    output: "Scoped movements and fixed references without evidence files.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("Gate workspace", "op_visits", "op_visit_loads"),
+  },
+  publish_unexpected_vehicle_instructions: {
+    id: "publish_unexpected_vehicle_instructions", purpose: "Publish directions for an open unexpected Gate visit.", roles: siteTeam, scope: "project",
+    requiredFields: ["project_id", "visit_id", "destination", "marshal_instructions"], optionalFields: ["site_contact"],
+    validation: [liveProject, "Require routing.approve, an open same-project unexpected visit and complete directions. Existing approval cannot be overwritten."],
+    evidence: "Open visit and reviewed instructions.", affectedEntities: ["op_visits"], output: "Published Gate instructions on the visit.", confirmation: "explicit",
+    errorBehavior: "Ask for the visit and directions or report that the visit is no longer eligible.", audit: "approve_gate_routing with visit ID and actor.",
+    implementation: rpc("write_gate_equipment", "approve_gate_routing"),
+  },
+  match_vehicle_to_activities: {
+    id: "match_vehicle_to_activities", purpose: "Link one open Gate visit to its approved scheduled activities.", roles: ["company_admin", "site_manager", "traffic_marshal"], scope: "project",
+    requiredFields: ["project_id", "visit_id", "load_ids"], optionalFields: [],
+    validation: [liveProject, "Require an open visit and approved same-project lines with compatible purpose and Gate. Preserve accepted history and unique load matching."],
+    evidence: "Open visit and selected approved activities.", affectedEntities: ["op_visits", "op_visit_loads"],
+    output: "Updated linked activities.", confirmation: "explicit", errorBehavior: "Explain missing, already used or incompatible activity selections.",
+    audit: "match_visit_loads with the affected vehicle visit.", implementation: rpc("write_gate_equipment", "match_visit_loads"),
+  },
+  link_equipment_to_visit: {
+    id: "link_equipment_to_visit", purpose: "Attach identified assets to an open equipment delivery or collection.", roles: ["company_admin", "site_manager", "traffic_marshal"], scope: "project",
+    requiredFields: ["project_id", "visit_id", "asset_ids"], optionalFields: ["equipment_identification_photos", "evidence_exception_reason"],
+    validation: [liveProject, "Validate visit and assets in the same project, eligible movement and chronological delivery-to-collection history."],
+    evidence: "Identified assets and their checked identification evidence or an explicitly recorded exception.",
+    affectedEntities: ["op_equipment_movements", "operational evidence"], output: "Linked assets and evidence status.", confirmation: "explicit",
+    errorBehavior: "Show missing identification, ineligible activity or an existing movement.", audit: "attach_equipment with visit ID and actor.",
+    implementation: rpc("write_gate_equipment", "attach_equipment"),
+  },
+  update_equipment_details: {
+    id: "update_equipment_details", purpose: "Update the identifying details for an existing asset.", roles: ["company_admin", "site_manager", "procurement"], scope: "project",
+    requiredFields: ["project_id", "asset_id", "equipment_name"], optionalFields: ["serial_number", "fleet_number", "hire_reference", "delivery_note_reference", "site_location", "order_id", "supplier_name", "notes"],
+    validation: [liveProject, "Validate same-project asset and purchase order where supplied. Preserve physical movement history."],
+    evidence: "Current asset and verified identifying details.", affectedEntities: ["op_equipment_assets"], output: "Updated equipment details.", confirmation: "explicit",
+    errorBehavior: "Ask for the asset or report an ineligible order or identifier.", audit: "update_equipment_details with asset ID.",
+    implementation: rpc("write_gate_equipment", "update_equipment_details"),
+  },
+  attach_operational_evidence: {
+    id: "attach_operational_evidence", purpose: "Save a photograph on an eligible existing visit or equipment record using the private upload form.",
+    roles: [...siteTeam, ...gate, ...procurement], scope: "project",
+    requiredFields: ["project_id", "record_type", "record_id", "photo"], optionalFields: [],
+    validation: [liveProject, "Apply record-specific attachment permissions. Procurement can attach to equipment only.",
+      "Verify filename and file content, reject unsupported or excessive files, and use the private Storage policy."],
+    evidence: "Same-project record and human-selected photo.", affectedEntities: ["private operational evidence Storage"],
+    output: "Authenticated attachment reference for the operational record.", confirmation: "explicit",
+    errorBehavior: "Keep any failed upload out of the record and show a retry.", audit: "Authenticated Storage uploader and timestamp.",
+    implementation: { kind: "application", entry: "EvidencePanel private Storage upload" },
+  },
+  retrieve_equipment_lifecycle: {
+    id: "retrieve_equipment_lifecycle", purpose: "Read actual equipment movement, physical state, off-hire and collection status.", roles: projectMembers, scope: "project",
+    requiredFields: ["project_id"], optionalFields: ["asset_reference", "collection_status", "date_range"],
+    validation: ["Use the authorised operational lifecycle projection. Keep financial terms in their separately authorised function."],
+    evidence: "Equipment and Gate movement history.", affectedEntities: ["op_equipment_lifecycle", "op_equipment_events"],
+    output: "Physical state and separate lifecycle milestones.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("op_equipment_lifecycle", "op_equipment_events"),
+  },
+  retrieve_equipment_hire_terms: {
+    id: "retrieve_equipment_hire_terms", purpose: "Read scoped hire terms, linked invoice references and supported cost estimates.",
+    roles: ["company_admin", "procurement", "finance", "commercial"], scope: "project",
+    requiredFields: ["project_id"], optionalFields: ["asset_reference", "hire_status"],
+    validation: ["Use the authorised commercial equipment scope. Keep physical movements, contractual hire and any estimated charge distinct."],
+    evidence: "Agreed hire terms and attributable invoice links.", affectedEntities: ["op_equipment_hires", "op_equipment_invoice_links"],
+    output: "Permitted terms and estimates when their source inputs are present.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("op_equipment_hire_estimates", "op_equipment_invoice_links"),
+  },
+  save_equipment_hire_terms: {
+    id: "save_equipment_hire_terms", purpose: "Record approved terms for one equipment hire.", roles: ["company_admin", "procurement", "finance"], scope: "project",
+    requiredFields: ["project_id", "asset_id", "rate_period", "rate_pence", "billing_ends_on"],
+    optionalFields: ["agreed_start_at", "minimum_periods", "usage_units", "usage_unit"],
+    validation: [liveProject, "Require a same-project hired asset and valid rate and usage terms. Use the approved start or recorded delivery where applicable."],
+    evidence: "Equipment record and agreed hire terms.", affectedEntities: ["op_equipment_hires"], output: "Saved terms and recalculated estimate with verified inputs.", confirmation: "explicit",
+    errorBehavior: "Ask for missing terms or display unavailable charge when required usage is absent.", audit: "save_hire_terms with equipment asset ID.",
+    implementation: rpc("write_gate_equipment", "save_hire_terms"),
+  },
+  link_equipment_invoice: {
+    id: "link_equipment_invoice", purpose: "Associate an already recorded invoice line with a hired asset.", roles: ["company_admin", "finance"], scope: "project",
+    requiredFields: ["project_id", "asset_id", "invoice_id"], optionalFields: [],
+    validation: [liveProject, "Require the same project and match the purchase order when the asset has an order link. Record one association without changing the invoice."],
+    evidence: "Existing asset and valid invoice line.", affectedEntities: ["op_equipment_invoice_links"], output: "Recorded asset-invoice link.", confirmation: "explicit",
+    errorBehavior: "Ask for the matching invoice or report that the link is unavailable.", audit: "link_equipment_invoice with equipment asset ID.",
+    implementation: rpc("write_gate_equipment", "link_equipment_invoice"),
+  },
+  retrieve_financial_reconciliation: {
+    id: "retrieve_financial_reconciliation", purpose: "Read approved order, receipt, invoice and payment references for a match.", roles: financialReaders, scope: "project",
+    requiredFields: ["project_id", "invoice_or_document_reference"], optionalFields: [],
+    validation: ["Read a scoped, already recorded invoice and its approved source lines. Calculations and credit status come from the existing finance services."],
+    evidence: "Approved goods receipts and invoice, resolution and payment records.", affectedEntities: ["op_invoices", "op_invoice_documents", "op_invoice_payments"],
+    output: "Source-linked quantities, unit rates, discrepancies and verified balances.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("finance_invoice_balances", "finance_document_lines", "reconciliation workspace"),
+  },
+  record_standalone_invoice: {
+    id: "record_standalone_invoice", purpose: "Record a standalone supplier invoice against exactly one approved receipt.", roles: finance, scope: "project",
+    requiredFields: ["project_id", "receipt_id", "invoice_reference", "invoice_date", "quantity", "unit_price"], optionalFields: [],
+    validation: [liveProject, "Require the same-project approved receipt, valid source quantity and rate, and a unique reference."],
+    evidence: "Supplier invoice, approved receipt and price.", affectedEntities: ["op_invoices"], output: "Standalone invoice record and source variance.", confirmation: "explicit",
+    errorBehavior: "Ask for missing receipt or invoice values or identify a duplicate.", audit: "record_invoice with invoice and project IDs.",
+    implementation: rpc("record_project_operation", "record_invoice"),
+  },
+  retrieve_project_people: {
+    id: "retrieve_project_people", purpose: "Review project assignments and a minimal invitation status for authorised management.", roles: projectManagers, scope: "project",
+    requiredFields: ["project_id"], optionalFields: ["assigned_role", "assignment_status"],
+    validation: ["Apply project directory scope and limit output to permitted project roles and assignment status. Keep invite tokens out of the projection."],
+    evidence: "Authorised project directory and invitation status.", affectedEntities: ["project_memberships", "project_invitations"],
+    output: "Scoped assignment and invitation metadata.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("project_people_directory", "authorised project invitation metadata"),
+  },
+  set_site_management_permissions: {
+    id: "set_site_management_permissions", purpose: "Set routing approval and receipt approval permissions for an eligible Site Management member.", roles: admins, scope: "project",
+    requiredFields: ["project_id", "membership_id", "allow_instructions", "allow_receipts"], optionalFields: [],
+    validation: ["Require company administration in the selected project, an approved eligible membership and an explicit grant or removal for each permission."],
+    evidence: "Current Site Management assignment and administrator's reviewed changes.", affectedEntities: ["site_management_permissions"],
+    output: "Updated routing and receipt approval permissions.", confirmation: "explicit",
+    errorBehavior: "Show an ineligible assignment or missing permission choices.", audit: "Site Management permission change with actor and membership.",
+    implementation: rpc("set_site_management_permissions"),
+  },
+  set_employment_requirements: {
+    id: "set_employment_requirements", purpose: "Configure the company’s declared employment requirement settings.", roles: admins, scope: "company",
+    requiredFields: ["company_id", "required_kinds"], optionalFields: [],
+    validation: ["Accept only supported requirement kinds in the authorised company. Document collection remains disabled by the current workflow."],
+    evidence: "Reviewed requirement selection.", affectedEntities: ["employment_requirements"], output: "Updated company requirement settings.", confirmation: "explicit",
+    errorBehavior: "Ask for valid requirement selections or show the company is unavailable.", audit: "Company employment requirement update.",
+    implementation: rpc("set_employment_requirements"),
+  },
+  renew_development_subscription: {
+    id: "renew_development_subscription", purpose: "Renew a development-only demo subscription for the current period.", roles: admins, scope: "project",
+    requiredFields: ["project_id", "expected_period_end"], optionalFields: [],
+    validation: ["Use the database development-billing switch, demo provider and the expected current period end."],
+    evidence: "Current demo entitlement and confirmation in project management.", affectedEntities: ["subscriptions"], output: "Updated demo entitlement period.", confirmation: "explicit",
+    errorBehavior: "Reject stale periods, disabled developer billing or live-provider subscriptions.", audit: "Demo subscription renewal audit.",
+    implementation: rpc("renew_demo_subscription"),
+  },
+  end_development_subscription: {
+    id: "end_development_subscription", purpose: "Schedule development subscription cancellation at its period end.", roles: admins, scope: "project",
+    requiredFields: ["project_id"], optionalFields: [],
+    validation: ["Use the demo-only setting and the existing period-end selection in project management. Real-provider cancellation remains a review request."],
+    evidence: "Confirmed cancellation for an existing demo entitlement.", affectedEntities: ["subscriptions"], output: "Demo cancellation schedule.", confirmation: "explicit",
+    errorBehavior: "Report unavailable demo billing or an ineligible transition.", audit: "Demo subscription cancellation audit.",
+    implementation: rpc("end_demo_subscription"),
+  },
+  retrieve_scope_notifications: {
+    id: "retrieve_scope_notifications", purpose: "List notifications visible to the signed-in recipient.", roles: ["verified_user", "platform_owner"], scope: "own-account",
+    requiredFields: [], optionalFields: ["unread_only", "date_range"],
+    validation: ["Apply notification RLS to personal, project, company and platform items."],
+    evidence: "Authorised notification records.", affectedEntities: ["notifications", "project_operational_notices"],
+    output: "Permitted alerts and source links.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("notifications", "project_operational_notices"),
+  },
+  retrieve_daily_activity: {
+    id: "retrieve_daily_activity", purpose: "Read a signed-in actor’s own dated Daily Intelligence activity.", roles: projectMembers, scope: "project",
+    requiredFields: ["project_id", "report_date"], optionalFields: [],
+    validation: ["Use personal report scope for the current user. Recheck membership and source field permissions before any cached read."],
+    evidence: "Authorised recorded activity and report version.", affectedEntities: ["daily_intelligence_versions"], output: "Personal figures and supporting references.", confirmation: "none",
+    errorBehavior: "Show no recorded activity or an unavailable dated report.", audit: readAudit,
+    implementation: read("get_daily_intelligence", "daily_intelligence_version"),
+  },
+  retrieve_daily_project_report: {
+    id: "retrieve_daily_project_report", purpose: "Read the dated project report available to the actor’s department.", roles: projectMembers, scope: "project",
+    requiredFields: ["project_id", "report_date"], optionalFields: [],
+    validation: ["Limit project, role and date. Recheck the report projection’s source permissions, units and definition version."],
+    evidence: "Dated project figures and authorised findings.", affectedEntities: ["daily_intelligence_versions"],
+    output: "Metrics, verified findings, source references and relevant next steps.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("get_daily_intelligence", "daily_intelligence_version"),
+  },
+  retrieve_daily_company_report: {
+    id: "retrieve_daily_company_report", purpose: "Read the company’s dated, authorised cross-project report.", roles: admins, scope: "company",
+    requiredFields: ["company_id", "report_date"], optionalFields: [],
+    validation: ["Require explicit company scope and administrator approval. For Ask, check company-wide AI access separately from project entitlement."],
+    evidence: "Verified company and scoped project aggregates.", affectedEntities: ["daily_intelligence_versions"], output: "Dated company metrics and source coverage.", confirmation: "none",
+    errorBehavior: "Show unavailable scope without exposing other tenants.", audit: readAudit,
+    implementation: read("get_daily_intelligence", "daily_intelligence_version"),
+  },
+  retrieve_daily_platform_report: {
+    id: "retrieve_daily_platform_report", purpose: "Read the dated platform administration report.", roles: owner, scope: "platform",
+    requiredFields: ["report_date"], optionalFields: [],
+    validation: ["Require the verified platform-owner session. Only aggregate platform metadata and diagnostics."],
+    evidence: "Platform subscription, usage and diagnostic summaries.", affectedEntities: ["daily_intelligence_versions"],
+    output: "Dated platform metrics and metadata-only findings.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("get_daily_intelligence", "daily_intelligence_version"),
+  },
+  save_daily_report_preferences: {
+    id: "save_daily_report_preferences", purpose: "Save the user’s reporting cadence, local time and rule-alert preference.", roles: [...projectMembers, ...owner], scope: "own-account",
+    requiredFields: ["cadence", "local_time", "timezone", "weekday", "month_day", "rule_alerts"], optionalFields: [],
+    validation: ["Recheck the viewer’s report scope. Validate cadence and timezone, and allow end-of-shift only for personal scope."],
+    evidence: "Reviewed preference and scoped report.", affectedEntities: ["daily_intelligence_schedules"],
+    output: "Saved report preferences and next scheduled time.", confirmation: "explicit", errorBehavior: "Report an unavailable scope or invalid scheduling value.",
+    audit: "Scoped preference record with actor and update timestamp.", implementation: rpc("save_daily_intelligence_schedule"),
+  },
+  prepare_daily_interpretation: {
+    id: "prepare_daily_interpretation", purpose: "Prepare the currently supported deterministic interpretation draft for a verified report version.", roles: [...projectMembers, ...owner], scope: "own-account",
+    requiredFields: ["report_date"], optionalFields: [],
+    validation: ["Recheck report and applicable AI entitlement. Use the current authorised report version and draft cache."],
+    evidence: "Calculated report, current scope and version fingerprint.", affectedEntities: ["daily_intelligence_versions", "daily_intelligence_interpretations"],
+    output: "Existing or newly prepared labelled interpretation draft.", confirmation: "explicit",
+    errorBehavior: "Show the Core report if interpretation is unavailable.", audit: "Draft tied to the authorised report version.",
+    implementation: rpc("daily_intelligence_version"),
+  },
+  acknowledge_daily_operational_alert: {
+    id: "acknowledge_daily_operational_alert", purpose: "Acknowledge a visible rule-based Daily Intelligence alert.", roles: projectMembers, scope: "project",
+    requiredFields: ["project_id", "alert_id"], optionalFields: [],
+    validation: ["Require an alert visible to this actor and the same project. Apply the checked acknowledgement service."],
+    evidence: "Visible alert and backing operational reference.", affectedEntities: ["daily_intelligence_alerts"],
+    output: "Recorded alert acknowledgement.", confirmation: "explicit", errorBehavior: sourceDenied,
+    audit: "Alert acknowledgement state tracked per actor.", implementation: rpc("acknowledge_daily_intelligence_alert"),
+  },
+  update_ai_entitlement_access: {
+    id: "update_ai_entitlement_access", purpose: "Enable or disable an existing funded AI entitlement in the company.", roles: admins, scope: "company",
+    requiredFields: ["company_id", "enabled"], optionalFields: ["project_id"],
+    validation: ["Require company administration and an existing funded entitlement for the exact scope. Do not purchase a plan or alter a payment method."],
+    evidence: "Current AI entitlement and reviewed access change.", affectedEntities: ["ai_entitlements"],
+    output: "Updated funded AI access state.", confirmation: "explicit", errorBehavior: "Show that funded access is unavailable for the selected scope.",
+    audit: "ai_scope_access_updated with actor and entitlement.", implementation: rpc("update_ai_scope_access"),
+  },
+  update_employee_ai_access: {
+    id: "update_employee_ai_access", purpose: "Change an eligible employee’s AI access and optional monthly limit in the authorised scope.", roles: admins, scope: "company",
+    requiredFields: ["company_id", "employee_id", "enabled"], optionalFields: ["project_id", "calendar_month_message_limit"],
+    validation: ["Require company administration and an eligible employee assignment. Existing company and project policies still apply."],
+    evidence: "Current employee assignment, selected scope and reviewed access terms.", affectedEntities: ["ai_employee_access"],
+    output: "Updated employee access and optional limit.", confirmation: "explicit", errorBehavior: "Report an unavailable employee or invalid limit.",
+    audit: "ai_employee_access_updated with actor and scoped employee ID.", implementation: rpc("update_ai_employee_access"),
+  },
+  retrieve_own_ai_usage: {
+    id: "retrieve_own_ai_usage", purpose: "Summarise the signed-in user’s own AI activity and applicable allowance.", roles: projectMembers, scope: "project",
+    requiredFields: ["project_id"], optionalFields: [],
+    validation: ["Use the actor and the assigned project. Keep provider costs and margins outside employee usage."],
+    evidence: "Actor-scoped usage ledger and allowance windows.", affectedEntities: ["ai_allowance_windows", "AI usage ledger"],
+    output: "Messages, actions and available allowance.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("my_ai_usage"),
+  },
+  retrieve_company_ai_usage: {
+    id: "retrieve_company_ai_usage", purpose: "Summarise usage and allowances authorised for this company.", roles: admins, scope: "company",
+    requiredFields: ["company_id"], optionalFields: ["project_id", "date_range"],
+    validation: ["Require company administration and exact project membership for an optional project selection. Keep platform API cost confidential."],
+    evidence: "Authorised company usage aggregates and commercial allowances.", affectedEntities: ["AI usage ledger", "ai_allowance_windows"],
+    output: "Company or project activity and funded allowances.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("company_ai_usage"),
+  },
+  retrieve_platform_ai_usage: {
+    id: "retrieve_platform_ai_usage", purpose: "Summarise platform AI usage and recorded provider costs.", roles: owner, scope: "platform",
+    requiredFields: ["date_range"], optionalFields: ["company_id", "project_id"],
+    validation: ["Require the verified owner and report only authorised platform aggregates. Preserve the distinction between simulated, estimated and reconciled costs."],
+    evidence: "Platform usage events and scoped cost records where recorded.", affectedEntities: ["AI provider request and cost records"],
+    output: "Aggregated requests, tokens, media units and costs with stated coverage.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("platform_ai_usage"),
+  },
+  retrieve_ai_security_diagnostics: {
+    id: "retrieve_ai_security_diagnostics", purpose: "Review platform AI security events as redacted diagnostic metadata.", roles: owner, scope: "platform",
+    requiredFields: [], optionalFields: ["company_id", "project_id", "limit"],
+    validation: ["Require verified platform ownership. Return only supported diagnostic metadata and redacted summaries."],
+    evidence: "Scoped security and function events.", affectedEntities: ["AI diagnostic events"],
+    output: "Redacted events without raw customer conversations.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("platform_ai_diagnostics"),
+  },
+  request_restricted_ai_investigation: {
+    id: "request_restricted_ai_investigation", purpose: "Request audited time-bound access to a specifically scoped conversation investigation.", roles: owner, scope: "platform",
+    requiredFields: ["company_id", "project_id", "conversation_id", "reason", "case_reference", "duration_minutes"], optionalFields: [],
+    validation: ["Require a designated investigator, AAL2, an existing unexpired same-scope conversation and a justified 5–30 minute access window."],
+    evidence: "Auditable case reference and explicitly selected scope.", affectedEntities: ["ai_investigations", "ai_investigation_audit"],
+    output: "Pending investigation ID. Access is still subject to independent approval.", confirmation: "explicit", errorBehavior: sourceDenied,
+    audit: "Restricted investigation request with scope, actor and reason.", implementation: rpc("request_ai_investigation"),
+  },
+  decide_restricted_ai_investigation: {
+    id: "decide_restricted_ai_investigation", purpose: "Approve or deny a pending restricted investigation.", roles: owner, scope: "platform",
+    requiredFields: ["investigation_id", "decision"], optionalFields: [],
+    validation: ["Require designated approver and AAL2. Disallow self-approval and expired or already decided requests."],
+    evidence: "Pending investigation and independent human decision.", affectedEntities: ["ai_investigations", "ai_investigation_audit"],
+    output: "Audited decision and bounded expiry for approvals.", confirmation: "explicit", errorBehavior: sourceDenied,
+    audit: "Restricted investigation approval or denial.", implementation: rpc("decide_ai_investigation"),
+  },
+  revoke_restricted_ai_investigation: {
+    id: "revoke_restricted_ai_investigation", purpose: "Revoke an active or pending restricted investigation.", roles: owner, scope: "platform",
+    requiredFields: ["investigation_id"], optionalFields: [],
+    validation: ["Require AAL2 and authorised requester or approver. Serialize against an investigation read."],
+    evidence: "Existing investigation and reviewed revocation.", affectedEntities: ["ai_investigations", "ai_investigation_audit"],
+    output: "Recorded revocation.", confirmation: "explicit", errorBehavior: sourceDenied,
+    audit: "Restricted investigation revocation.", implementation: rpc("revoke_ai_investigation"),
+  },
+  read_restricted_ai_investigation: {
+    id: "read_restricted_ai_investigation", purpose: "Open bounded, redacted transcript content in the dedicated authenticated investigator interface.", roles: owner, scope: "platform",
+    requiredFields: ["investigation_id"], optionalFields: ["before", "limit"],
+    validation: ["Require the designated AAL2 investigator who received independent approval. Recheck expiry, scope and retention and audit the content read atomically."],
+    evidence: "Unexpired case approval and matching conversation.", affectedEntities: ["ai_conversation_messages", "ai_investigation_audit"],
+    output: "Redacted content in the restricted human interface only.", confirmation: "explicit", errorBehavior: sourceDenied,
+    audit: "Restricted read includes message IDs, scope and access expiry.", implementation: rpc("read_ai_investigation"),
+  },
+  retrieve_restricted_ai_investigation_audit: {
+    id: "retrieve_restricted_ai_investigation_audit", purpose: "Review restricted-case metadata and audit history in the designated interface.", roles: owner, scope: "platform",
+    requiredFields: [], optionalFields: ["company_id", "project_id", "investigation_id"],
+    validation: ["Check designated investigation role, AAL2 and access to the specific case. Keep restricted transcript content separate."],
+    evidence: "Investigation request or approval records and read audit.", affectedEntities: ["ai_investigations", "ai_investigation_audit"],
+    output: "Authorised case metadata and audit history.", confirmation: "none", errorBehavior: sourceDenied,
+    audit: readAudit, implementation: read("platform_ai_investigations", "platform_ai_investigation_history"),
+  },
+  save_website_ai_pricing: {
+    id: "save_website_ai_pricing", purpose: "Update the public price and publication state of the optional AI add-on.", roles: owner, scope: "platform",
+    requiredFields: ["published"], optionalFields: ["amount_minor"],
+    validation: ["Require verified platform ownership and a positive supported price before publishing. Only the public price record changes."],
+    evidence: "Owner-approved publication and price selection.", affectedEntities: ["website_ai_pricing"],
+    output: "Updated public display setting.", confirmation: "explicit",
+    errorBehavior: "Ask for a valid price or publication state.", audit: "Website AI pricing audit with actor and publication state.",
+    implementation: rpc("save_website_ai_pricing"),
+  },
+  submit_website_enquiry: {
+    id: "submit_website_enquiry", purpose: "Submit a contextual contact enquiry or demo request through the public website form.", roles: signedOut, scope: "public",
+    requiredFields: ["lead_type", "full_name", "company_name", "work_email"], optionalFields: ["phone", "job_title", "preferred_date", "message"],
+    validation: ["Require form validation and anti-abuse checks. Keep public contact details and free text out of an external model."],
+    evidence: "User-reviewed website enquiry.", affectedEntities: ["website_leads"], output: "Accepted enquiry state.", confirmation: "explicit",
+    errorBehavior: "Show missing fields, rate limits or submission unavailability.", audit: "Website enquiry stored with type and submission time.",
+    implementation: rpc("submit_website_lead", undefined, ["anon", "authenticated"]),
+  },
   explain_missing_fields: {
     id: "explain_missing_fields", purpose: "Identify what must be provided before an ambiguous or incomplete request can proceed.",
     roles: ["public", "verified_user", "company_admin", "site_manager", "traffic_marshal", "procurement", "supervisor", "finance", "commercial", "platform_owner"],
@@ -485,3 +854,128 @@ export const applicationFunctions = {
 } as const satisfies Record<string, ApplicationFunctionDefinition>;
 
 export type ApplicationFunctionId = keyof typeof applicationFunctions;
+
+export type ApplicationConversationMode = "read" | "propose" | "secure-form" | "restricted-manual" | "review-only" | "manual";
+
+const providerFieldPolicy: Partial<Record<ApplicationFunctionId, readonly string[]>> = {
+  retrieve_gate_expected: ["working_date", "activity_reference", "supplier"],
+  retrieve_gate_visits: ["date_range", "visit_reference", "status"],
+  record_vehicle_arrival: ["purpose", "direction", "observed_quantity", "observed_unit"],
+  record_vehicle_departure: ["departed_at", "departure_gate"],
+  record_equipment_arrival: ["arrived_at"],
+  record_equipment_collection: ["departed_at", "departure_gate"],
+  match_vehicle_to_activities: [],
+  link_equipment_to_visit: [],
+  retrieve_equipment_lifecycle: ["asset_reference", "collection_status", "date_range"],
+  register_equipment: ["asset_reference", "equipment_name", "hired"],
+  update_equipment_details: ["equipment_name", "site_location"],
+  request_off_hire: ["occurred_at"],
+  confirm_off_hire: ["occurred_at"],
+  schedule_equipment_collection: ["collection_date_or_published_load"],
+  record_equipment_damage_or_repair: ["event_type", "outcome", "occurred_at"],
+  retrieve_equipment_hire_terms: ["asset_reference", "hire_status"],
+  save_equipment_hire_terms: ["rate_period", "rate_pence", "minimum_periods", "billing_ends_on", "agreed_start_at", "usage_units", "usage_unit"],
+  link_equipment_invoice: [],
+  retrieve_visitor_totals: ["date_range", "status"],
+  create_supplier: ["supplier_name"],
+  create_purchase_order: ["order_reference", "activity_type", "material", "quantity", "unit", "unit_price"],
+  add_purchase_order_line: ["material", "quantity", "unit", "unit_price"],
+  schedule_activity: ["activity_reference", "quantity", "scheduled_date"],
+  retrieve_procurement_orders: ["order_reference", "supplier", "date_range"],
+  publish_delivery_allocations: [],
+  publish_site_instructions: ["gate", "unloading_location"],
+  publish_unexpected_vehicle_instructions: ["destination"],
+  record_gate_allocation_use: ["observed_quantity", "observed_unit", "actual_location", "count_vehicle"],
+  record_goods_receipt: ["receipt_reference", "delivered_quantity", "accepted_quantity", "rejected_quantity"],
+  record_supplier_invoice: ["invoice_reference", "invoice_date"],
+  record_standalone_invoice: ["invoice_reference", "invoice_date", "quantity", "unit_price"],
+  retrieve_financial_reconciliation: ["invoice_or_document_reference"],
+  reconcile_invoice: ["decision", "credit_pence"],
+  record_payment: ["amount_pence", "paid_on"],
+  generate_financial_report: ["report_type", "date_range", "supplier", "export_format"],
+  retrieve_supplier_performance: ["date_range", "supplier"],
+  create_project: ["project_name", "location"],
+  retrieve_project_people: ["assigned_role", "assignment_status"],
+  revoke_invitation: [],
+  assign_project_membership: ["assigned_role"],
+  revoke_project_membership: [],
+  review_legacy_employee_application: ["decision", "assigned_role"],
+  set_site_management_permissions: ["allow_instructions", "allow_receipts"],
+  retrieve_company_billing: [],
+  request_subscription_renewal: [],
+  request_subscription_cancellation: [],
+  review_billing_request: [],
+  review_company_registration: ["decision"],
+  retrieve_subscription_metrics: ["as_of"],
+  retrieve_owner_leads: ["stage", "lead_type"],
+  update_website_lead_stage: ["new_stage"],
+  retrieve_scope_notifications: ["unread_only", "date_range"],
+  mark_notification_read: [],
+  retrieve_audit_history: ["date_range", "entity_type"],
+  retrieve_daily_activity: ["report_date"],
+  retrieve_daily_project_report: ["report_date"],
+  retrieve_daily_company_report: ["report_date"],
+  retrieve_daily_platform_report: ["report_date"],
+  save_daily_report_preferences: ["cadence", "local_time", "timezone", "weekday", "month_day", "rule_alerts"],
+  prepare_daily_interpretation: ["report_date"],
+  acknowledge_daily_operational_alert: [],
+  update_ai_entitlement_access: ["enabled"],
+  update_employee_ai_access: ["enabled", "calendar_month_message_limit"],
+  retrieve_own_ai_usage: [],
+  retrieve_company_ai_usage: ["date_range"],
+  retrieve_platform_ai_usage: ["date_range"],
+  retrieve_ai_security_diagnostics: ["limit"],
+};
+
+const secureFormFunctions = new Set<ApplicationFunctionId>([
+  "register_company", "resolve_employee_invitation", "generate_employee_invitation", "generate_employee_invitation_batch",
+  "redeem_employee_invitation", "register_visitor", "check_out_visitor", "submit_website_enquiry",
+  "save_website_pricing", "save_website_ai_pricing", "attach_operational_evidence", "export_project_records",
+]);
+
+const restrictedManualFunctions = new Set<ApplicationFunctionId>([
+  "request_restricted_ai_investigation", "decide_restricted_ai_investigation", "revoke_restricted_ai_investigation",
+  "read_restricted_ai_investigation", "retrieve_restricted_ai_investigation_audit",
+]);
+
+const blockedProviderField = /^(?:company_id|project_id|authorised_project_scope|actor_id|user_id|employee_id|confirmed|expected_version|expected_routing_version|request_id|submission_key|event_id)$|password|secret|credential|token|otp|service_role|api_key|raw_|transcript|attachment|evidence_reference|photo|email|phone|visitor_name|person_visiting|vehicle_plate|vehicle_registration|driver_name|payment_reference/i;
+
+export function applicationConversationMode(id: ApplicationFunctionId): ApplicationConversationMode {
+  const definition: ApplicationFunctionDefinition = applicationFunctions[id];
+  if (restrictedManualFunctions.has(id)) return "restricted-manual";
+  if (secureFormFunctions.has(id) || definition.implementation.kind === "auth") return "secure-form";
+  if (definition.implementation.kind === "review-only") return "review-only";
+  if (!Object.hasOwn(providerFieldPolicy, id)) return "manual";
+  return definition.confirmation === "explicit" ? "propose" : "read";
+}
+
+/** Builds provider-facing input descriptions from server-authorised function IDs.
+ *  The authoriser must resolve current identity, scope and per-action permissions
+ *  independently. This descriptive projection grants no read or write access.
+ */
+export function getProviderFunctionSpecs({
+  role, scope, authorisedFunctionIds,
+}: {
+  role: ApplicationFunctionRole;
+  scope: ApplicationFunctionScope;
+  authorisedFunctionIds: readonly string[];
+}) {
+  if (role === "public" || scope === "public") return [];
+  return [...new Set(authorisedFunctionIds)].flatMap(id => {
+    if (!Object.hasOwn(applicationFunctions, id)) return [];
+    const key = id as ApplicationFunctionId;
+    const definition: ApplicationFunctionDefinition = applicationFunctions[key];
+    const mode = applicationConversationMode(key);
+    const hasRole = definition.roles.includes(role) || definition.roles.includes("verified_user");
+    if (!hasRole || definition.scope !== scope || (mode !== "read" && mode !== "propose")) return [];
+    const fields = new Set(providerFieldPolicy[key]);
+    const permitted = (field: string) => fields.has(field) && !blockedProviderField.test(field);
+    return [{
+      id: key,
+      mode,
+      purpose: definition.purpose,
+      requiredFields: definition.requiredFields.filter(permitted),
+      optionalFields: definition.optionalFields.filter(permitted),
+    }];
+  });
+}

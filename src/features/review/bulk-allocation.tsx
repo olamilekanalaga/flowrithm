@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, Card, EmptyState, Field, Metrics, Notice } from "@/components/ui";
+import { ReviewConfirmedWork } from "./ask-work-draft";
 import {
   allocationDates, allocationGroups, allocationLocations, formatAllocationQuantity,
   getAllocationDraft, getAllocationReviewReminders, getAllocationRoutes, getAllocationTotals, getDraftDistribution, importAllocationProposal,
@@ -380,6 +381,7 @@ export function BulkAllocationReview({ workspace, initialGroupId }: { workspace:
     setChosenDate(value);
     saveAllocationDate(value);
   }
-  return workspace === "site" ? <SiteAllocation state={state} date={date} setDate={setDate} />
+  return workspace === "site" ? <div className="stack"><SiteAllocation state={state} date={date} setDate={setDate} />
+    <ReviewConfirmedWork role="site" /></div>
     : <GateAllocation state={state} date={date} setDate={setDate} />;
 }

@@ -7,9 +7,10 @@ import {
   useAllocationReview,
 } from "./bulk-allocation-data";
 import {
-  isEquipmentActivity, recordReviewGateArrival, recordReviewGateDeparture, reviewGateActivities,
+  isEquipmentActivity, recordReviewGateArrival, reviewGateActivities,
   reviewGateClock, timeOfGateVisit, useReviewGateVisits, type ReviewGateActivity, type ReviewGateVisit,
 } from "./manual-gate-data";
+import { ReviewGateDepartureForm } from "./review-gate-departure";
 import { PhotoAttachments, PhotoEvidenceList, usePhotoAttachments } from "./photo-attachments";
 import styles from "./manual-gate.module.css";
 
@@ -32,8 +33,8 @@ function visitDuration(visit: ReviewGateVisit) {
 }
 
 function photoSummary(visit: ReviewGateVisit) {
-  if (visit.example) return "Fictional example";
-  return visit.exception ? "Incomplete" : "Complete";
+  if (visit.exception || visit.departureException) return "Incomplete";
+  return visit.example ? "Fictional example" : "Complete";
 }
 
 function GateHistory({
@@ -51,15 +52,8 @@ function GateHistory({
   const selected = visits.find(visit => visit.id === details);
   const calendarDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
 
-  function depart(id: string) {
-    const result = recordReviewGateDeparture(id, actor);
-    if (!result.ok) {
-      onFeedback({ tone: "negative", text: result.error });
-      return;
-    }
-    showDetails(result.visit.id);
-    onFeedback({ tone: "positive", text: `Departure recorded for ${result.visit.plate}.` });
-  }
+  const [departingId, setDepartingId] = useState<string>();
+  const departing = visits.find(visit => visit.id === departingId && !visit.departedAt);
 
   const columns: Column<ReviewGateVisit>[] = [
     {
@@ -93,13 +87,13 @@ function GateHistory({
     {
       key: "photos", label: "Evidence", minWidth: 130, wrap: "nowrap",
       sortValue: row => photoSummary(row),
-      render: row => <Badge tone={row.exception ? "warning" : "neutral"}>{photoSummary(row)}</Badge>,
+      render: row => <Badge tone={row.exception || row.departureException ? "warning" : "neutral"}>{photoSummary(row)}</Badge>,
     },
     {
       key: "action", label: "Action", minWidth: 170, wrap: "nowrap",
       render: row => row.departedAt
         ? <Button variant="ghost" onClick={() => showDetails(row.id)}>View record</Button>
-        : <Button variant="secondary" onClick={() => depart(row.id)}>Record departure</Button>,
+        : <Button variant="secondary" onClick={() => setDepartingId(row.id)}>Record departure</Button>,
     },
   ];
 
@@ -108,6 +102,16 @@ function GateHistory({
       <DataTable label="Gate visit history" columns={columns} rows={[...visits]} rowKey={row => row.id}
         placeholder="Search vehicles, activities or visits" empty="No matching gate visits" />
     </Card>
+    {departing && <Card title="Review vehicle departure">
+      <ReviewGateDepartureForm key={departing.id} visit={departing} actor={actor} onCancel={() => setDepartingId(undefined)}
+        onSaved={visit => {
+          setDepartingId(undefined);
+          showDetails(visit.id);
+          onFeedback({ tone: "positive", text: visit.departureException
+            ? `Departure recorded with an evidence exception for ${visit.plate}.`
+            : `Departure recorded for ${visit.plate}.` });
+        }} />
+    </Card>}
     {selected && <Card title={`Visit ${selected.reference}`} action={<Button variant="ghost" onClick={() => showDetails()}>Close record</Button>}>
       <DetailList label="Gate visit details" items={[
         { label: "Vehicle registration", value: selected.plate },
@@ -129,13 +133,21 @@ function GateHistory({
         { label: "Equipment identifier", value: selected.assetId },
         { label: "Vehicle photos recorded", value: selected.photoCount },
         { label: "Equipment photos recorded", value: selected.equipmentPhotoCount },
-        { label: "Evidence exception", value: selected.exception },
+        { label: "Arrival evidence exception", value: selected.exception },
+        { label: "Departure evidence exception", value: selected.departureException },
+        { label: "Exit gate", value: selected.exitGate },
+        { label: "Collected equipment identifier", value: selected.departureAssetId },
+        { label: "Collection photos recorded", value: selected.departurePhotoCount },
+        { label: "Departure notes", value: selected.departureNote },
         { label: "Gate notes", value: selected.note },
       ]} />
       {!!selected.photos.length && <section className="stack"><h3>Vehicle photos</h3><PhotoEvidenceList attachments={selected.photos} /></section>}
       {!!selected.equipmentPhotos.length && <section className="stack"><h3>Equipment identification photos</h3><PhotoEvidenceList attachments={selected.equipmentPhotos} /></section>}
-      {selected.photoCount + selected.equipmentPhotoCount > selected.photos.length + selected.equipmentPhotos.length &&
-        <p className="subtle">Photo previews are available until this page is reloaded.</p>}
+      {!!selected.departurePhotos?.length && <section className="stack"><h3>Collection identification photos</h3>
+        <PhotoEvidenceList attachments={selected.departurePhotos} /></section>}
+      {selected.photoCount + selected.equipmentPhotoCount + (selected.departurePhotoCount ?? 0) >
+        selected.photos.length + selected.equipmentPhotos.length + (selected.departurePhotos?.length ?? 0) &&
+        <p className="subtle">Photo previews are available during this browser session until the page reloads.</p>}
     </Card>}
   </>;
 }

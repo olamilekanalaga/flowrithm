@@ -15,8 +15,8 @@ export type AdminOperation = "create_project" | "generate_employee_invitation" |
 export type AdminDraft = { operation: AdminOperation; fields: Record<string, string> };
 
 type Project = { id: string; name: string; location: string; subscription: "Active" | "Expiring" | "Inactive"; renewal: string; monthly: number };
-type Membership = { id: string; name: string; project: string; role: string; status: "Assigned" | "Revoked"; registered: string };
-type Invitation = { id: string; project: string; role: string; status: "Unused" | "Revoked" | "Redeemed"; expires: string; email: string };
+type Membership = { id: string; employeeId?: string; name: string; project: string; role: string; status: "Assigned" | "Revoked"; registered: string };
+type Invitation = { id: string; project: string | null; role: string; status: "Unused" | "Revoked" | "Redeemed"; expires: string; emailBound?: boolean };
 type Company = { id: string; name: string; status: "Approved" | "Pending"; verified: boolean };
 type Subscription = { id: string; company: string; project: string; state: "Active" | "Expiring" | "Cancelled" | "Payment failed"; monthly: number; date: string };
 type Lead = { id: string; company: string; type: "Demo" | "Contact"; stage: "New" | "Contacted" | "Demo scheduled"; date: string };
@@ -45,9 +45,9 @@ const initial: AdminReviewState = {
     { id: "ME-105", name: "Riley Shah", project: "capstone", role: "procurement", status: "Assigned", registered: "20 Nov 2026" },
   ],
   invitations: [
-    { id: "INV-DEMO-001", project: "capstone", role: "supervisor", status: "Unused", expires: "21 Dec 2026", email: "" },
-    { id: "INV-DEMO-002", project: "rochester", role: "traffic_marshal", status: "Unused", expires: "22 Dec 2026", email: "" },
-    { id: "INV-DEMO-003", project: "alderbank", role: "traffic_marshal", status: "Redeemed", expires: "13 Dec 2026", email: "" },
+    { id: "INV-DEMO-001", project: "capstone", role: "supervisor", status: "Unused", expires: "21 Dec 2026", emailBound: false },
+    { id: "INV-DEMO-002", project: "rochester", role: "traffic_marshal", status: "Unused", expires: "22 Dec 2026", emailBound: false },
+    { id: "INV-DEMO-003", project: "alderbank", role: "traffic_marshal", status: "Redeemed", expires: "13 Dec 2026", emailBound: false },
   ],
   companies: [
     { id: "CO-201", name: reviewCompany, status: "Approved", verified: true },
@@ -81,7 +81,17 @@ function snapshot() {
   try {
     const raw = sessionStorage.getItem(key);
     if (raw !== lastRaw) {
-      memory = raw ? JSON.parse(raw) as AdminReviewState : initial;
+      if (raw) {
+        const state = JSON.parse(raw) as AdminReviewState & { invitations: (Invitation & { email?: string })[] };
+        memory = {
+          ...state,
+          invitations: (state.invitations as (Invitation & { email?: string })[]).map(({ email, ...invitation }) => ({
+            ...invitation, emailBound: invitation.emailBound ?? Boolean(email),
+          })),
+        };
+      } else {
+        memory = initial;
+      }
       lastRaw = raw;
     }
   } catch { /* Continue within this tab. */ }
@@ -106,8 +116,18 @@ export function useAdminReview() {
   return useSyncExternalStore(subscribe, snapshot, () => initial);
 }
 
-export function projectName(state: AdminReviewState, id: string) {
+export function projectName(state: AdminReviewState, id: string | null) {
+  if (id === null) return "Company-wide";
   return state.projects.find(project => project.id === id)?.name ?? "Project unavailable";
+}
+
+export function invitationExpiry(days: string) {
+  const count = Number(days);
+  return Number.isInteger(count) && count >= 1 && count <= 30 ? date.format(demoDate + count * 86400000) : null;
+}
+
+export function employeeKey(member: Membership) {
+  return member.employeeId ?? member.name.toLocaleLowerCase();
 }
 
 export function ownerMetrics(state: AdminReviewState) {
@@ -121,16 +141,19 @@ export function ownerMetrics(state: AdminReviewState) {
   };
 }
 
-type Result = { ok: true; message: string; codes?: { id: string; code: string }[] } | { ok: false; message: string };
+type AdminReceipt = { id: string; actor: string; at: string; operation: AdminOperation; resultRef: string };
+type Result = { ok: true; message: string; receipt: AdminReceipt; codes?: { id: string; code: string }[] } | { ok: false; message: string };
+const completedDrafts = new WeakSet<AdminDraft>();
 
 export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, confirmed: boolean): Result {
   const { operation, fields } = draft;
   const definition: ApplicationFunctionDefinition = applicationFunctions[operation];
   const requiredRole = role === "owner" ? "platform_owner" : "company_admin";
-  if (!definition.roles.includes(requiredRole)) {
+  if (!definition || !definition.roles.includes(requiredRole)) {
     return { ok: false, message: "This action is unavailable in this workspace." };
   }
   if (!confirmed) return { ok: false, message: "Review and confirm the proposed action." };
+  if (completedDrafts.has(draft)) return { ok: false, message: "This review action has already been confirmed." };
   const state = snapshot();
   const project = state.projects.find(item => item.id === fields.project);
   const member = state.memberships.find(item => item.id === fields.membership && item.status === "Assigned");
@@ -140,12 +163,15 @@ export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, con
   const actor = role === "company" ? "Robin Morgan" : "Alex Bennett";
 
   function complete(update: Partial<AdminReviewState>, message: string, resultRef: string, codes?: { id: string; code: string }[]): Result {
-    const target = operation === "create_project" ? resultRef : project?.id ?? member?.project
-      ?? state.invitations.find(invitation => invitation.id === fields.invitation)?.project;
+    const target = operation === "create_project" ? resultRef
+      : operation === "generate_employee_invitation" && scopeRole === "company_admin" ? undefined
+        : project?.id ?? member?.project
+          ?? state.invitations.find(invitation => invitation.id === fields.invitation)?.project ?? undefined;
     const event = { id: "AR-" + sequence, actor, at: new Date().toISOString(), summary: message, resultRef,
       reviewDate: new Date(demoDate).toISOString().slice(0, 10), project: target };
+    completedDrafts.add(draft);
     save({ ...state, nextSequence: sequence + 1, ...update, events: [event, ...state.events].slice(0, 80) });
-    return { ok: true, message, codes };
+    return { ok: true, message, receipt: { id: event.id, actor, at: event.at, operation, resultRef }, codes };
   }
 
   switch (operation) {
@@ -161,22 +187,25 @@ export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, con
     }
     case "generate_employee_invitation": {
       const count = Number(fields.count);
-      const days = Number(fields.days);
       const email = fields.email?.trim() ?? "";
-      if (!project || !hasRole) return { ok: false, message: "Select an existing project and an assigned role." };
-      if (!Number.isInteger(count) || count < 1 || count > 20 || !Number.isInteger(days) || days < 1 || days > 30)
+      const companyWide = scopeRole === "company_admin";
+      const expires = invitationExpiry(fields.days);
+      if (!hasRole) return { ok: false, message: "Select the role the invitation will grant." };
+      if (!companyWide && !project) return { ok: false, message: "Select an existing project for this role." };
+      if (companyWide && fields.project) return { ok: false, message: "A company administrator invitation must be company-wide." };
+      if (!Number.isInteger(count) || count < 1 || count > 20 || !expires)
         return { ok: false, message: "Choose 1–20 invitations and an expiry of 1–30 days." };
-      if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || count !== 1))
+      if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || count !== 1))
         return { ok: false, message: "Use a valid email with one bound invitation." };
       const invitations = Array.from({ length: count }, (_, index): Invitation => ({
         id: "INV-DEMO-" + String(sequence + index).padStart(3, "0"),
-        project: project.id, role: scopeRole, status: "Unused", expires: date.format(demoDate + days * 86400000), email,
+        project: companyWide ? null : project!.id, role: scopeRole, status: "Unused", expires, emailBound: Boolean(email),
       }));
       const codes = invitations.map((invitation, index) => ({
         id: invitation.id, code: `DEMO-${String(sequence + index).padStart(3, "0")}-SAMPLE-ONLY`,
       }));
       return complete({ invitations: [...invitations, ...state.invitations], nextSequence: sequence + count },
-        `${count} single-use ${count === 1 ? "invitation" : "invitations"} prepared for ${project.name} · ${roleLabel(scopeRole)}`, invitations.map(item => item.id).join(", "), codes);
+        `${count} single-use ${count === 1 ? "invitation" : "invitations"} prepared for ${project?.name ?? reviewCompany} · ${roleLabel(scopeRole)} · Expires ${expires}`, invitations.map(item => item.id).join(", "), codes);
     }
     case "revoke_invitation": {
       const invitation = state.invitations.find(item => item.id === fields.invitation && item.status === "Unused");
@@ -192,9 +221,10 @@ export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, con
     case "assign_project_membership": {
       if (!member || !project || !hasRole || scopeRole === "company_admin")
         return { ok: false, message: "Select an active employee, a project and a project role." };
-      const existing = state.memberships.find(item => item.project === project.id && item.name === member.name);
+      const existing = state.memberships.find(item => item.project === project.id && employeeKey(item) === employeeKey(member));
       if (existing?.status === "Assigned") return { ok: false, message: "This employee already has access to that project." };
-      const next: Membership = { ...member, id: existing?.id ?? "ME-DEMO-" + sequence, project: project.id, role: scopeRole, status: "Assigned" };
+      const next: Membership = { ...member, employeeId: employeeKey(member), id: existing?.id ?? "ME-DEMO-" + sequence,
+        project: project.id, role: scopeRole, status: "Assigned" };
       return complete({ memberships: [...state.memberships.filter(item => item.id !== next.id), next] },
         `${member.name} · ${project.name} · ${roleLabel(scopeRole)} assigned`, next.id);
     }

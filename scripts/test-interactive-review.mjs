@@ -55,12 +55,17 @@ try {
   assert.ok(!(await page.getByRole("table", { name: "Company invitations" }).innerText()).includes(code), "Past plaintext remains unavailable");
   await page.goto(examplePath("company", "ask"));
   await expect(page.getByRole("heading", { name: "Fictional invitation codes" })).toHaveCount(0);
+  await ask("Show all unused invitation codes");
+  await expect(lastMessage()).not.toContainText(code);
+  await expect(page.getByRole("heading", { name: "Fictional invitation codes" })).toHaveCount(0);
   await ask("Create a project called Eastgate");
   await expect(lastMessage()).toContainText("Where is the project located?");
   await ask("Gillingham");
   await expect(page.getByLabel("Location", { exact: true })).toHaveValue("Gillingham");
   await confirm();
   await expect(lastMessage()).toContainText("Eastgate created");
+  const receipt = lastMessage().getByRole("definition").filter({ hasText: "Robin Morgan" });
+  await expect(receipt).toBeVisible();
 
   await ask("Revoke an unused invitation");
   await page.getByRole("combobox", { name: "Unused invitation", exact: true }).selectOption("INV-DEMO-001");
@@ -75,16 +80,55 @@ try {
   await expect(page.getByRole("table", { name: "Company employees" }).getByRole("row").filter({ hasText: "Morgan Ellis" })).toContainText("Revoked");
   await expect(page.getByRole("table", { name: "Company invitations" }).getByRole("row").filter({ hasText: "INV-DEMO-001" })).toContainText("Revoked");
 
+  await page.goto(examplePath("company", "ask"));
+  await ask("Generate a procurement invitation");
+  await expect(lastMessage()).toContainText("Which project");
+  const boundEmail = "alex@example.com";
+  await ask("Capstone for 14 days, bound to " + boundEmail);
+  await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveValue("capstone");
+  await expect(page.getByRole("combobox", { name: "Assigned role", exact: true })).toHaveValue("procurement");
+  await expect(page.getByLabel("Expiry in days", { exact: true })).toHaveValue("14");
+  await expect(page.getByLabel(/Bind to email/)).toHaveValue(boundEmail);
+  await expect(page.getByRole("log", { name: "Conversation" })).not.toContainText(boundEmail);
+  await confirm();
+  await expect(lastMessage()).toContainText("Expires 28 Dec 2026");
+  await expect(lastMessage().getByRole("definition").filter({ hasText: "Robin Morgan" })).toBeVisible();
+  await ask("Show all unused invitation codes");
+  await expect(lastMessage().getByRole("row").filter({ hasText: "Procurement" })).toContainText("Bound");
+  await expect(page.getByRole("heading", { name: "Fictional invitation codes" })).toHaveCount(0);
+  const adminRecords = await page.evaluate(() => sessionStorage.getItem("flowgrithm-review-administration-v1"));
+  assert.ok(!adminRecords.includes(boundEmail), "Current invitation state stores binding status only");
+
+  await ask("Generate three supervisor invitation codes for Rochester");
+  await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveValue("rochester");
+  await expect(page.getByRole("combobox", { name: "Assigned role", exact: true })).toHaveValue("supervisor");
+  await expect(page.getByLabel("Number of invitations")).toHaveValue("3");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await ask("Invite another company administrator");
+  await expect(page.getByRole("combobox", { name: "Assigned role", exact: true })).toHaveValue("company_admin");
+  await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveCount(0);
+  await confirm();
+  await expect(lastMessage()).toContainText("Company Admin");
+
+  await ask("Assign Riley Shah to Rochester as Procurement");
+  await expect(page.getByRole("combobox", { name: "Employee assignment", exact: true })).toHaveValue("ME-105");
+  await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveValue("rochester");
+  await confirm();
+  await ask("Show all employees assigned to Rochester");
+  await expect(lastMessage().getByRole("row").filter({ hasText: "Riley Shah" })).toBeVisible();
+  await ask("Generate a company-wide management report");
+  await expect(lastMessage().getByRole("heading", { name: "Workspace overview" })).toBeVisible();
+  await expect(lastMessage().getByRole("heading", { name: "Project expenditure and reconciliation" })).toBeVisible();
+
   await page.goto(examplePath("owner", "ask"));
   await ask("What is our monthly recurring revenue?");
   await expect(lastMessage()).toContainText("£150.00");
   await expect(lastMessage()).toContainText("£1,800.00");
   await ask("Show the company’s traffic and material delivery records");
-  await expect(lastMessage()).toContainText("Customer operational and financial records are restricted");
+  await expect(lastMessage()).toContainText("outside the scope of the Platform Owner workspace");
   await ask("Prepare approval for Fenbrook Infrastructure Ltd");
-  await confirm();
-  await expect(page.getByRole("alert").filter({ hasText: "email must be verified" })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(lastMessage()).toContainText("awaiting representative email verification");
+  await expect(page.getByRole("button", { name: "Confirm action", exact: true })).toHaveCount(0);
   await ask("Prepare approval for verified company registration");
   await page.getByRole("combobox", { name: "Company registration", exact: true }).selectOption("CO-203");
   await confirm();

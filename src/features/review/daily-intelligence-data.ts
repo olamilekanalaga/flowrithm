@@ -12,9 +12,10 @@ import {
   type AllocationGroup, type AllocationReviewState,
 } from "./bulk-allocation-data";
 import {
-  reviewCollectionWindows, reviewEquipmentLifecycle, reviewEquipmentRepairEvents, reviewInvoiceTiming, reviewOrderEntries, reviewVisitorSessions,
+  reviewCollectionWindows, reviewEquipmentLifecycle, reviewEquipmentRepairEvents, reviewInvoiceTiming, reviewOrderEntries,
 } from "./daily-intelligence-supplements";
 import { getReviewGateVisits, useReviewGateVisits, type ReviewGateVisit } from "./manual-gate-data";
+import { getReviewVisitorSummaries, useReviewVisitorSummaries, type ReviewVisitorSummary } from "./review-visitor-data";
 import { reviewHref, reviewRoles, type ReviewRole, type ReviewView } from "./review-navigation";
 
 export const dailyIntelligenceDate = "2026-12-14";
@@ -38,7 +39,7 @@ export type DailyIntelligenceFinding = {
 export type DailyIntelligenceAction = { id: string; label: string; href: string; count: number; evidence: DailyIntelligenceEvidence[] };
 export type DailyIntelligenceSuggestion = { id: string; prompt: string; context: string; count: number; evidence?: DailyIntelligenceEvidence[] };
 export type DailyIntelligenceSources = {
-  gateVisits: readonly ReviewGateVisit[]; allocation: AllocationReviewState; admin: AdminReviewState; commercial: AiCommercialState;
+  gateVisits: readonly ReviewGateVisit[]; visitorVisits: readonly ReviewVisitorSummary[]; allocation: AllocationReviewState; admin: AdminReviewState; commercial: AiCommercialState;
 };
 export type DailyIntelligenceReport = {
   key: string; version: string; date: string; role: ReviewRole; scope: DailyIntelligenceScope; title: string;
@@ -56,14 +57,15 @@ type Context = {
 
 export function useDailyIntelligenceSources(): DailyIntelligenceSources {
   const gateVisits = useReviewGateVisits();
+  const visitorVisits = useReviewVisitorSummaries();
   const allocation = useAllocationReview();
   const admin = useAdminReview();
   const commercial = useAiCommercial();
-  return useMemo(() => ({ gateVisits, allocation, admin, commercial }), [gateVisits, allocation, admin, commercial]);
+  return useMemo(() => ({ gateVisits, visitorVisits, allocation, admin, commercial }), [gateVisits, visitorVisits, allocation, admin, commercial]);
 }
 
 export function getDailyIntelligenceSources(): DailyIntelligenceSources {
-  return { gateVisits: getReviewGateVisits(), allocation: getReviewAllocationSnapshot(), admin: getAdminReviewSnapshot(), commercial: getAiCommercialSnapshot() };
+  return { gateVisits: getReviewGateVisits(), visitorVisits: getReviewVisitorSummaries(), allocation: getReviewAllocationSnapshot(), admin: getAdminReviewSnapshot(), commercial: getAiCommercialSnapshot() };
 }
 
 function reportingProjectId(id: string) {
@@ -147,10 +149,10 @@ function gateData(context: Context) {
   const arrivals = visits.filter(row => onDate(row.arrivedAt) === date && personally(row.arrivalActor));
   const departures = visits.filter(row => onDate(row.departedAt) === date && personally(row.departureActor));
   const pending = visits.filter(row => !beforeOrOn(row.departedAt, date) && personally(row.arrivalActor));
-  const incomplete = visits.filter(row => Boolean(row.exception) && personally(row.arrivalActor)
-    && (onDate(row.arrivedAt) === date || !beforeOrOn(row.departedAt, date)));
-  const visitors = reviewVisitorSessions.filter(row => onDate(row.registeredAt) === date && personally(row.recordedBy));
-  const currentVisitors = reviewVisitorSessions.filter(row => beforeOrOn(row.registeredAt, date) && !beforeOrOn(row.departedAt, date));
+  const incomplete = visits.filter(row => Boolean(row.exception && personally(row.arrivalActor) || row.departureException && personally(row.departureActor))
+    && (onDate(row.arrivedAt) === date || onDate(row.departedAt) === date || !beforeOrOn(row.departedAt, date)));
+  const visitors = sources.visitorVisits.filter(row => onDate(row.registeredAt) === date && personally(row.recordedBy));
+  const currentVisitors = sources.visitorVisits.filter(row => beforeOrOn(row.registeredAt, date) && !beforeOrOn(row.departedAt, date));
   const equipment = [...new Map([...arrivals, ...departures]
     .filter(row => row.activity === "equipment-delivery" || row.activity === "equipment-collection").map(row => [row.id, row])).values()];
   return { arrivals, departures, pending, incomplete, visitors, currentVisitors, equipment };

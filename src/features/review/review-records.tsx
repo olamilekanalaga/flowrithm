@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { Badge, Card, Metrics } from "@/components/ui";
 import { readAskDemo } from "./ask-engine";
+import { ReviewConfirmedWork } from "./ask-work-draft";
 import { allocationGroups, useAllocationReview, getAllocationReviewReminders } from "./bulk-allocation-data";
-import { reviewVisitorSessions } from "./daily-intelligence-supplements";
+import { useReviewVisitorSummaries } from "./review-visitor-data";
+import { ManualVisitorReview } from "./review-visitors";
 import { toAskGateVisit, useReviewGateVisits } from "./manual-gate-data";
-import { reviewHref, type ReviewRole } from "./review-navigation";
+import { reviewHref, reviewRoles, type ReviewRole } from "./review-navigation";
 import styles from "./review.module.css";
 
 const workflowMetrics = {
-  gate: [{ label: "Visitors on site", value: "1" }],
+  gate: [],
   site: [{ label: "Awaiting collection", value: "3 assets" }],
   procurement: [
     { label: "Active orders", value: "4" },
@@ -79,6 +81,7 @@ function ExampleReconciliation() {
 export function ReviewRecords({ role, overview }: { role: Exclude<ReviewRole, "owner">; overview: boolean }) {
   const allocation = useAllocationReview();
   const gateVisits = useReviewGateVisits();
+  const visitorVisits = useReviewVisitorSummaries();
   const recent = role === "gate" || role === "site" ? gateVisits.map(toAskGateVisit) : [];
   const reminders = role === "site" ? getAllocationReviewReminders(allocation, "2026-12-14") : [];
   const active = recent.filter(visit => !visit.departure).length;
@@ -91,7 +94,7 @@ export function ReviewRecords({ role, overview }: { role: Exclude<ReviewRole, "o
     { label: "Vehicles on site", value: String(active) },
     role === "gate" ? { label: "Departed today", value: String(departedToday) }
       : { label: "Groups requiring locations", value: String(awaiting) },
-    ...workflowMetrics[role],
+    ...(role === "gate" ? [{ label: "Visitors on site", value: String(visitorVisits.filter(row => !row.departedAt).length) }] : workflowMetrics[role]),
   ] : workflowMetrics[role];
   return <div className="stack">
     <Metrics items={metrics} />
@@ -113,10 +116,8 @@ export function ReviewRecords({ role, overview }: { role: Exclude<ReviewRole, "o
       <ReviewTable label="Matched order and receipts" headings={["Purchase order", "Receipt", "Ordered quantity", "Accepted quantity"]}
         rows={readAskDemo.finance().map(row => [row[0], row[1], row[3], row[4]])} />
     </Card></div>}
-    {overview && role === "gate" && <div id="visitor-report-sources"><Card title="Visitor register">
-      <ReviewTable label="Visitor registration references" headings={["Reference", "Registered", "Status"]}
-        rows={reviewVisitorSessions.map(row => [row.id, reviewDateFormat.format(new Date(row.registeredAt)), row.departedAt ? "Departed" : "On site"])} />
-    </Card></div>}
+    {!overview && (role === "finance" || role === "procurement") && <ReviewConfirmedWork role={role} />}
+    {overview && role === "gate" && <ManualVisitorReview actor={reviewRoles.gate.actor} />}
     {overview && <Card title="Project actions">
       <div className="actions">
         <Link className="button button-primary" href={reviewHref(role, "work")}>{role === "gate" ? "Record a vehicle" : role === "site" ? "Assign locations" : role === "finance" ? "Review reconciliation" : role === "company" ? "View projects" : "View orders"}</Link>

@@ -3,7 +3,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { AskReply, AskRole } from "./ask-engine";
 
-export type AskMessage = { id: string; kind: "user" | "answer"; text: string; reply?: AskReply; interactionId?: string; feedbackAvailable?: boolean; attachments?: string[] };
+export type ConfirmedReviewAction = { id: string; operation: string; actor: string; at: string; resultRef: string };
+export type AskMessage = { id: string; kind: "user" | "answer"; text: string; reply?: AskReply; interactionId?: string; feedbackAvailable?: boolean; attachments?: string[]; receipt?: ConfirmedReviewAction };
 export type AskThread = { id: string; title: string; messages: AskMessage[] };
 type AskSession = { active: string | null; threads: AskThread[] };
 const initial: AskSession = { active: null, threads: [] };

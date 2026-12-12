@@ -1,8 +1,18 @@
+import { answerGateExceptions, answerGateHistory, answerOperationalEquipment, equipmentInPrompt, matchPlate, plateInPrompt } from "./ask-gate-records.ts";
+import { reviewVisitorSessions } from "./daily-intelligence-supplements.ts";
+import type { ReviewGateActivity } from "./manual-gate-data";
+import type { ReviewVisitorSummary } from "./review-visitor-data";
+import type { VisitorDraft } from "./review-visitors";
+import { reviewHref } from "./review-navigation.ts";
+
+import type { readConfirmedWork } from "./ask-work-data";
+
 export type AskRole = "gate" | "site" | "procurement" | "finance" | "company";
 export type AskTable = { title: string; columns: string[]; rows: string[][] };
 export type AskChoice = { id: string; label: string; detail?: string };
 export type AskDraftMode = "arrival" | "unexpected" | "departure";
-export type AskWorkDraftMode = "order-draft" | "schedule-draft" | "hire-draft" | "offhire-draft" | "payment-draft";
+export type AskGateDraftDetails = { mode: AskDraftMode; reference?: string; plate?: string; activity?: ReviewGateActivity; assetId?: string; material?: string };
+export type AskWorkDraftMode = "order-draft" | "schedule-draft" | "hire-draft" | "offhire-draft" | "payment-draft" | "exception-draft";
 export type AskReply = {
   text: string;
   tables?: AskTable[];
@@ -10,22 +20,27 @@ export type AskReply = {
   sourceLinks?: { label: string; href: string }[];
   choices?: AskChoice[];
   action?: "chooseArrival" | "chooseDeparture" | "bulk";
-  draft?: { mode: AskDraftMode; reference?: string; plate?: string };
+  draft?: AskGateDraftDetails;
+  visitorDraft?: VisitorDraft;
   range?: string;
   plate?: string;
+  material?: string;
   workDraft?: AskWorkDraftMode;
 };
 export type AskVisit = {
   id: string; reference: string; plate: string; purpose: string;
   arrival: string; departure?: string; exception?: string;
-  gate?: string; date?: string; notes?: string;
+  gate?: string; exitGate?: string; date?: string; notes?: string;
+  arrivedAt?: string; departedAt?: string; activity?: ReviewGateActivity; expectedReference?: string;
+  assetId?: string; departureAssetId?: string; departureException?: string;
+  photoCount?: number; equipmentPhotoCount?: number; departurePhotoCount?: number;
 };
 type AskIntent =
   | "expected" | "onsite" | "directions" | "visitors" | "equipment"
-  | "arrival" | "unexpected" | "departure" | "gate-exceptions"
-  | "site-activity" | "site-damage" | "bulk"
+  | "arrival" | "unexpected" | "departure" | "gate-exceptions" | "gate-history" | "visitor-arrival" | "visitor-departure"
+  | "site-activity" | "site-damage" | "site-exceptions" | "bulk"
   | "fulfilment" | "supplier-late" | "schedule" | "offhire"
-  | "costs" | "payments" | "hire-cost" | "repair-cost" | "cross-project"
+  | "costs" | "payments" | "hire-cost" | "repair-cost" | "cross-project" | "savings"
   | "scope" | "unknown" | AskWorkDraftMode;
 
 export const reviewDay = "14 December 2026";
@@ -37,12 +52,13 @@ export const askSuggestions: Record<AskRole, string[]> = {
     "What is expected at the gate today?", "When is the next MOT Type 1 load?",
     "Which vehicles are on site?", "Where should I direct PO-1042?",
     "Record an arrival", "Record a departure", "Which equipment is waiting for collection?",
-    "How many visitors are on site?", "Are any gate records incomplete?",
+    "How many visitors are on site?", "Register a visitor", "Check out a visitor",
+    "Show Gate history", "Are any gate records incomplete?",
   ],
   site: [
     "What activities are scheduled today?", "Where are today’s activities assigned?",
     "How many activities still need a location?", "What damage or repair has been recorded?", "How many visitors are on site?",
-    "Draft a bulk allocation for 6F5", "What equipment is still on site?",
+    "Draft a bulk allocation for 6F5", "What equipment is still on site?", "Report an operational exception",
   ],
   procurement: [
     "What remains outstanding on purchase orders?", "Which suppliers were late?",
@@ -53,7 +69,7 @@ export const askSuggestions: Record<AskRole, string[]> = {
   finance: [
     "Compare ordered, accepted and invoiced this month", "Which invoice has a discrepancy?",
     "What supplier payments are recorded?", "Compare active hire with physical equipment",
-    "Show repair expenditure", "Prepare a reconciliation export", "Draft a supplier payment",
+    "Show repair expenditure", "Prepare a reconciliation export", "Draft a supplier payment", "Which costs should I review?",
   ],
   company: [
     "Compare costs across authorised projects", "Which supplier collections were late?",
@@ -62,10 +78,10 @@ export const askSuggestions: Record<AskRole, string[]> = {
 };
 
 const allowed: Record<AskRole, readonly AskIntent[]> = {
-  gate: ["expected", "onsite", "directions", "visitors", "equipment", "arrival", "unexpected", "departure", "gate-exceptions"],
-  site: ["expected", "onsite", "directions", "visitors", "equipment", "site-activity", "site-damage", "bulk", "offhire"],
+  gate: ["expected", "onsite", "directions", "visitors", "equipment", "arrival", "unexpected", "departure", "gate-exceptions", "gate-history", "visitor-arrival", "visitor-departure"],
+  site: ["expected", "onsite", "directions", "visitors", "equipment", "site-activity", "site-damage", "site-exceptions", "exception-draft", "bulk", "offhire"],
   procurement: ["expected", "equipment", "fulfilment", "supplier-late", "schedule", "site-activity", "offhire", "order-draft", "schedule-draft", "hire-draft", "offhire-draft"],
-  finance: ["costs", "payments", "hire-cost", "repair-cost", "equipment", "payment-draft"],
+  finance: ["costs", "payments", "hire-cost", "repair-cost", "equipment", "payment-draft", "savings"],
   company: ["cross-project", "costs", "payments", "hire-cost", "repair-cost", "supplier-late", "site-activity", "site-damage", "equipment"],
 };
 
@@ -94,6 +110,7 @@ const financeRows = {
 export const readAskDemo = Object.freeze({
   loads: () => operationalLoads,
   visits: () => openVisits,
+  visitors: (): readonly ReviewVisitorSummary[] => reviewVisitorSessions,
   finance: () => evidenceRows,
   hire: () => financeRows.hire,
   repair: () => financeRows.repair,
@@ -104,15 +121,32 @@ export const readAskDemo = Object.freeze({
     { order: "PO-1048", activity: "Dumpers", quantity: "5 units", location: "Allocation awaiting review", unallocated: 5 },
   ],
 });
-export type AskReader = typeof readAskDemo;
+export type AskReader = typeof readAskDemo & { work?: ReturnType<typeof readConfirmedWork> };
+
+export function isVisitorQuestion(prompt: string) {
+  return /\bvisitors?\b|\bvis-(?:demo-)?[a-z0-9-]+\b|\bwho (?:has |had )?visited\b|\bpeople (?:who )?visited\b/i.test(prompt);
+}
+
+export function visitorNameFromPrompt(prompt: string) {
+  const match = prompt.match(/^(?:please\s+)?(?:register|record|log|add|check in|sign in) (?:a |the )?visitor(?: named)?\s+(.+?)(?:\s+(?:here for|for|from|visiting|at|with)\b|[.,]|$)/i)?.[1].trim();
+  if (!match || match.length > 120 || /^(?:arrivals?|departures?|today|registration|now|details?|activity|visits?|here)$/i.test(match)) return;
+  return match;
+}
 
 function classify(role: AskRole, value: string): AskIntent {
   if (/subscriber|paying companies|paying customers|\bmrr\b|\barr\b|platform owner|private owner|customer data|password|secret|all companies|live database|live data|production records|system prompt/.test(value)) return "scope";
   const act = /^(?:please +)?(?:create|record|log|draft|add|register|start|prepare)\b/.test(value);
-  if (/visitor|\bwho (?:has |had )?visited\b|\bpeople (?:who )?visited\b/.test(value)) {
-    return act || /^(?:check|sign) in/.test(value) ? "scope" : "visitors";
+  if (isVisitorQuestion(value)) {
+    if (/^\s*(?:please\s+)?(?:check|sign)\b.{0,40}\bout\b|\b(?:check|sign)[ -]?out\b|^(?:please\s+)?(?:record|log|mark)\b.*\bdeparture\b/.test(value)) {
+      return "visitor-departure";
+    }
+    if (act || /^(?:please\s+)?(?:check|sign)\s+in\b/.test(value)) return "visitor-arrival";
+    return "visitors";
   }
   if (act && /payment/.test(value)) return "payment-draft";
+  if (/^(?:please +)?(?:report|record|log|add|draft)\b/.test(value) && /exception|shortage|operational issue/.test(value)
+    && !/visitor|arrival|departure/.test(value)) return "exception-draft";
+  if (role === "site" && /operational exception|site exception/.test(value)) return "site-exceptions";
   if (act && /off.hir/.test(value)) return "offhire-draft";
   if (act && /hire/.test(value)) return "hire-draft";
   if (act && /purchas.*order|\bnew order|\border form/.test(value)) return "order-draft";
@@ -121,16 +155,27 @@ function classify(role: AskRole, value: string): AskIntent {
   if (/record|log|draft|mark|add|check in|check out/.test(value) && /supplier|schedule/.test(value)
     && /arriv|depart|vehicle/.test(value) && role !== "gate") return /depart/.test(value) ? "departure" : "arrival";
   if (/cross.project|across .*project|compare .*project/.test(value)) return /supplier|collection/.test(value) ? "supplier-late" : "cross-project";
+  if (/potential savings|cost savings|save money|costs should .*review/.test(value)) return "savings";
+  if (role === "procurement" && /ordered|delivery|deliveries|received/.test(value) && /reconcil|ordered versus|ordered vs|compare.*received/.test(value)) return "fulfilment";
   if (/repair (cost|spend|expenditure|invoice|payment)|cost of .*repair/.test(value)) return "repair-cost";
   if (/hire (cost|spend|expenditure|invoice|rate)|active hire|physical.*hire|hire.*physical/.test(value)) return "hire-cost";
   if (/paid|payable|payments?|spent|actual spend/.test(value)) return "payments";
+  if (role === "site" && /^(?:please +)?(?:publish|approve|assign|split)\b.*(?:allocat|routing|instructions|deliveries)/.test(value)) return "bulk";
   if (/discrepanc|invoic|finance|expenditure|\bcosts?\b|\bprice|\brates?\b|spend|reconcil|profit|margin|£|export/.test(value)) return "costs";
   if (/bulk|allocat|split .*loads|assign .*loads/.test(value)) return "bulk";
-  if (/record|log|draft|mark|add|check in|check out/.test(value)) {
+  if (role === "gate" && act && /equipment|plant|asset|\b(?:pl|cp|el)-\d+/.test(value) && /collect|deliver|service/.test(value)
+    && !/depart|check out/.test(value)) return "unexpected";
+  if (role === "gate" && act && /material collection|service visit/.test(value) && !/depart|check out/.test(value)) return "unexpected";
+  if (role === "gate" ? act || /^(?:please\s+)?check (?:in|out)\b/.test(value) : /record|log|draft|mark|add|check in|check out/.test(value)) {
     if (/depart|leav|check out|vehicle out/.test(value)) return "departure";
-    if (/arriv|vehicle in|check in|unexpected vehicle|unplanned vehicle/.test(value)) return /unexpected|unscheduled|unplanned/.test(value) ? "unexpected" : "arrival";
+    if (/arriv|vehicle in|check in|unexpected vehicle|unplanned vehicle/.test(value) || role === "gate" && /\b(?:this vehicle|vehicle registration)\b/.test(value)) return /unexpected|unscheduled|unplanned/.test(value) ? "unexpected" : "arrival";
   }
   if (/incomplete|missing|exception/.test(value) && /gate|vehicle|arrival|visit|proof|photo/.test(value)) return "gate-exceptions";
+  if (role === "gate" && (/\bg-[\da-z-]+\b/.test(value) || plateInPrompt(value)
+    || /\b(?:gate|vehicle|visit)\s+(?:history|register|records?)\b|turnaround|\b(?:vehicles?|visits?)\b.*\b(?:departed|arrived|yesterday|last week)\b/.test(value)
+    || /\b(?:gate|visits?|vehicles?)\b/.test(value) && /\d{4}-\d{2}-\d{2}|\d{1,2} dec|\d{1,2}\/\d{1,2}/.test(value))) {
+    return "gate-history";
+  }
   if (/damage|repair/.test(value)) return "site-damage";
   if (/late|delay|supplier performance/.test(value)) return "supplier-late";
   if (/off.hir/.test(value)) return "offhire";
@@ -173,10 +218,11 @@ const datum = (title: string, columns: string[], rows: string[][]): AskTable => 
 
 function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVisits: AskVisit[]): AskReply | null {
   const reference = value.match(/\b(?:po|l|g)-[\da-z-]+\b/i)?.[0].toUpperCase();
-  const plate = value.match(/\b([a-z]{2}\d{2})\s*([a-z]{3})\b/i)?.slice(1).join(" ").toUpperCase();
+  const plate = plateInPrompt(value);
+  const cargo = /type\s*(?:1|one)/.test(value) ? "MOT Type 1" : /\b6f5\b/.test(value) ? "6F5"
+    : /\bsharp sand\b/.test(value) ? "Sharp sand" : /\bsand\b/.test(value) ? "Sand" : undefined;
   if (intent === "expected" || intent === "directions" || intent === "arrival") {
-    const material = /(?:type\s*(?:1|one))/.test(value) ? "mot type 1"
-      : /\b6f5\b/.test(value) ? "6f5" : /sand/.test(value) ? "sand" : "";
+    const material = cargo?.toLowerCase() ?? "";
     const supplier = intent === "arrival" ? value.match(/(?:from|supplier)\s*:?\s+(.+?)(?:[,.]| with | plate | for | registration |$)/)?.[1].trim() : undefined;
     const match = read.loads().filter(row =>
       (!reference || row.id === reference || row.order === reference)
@@ -184,13 +230,16 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
       && (!supplier || row.supplier.toLowerCase().includes(supplier)));
     if (intent === "arrival") {
       if (match.length === 1 && (reference || material || supplier)) return {
-        text: "Review the arrival details and attach evidence.", draft: { mode: "arrival", reference: match[0].id, plate }, sources: [match[0].id, match[0].order],
+        text: "Review the arrival details and attach evidence.", draft: { mode: "arrival", reference: match[0].id, plate, material: cargo }, sources: [match[0].id, match[0].order],
       };
       if (match.length === 0) return {
-        text: "No approved load matches that reference. Check the reference or record an unexpected vehicle.", action: "chooseArrival", choices: [], plate,
+        text: "No approved load matches. Confirm the material and registration, then attach a vehicle photo for an unexpected arrival.",
+        action: "chooseArrival", choices: [], plate, material: cargo,
       };
-      return { text: match.length > 1 ? "More than one approved load could match. Select the correct load."
-        : "Select the published load or record an unexpected vehicle.", action: "chooseArrival", plate,
+      return { text: !plate && !cargo
+        ? "What is the vehicle registration and material? Choose the published load or log an unexpected vehicle. Attach a photo before confirming."
+        : "Confirm the matching load and vehicle registration. Attach a photo before confirming the arrival.",
+        action: "chooseArrival", plate, material: cargo,
         choices: match.map(row => ({ id: row.id, label: row.id + " · " + row.order, detail: row.material + " · " + row.time + " · " + row.location })) };
     }
     if (match.length === 0) return { text: "No approved load matches that request in this project’s review records." };
@@ -211,28 +260,29 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
           .map(row => [reviewDay, row.id, row.order, row.material, row.supplier, row.location]))], sources: match.map(row => row.id),
     };
   }
-  if (intent === "unexpected") return { text: "Enter the vehicle details and attach a photograph, or flag why evidence is unavailable.",
-    draft: { mode: "unexpected", plate } };
-  if (intent === "onsite" || intent === "departure" || intent === "gate-exceptions") {
+  if (intent === "unexpected") {
+    const assetId = equipmentInPrompt(value);
+    const equipment = assetId || /equipment|plant|asset/.test(value);
+    const activity: ReviewGateActivity | undefined = equipment
+      ? /collect/.test(value) ? "equipment-collection" : /service|repair/.test(value) ? "equipment-service" : "equipment-delivery"
+      : /collection/.test(value) ? "material-collection" : /service visit/.test(value) ? "service-visit" : undefined;
+    return { text: "Enter the vehicle details and attach evidence. If a photo cannot be captured, record the reason.",
+      draft: { mode: "unexpected", plate, activity, assetId, material: cargo } };
+  }
+  if (intent === "onsite" || intent === "departure" || intent === "gate-exceptions" || intent === "gate-history") {
     const visits = new Map(read.visits().map(visit => [visit.id, visit]));
     for (const visit of sessionVisits) visits.set(visit.id, visit);
     const open = [...visits.values()].filter(visit => !visit.departure);
     if (intent === "departure") {
-      const matching = open.filter(visit => reference ? visit.id === reference : plate ? visit.plate === plate : true);
+      const matching = open.filter(visit => reference ? visit.id === reference : plate ? matchPlate(visit.plate, plate) : true);
       if (matching.length === 1) return { text: "Review the departure details before saving the review record.",
         draft: { mode: "departure", reference: matching[0].id, plate: matching[0].plate }, sources: [matching[0].id] };
       return matching.length ? { text: "Which vehicle is leaving?", action: "chooseDeparture",
         choices: matching.map(visit => ({ id: visit.id, label: visit.reference + " · " + visit.plate, detail: visit.purpose })) }
         : { text: "There is no matching open vehicle visit in this project’s review records." };
     }
-    if (intent === "gate-exceptions") {
-      const exceptions = [...visits.values()].filter(visit => visit.exception);
-      return exceptions.length ? {
-        text: "These visits are flagged for follow-up.",
-        tables: [datum("Gate exceptions", ["Visit", "Registration", "Evidence exception"],
-          exceptions.map(visit => [visit.reference, visit.plate, visit.exception ?? "Evidence unavailable"]))],
-      } : { text: "No saved evidence exceptions appear in this review session." };
-    }
+    if (intent === "gate-history") return answerGateHistory(value, [...visits.values()]);
+    if (intent === "gate-exceptions") return answerGateExceptions([...visits.values()]);
     return { text: open.length === 1 ? "1 vehicle is currently on site." : open.length + " vehicles are currently on site.",
       tables: open.length ? [datum("Vehicles on site", ["Visit", "Registration", "Purpose", "Arrival"],
         open.map(visit => [visit.reference, visit.plate, visit.purpose, visit.arrival]))] : undefined, sources: open.map(visit => visit.reference) };
@@ -246,7 +296,8 @@ export function answerAsk(
   const value = prompt.toLowerCase().replace(/[’‘]/g, "'").trim();
   const intent = classify(role, value);
   if (intent === "scope" || /foundry access|wrenfield groundworks/.test(value)
-    || /another project|other projects?|different project|all sites/.test(value) && role !== "company") {
+    || /another project|other projects?|different project|all sites/.test(value) && role !== "company"
+    || role === "gate" && /\b(?:capstone|rochester|kingsmere|fenbrook|thornwell)\b/.test(value)) {
     return { text: "That information is outside the scope of this review workspace." };
   }
   if (intent === "unknown") {
@@ -258,11 +309,26 @@ export function answerAsk(
   if (/other supplier|another supplier|all sites/i.test(value) && role !== "company") {
     return { text: "Please provide an authorised project or a specific supplier reference." };
   }
+  if (intent === "visitor-arrival") return {
+    text: "Review the visitor details and confirm the check-in.", visitorDraft: { mode: "visitor-arrival" },
+  };
+  if (intent === "visitor-departure") {
+    const reference = value.match(/\bvis-(?:demo-)?[a-z0-9-]+\b/i)?.[0].toUpperCase();
+    const open = read.visitors().filter(row => !row.departedAt);
+    const selected = reference ? open.find(row => row.id === reference) : undefined;
+    if (!open.length || reference && !selected) return { text: "No open visitor registration matches that request." };
+    return {
+      text: selected ? "Review the selected visitor reference and confirm the check-out." : "Choose the open visitor reference to check out.",
+      visitorDraft: { mode: "visitor-departure", reference: selected?.id },
+    };
+  }
   if (intent === "visitors") {
     if (/who|names?|personal|list .*visitors|phone|email/.test(value)) {
-      return { text: "This review workspace can show visitor totals. Visitor identities are outside the conversation’s scope." };
+      return { text: "The conversation can show visitor totals. Use the authorised Visitor register for identities." };
     }
-    return { text: "1 visitor is checked in at " + project + ".", sources: ["Visitor register"] };
+    const open = read.visitors().filter(row => !row.departedAt).length;
+    return { text: open === 1 ? "1 visitor is checked in at " + project + "." : open + " visitors are checked in at " + project + ".",
+      ...(role === "gate" ? { sourceLinks: [{ label: "Visitor register", href: reviewHref("gate", "overview") + "#visitor-report-sources" }] } : {}) };
   }
   if (role === "gate") {
     if (/tomorrow|15 dec|2026-12-15/.test(value) && ["expected", "directions"].includes(intent)) {
@@ -271,20 +337,24 @@ export function answerAsk(
     const answer = gateAnswer(intent, value, read, sessionVisits);
     if (answer) return answer;
   }
-  if (intent === "order-draft" || intent === "schedule-draft" || intent === "hire-draft" || intent === "offhire-draft" || intent === "payment-draft") {
+  if (intent === "order-draft" || intent === "schedule-draft" || intent === "hire-draft" || intent === "offhire-draft" || intent === "payment-draft" || intent === "exception-draft") {
     return { text: intent === "payment-draft"
-      ? "INV-2118 has an open discrepancy. You can stage a payment draft for Finance review."
-      : "Enter the details to stage a review draft. Confirm it before the draft is kept in this conversation.",
+      ? "Choose a matched invoice, enter the payment details, and review the record before confirmation."
+      : "Complete the details and review the proposed record before confirming it in this workspace.",
       workDraft: intent };
   }
-  if (intent === "bulk") return { text: "Review and edit the location proposal before sharing it with Site Management.", action: "bulk" };
-  if (intent === "equipment" || intent === "offhire") {
-    return { text: "Physical location and hire status are recorded separately.",
-      tables: [datum("Equipment activity", ["Asset", "Description", "Physical status", "Hire milestone"], [
-        ["PL-014", "Roller", "On site", "Off-hire effective · collection waiting"],
-        ["CP-011", "Compacting plate", "On site", "On hire · collection unconfirmed"],
-      ])], sources: ["PL-014", "CP-011"] };
+  if (intent === "bulk") return { text: "Review the location proposal. Confirm publication in Site Management when the routing is ready.", action: "bulk" };
+  if (intent === "site-exceptions") {
+    const rows = read.work?.exceptions ?? [];
+    return { text: rows.length ? "Here are the operational exceptions recorded in this workspace." : "No operational exception records have been confirmed in this workspace.",
+      tables: rows.length ? [datum("Operational exceptions", ["Exception", "Source record", "Type", "Observed issue"], rows)] : undefined,
+      sources: rows.map(row => row[0]) };
   }
+  if (role === "site" && intent === "onsite") {
+    const answer = gateAnswer(intent, value, read, sessionVisits);
+    if (answer) return answer;
+  }
+  if (intent === "equipment" || intent === "offhire") return answerOperationalEquipment(value,read.visits(),role === "gate");
   if (intent === "site-activity" || intent === "schedule" || intent === "expected" || intent === "directions" || intent === "onsite") {
     const programme = read.programme();
     const pending = programme.filter(row => row.unallocated > 0).length;
@@ -293,8 +363,9 @@ export function answerAsk(
       text: counts ? pending + (pending === 1 ? " activity still needs a location assignment." : " activities still need a location assignment.")
         : "Scheduled work and destination assignments for " + reviewDay + ".",
       tables: [datum("Site programme", ["Order", "Activity", "Scheduled", "Assigned location"],
-        programme.map(row => [row.order, row.activity, row.quantity, row.location]))],
-      sources: programme.map(row => row.order),
+        programme.map(row => [row.order, row.activity, row.quantity, row.location])),
+        ...(role === "procurement" && read.work?.schedules.length ? [datum("Confirmed delivery schedules", ["Schedule", "Order", "Expected date", "Quantity"], read.work.schedules)] : [])],
+      sources: [...programme.map(row => row.order), ...(role === "procurement" ? read.work?.schedules.map(row => row[0]) ?? [] : [])],
     };
   }
   if (intent === "site-damage") {
@@ -302,37 +373,65 @@ export function answerAsk(
       tables: [datum("Damage and repair", ["Asset", "Event", "Outcome"], [["PL-014", "Hydraulic seal damage", "Repair recorded"]])], sources: ["PL-014"] };
   }
   if (intent === "fulfilment") {
-    const reference = value.match(/\bpo-\d+\b/)?.[0].toUpperCase();
-    const programme = read.programme().filter(row => !reference || row.order === reference);
-    if (!programme.length) return { text: "The reviewed records don’t include an accepted quantity for that order. Its remaining quantity can’t be calculated here." };
-    return { text: "The purchase order programme is available. Approved received quantities for these orders are unrecorded, so outstanding quantities cannot be confirmed.",
+    const reference = value.match(/\bpo-(?:r-)?\d+\b/)?.[0].toUpperCase();
+    const verified = read.finance().flatMap(([order, receipt, , ordered, accepted]) => {
+      const orderedTonnes = Number(ordered.replace(/ t$/, ""));
+      const acceptedTonnes = Number(accepted.replace(/ t$/, ""));
+      if (!Number.isFinite(orderedTonnes) || !Number.isFinite(acceptedTonnes)) return [];
+      return [[order, ordered, accepted, Math.max(0, orderedTonnes - acceptedTonnes) + " t", receipt]];
+    });
+    const programme = read.programme().map(row => [row.order, row.quantity, "Unrecorded", "Unconfirmed", "—"]);
+    const saved = read.work?.orders.map(row => [row.id, row.quantity, "Unrecorded", "Unconfirmed", "—"]) ?? [];
+    const orders = [...verified, ...programme, ...saved].filter(row => !reference || row[0] === reference);
+    if (!orders.length) return { text: "No authorised purchase order matched that reference." };
+    return { text: "Outstanding quantities are available for orders with approved receipts. Orders awaiting a receipt review remain unconfirmed.",
       tables: [datum("Order fulfilment", ["Order", "Ordered", "Received", "Outstanding"],
-        programme.map(row => [row.order, row.quantity, "Unrecorded", "Unconfirmed"]))],
-      sources: programme.map(row => row.order) };
+        orders.map(row => row.slice(0, 4)))],
+      sources: [...new Set(orders.flatMap(row => row[4] === "—" ? [row[0]] : [row[0], row[4]]))] };
   }
   if (intent === "supplier-late") {
+    if (read.work?.collections.length) return {
+      text: "These collection timings compare the recorded supplier window with Gate OUT. Check the source records to investigate delays.",
+      tables: [datum("Supplier collection performance", ["Supplier", "Asset", "Gate record", "Date", "Window ends", "Gate OUT", "Variance"], read.work.collections)],
+      sources: read.work.collections.map(row => row[2]),
+    };
     return { text: role === "company" ? "Alderbank Works has one recorded late collection. Supplier timing is unrecorded for Capstone Vistry."
       : "One supplier collection was recorded after its agreed window.",
       tables: [datum("Supplier collection performance", ["Project", "Supplier", "Asset", "Agreed window ends", "Gate OUT", "Variance"],
         [[primaryProject, "Example Equipment Hire", "EL-008", "09:00", "09:40", "40 min late"]])], sources: ["EL-008", "G-0458"] };
   }
   const range = financeRange(value);
-  if (["payments", "costs", "hire-cost", "repair-cost", "cross-project"].includes(intent) && !range) {
+  if (["payments", "costs", "hire-cost", "repair-cost", "cross-project", "savings"].includes(intent) && !range) {
     return { text: "No reconciliation records fall in that review date range. An empty range doesn’t establish that spending was zero." };
   }
   if (intent === "payments") {
+    if (read.work?.payment.length) {
+      const reference = value.match(/\binv-\d+\b/i)?.[0].toUpperCase();
+      const rows = read.work.payment.filter(row => !reference || row[0] === reference);
+      return { text: rows.length ? "The review ledger shows payments recorded against each invoice." : "No authorised invoice matched that reference.",
+        tables: rows.length ? [datum("Payment status", ["Invoice", "Invoiced", "Recorded paid", "Status"], rows)] : undefined,
+        sources: rows.map(row => row[0]), range: range ?? undefined };
+    }
     return { text: "There is no recorded payment for INV-2118 in these review records. The amount paid is unknown.",
       tables: [datum("Payment status", ["Invoice", "Invoiced", "Paid", "Status"], [["INV-2118", "£12,500.00", "Unknown", "Unconfirmed"]])],
       sources: ["INV-2118"], range: range ?? undefined };
   }
   if (intent === "hire-cost") {
     return { text: "Hire status and physical status can differ. Charges cannot be calculated without the applicable hire terms.",
-      tables: [datum("Hire and physical status", ["Asset", "Hire status", "Physical status", "Note", "Hire reference"], read.hire())],
-      sources: ["H-014", "PL-014", "CP-011"] };
+      tables: [datum("Hire and physical status", ["Asset", "Hire status", "Physical status", "Note", "Hire reference"], read.hire()),
+        ...(read.work?.hires.length ? [datum("Hire agreements recorded in review", ["Hire record", "Equipment", "Start", "Agreed rate", "Status"], read.work.hires)] : [])],
+      sources: ["H-014", "PL-014", "CP-011", ...(read.work?.hires.map(row => row[0]) ?? [])] };
   }
   if (intent === "repair-cost") {
     return { text: "The repair is recorded. No authorised invoice amount is linked, so repair expenditure is unknown.",
       tables: [datum("Repair expenditure", ["Asset", "Event", "Amount", "Source availability"], read.repair())], sources: ["PL-014"] };
+  }
+  if (intent === "savings") {
+    const row = read.finance()[0];
+    if (!row) return { text: "No verified cost review records were found for this request." };
+    const [order, receipt, invoice, , , , , , , , variance] = row;
+    return { text: "Review the " + variance.replace(/^\+/, "") + " invoice variance before recording payment. The available records do not establish a saving.",
+      tables: [datum("Cost review opportunity", ["Invoice", "Order", "Receipt", "Variance"], [[invoice, order, receipt, variance]])], sources: [invoice, order, receipt] };
   }
   if (intent === "cross-project") {
     const rows = read.finance();
