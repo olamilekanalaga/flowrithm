@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -6,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Flowgrithm",
     short_name: "Flowgrithm",
     description: "Construction operations and project reconciliation.",
-    start_url: "/login",
+    start_url: isRegistrationReview() ? "/register" : "/login",
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",

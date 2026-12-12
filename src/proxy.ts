@@ -5,13 +5,16 @@ import { isRegistrationReview, isRegistrationReviewRoute, registrationReviewLock
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (isRegistrationReview() && !isRegistrationReviewRoute(pathname)) {
+  if (isRegistrationReview()) {
     const headers = { "Cache-Control": "private, no-store" };
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new NextResponse("This step is locked.", { status: 403, headers });
     }
-    const destination = pathname === "/" ? "/register" : registrationReviewLockedPath;
-    return NextResponse.redirect(new URL(destination, request.url), { headers });
+    if (!isRegistrationReviewRoute(pathname)) {
+      const destination = pathname === "/" || pathname === "/login" ? "/register" : registrationReviewLockedPath;
+      return NextResponse.redirect(new URL(destination, request.url), { headers });
+    }
+    return NextResponse.next({ request, headers });
   }
 
   let response = NextResponse.next({ request });

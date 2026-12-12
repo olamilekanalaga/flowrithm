@@ -5,11 +5,6 @@ export const registrationReviewLockedPath = "/review/locked";
 
 const registrationRoutes = new Set([
   "/register",
-  "/login",
-  "/auth/confirm",
-  "/forgot-password",
-  "/reset-password",
-  "/app",
   "/manifest.webmanifest",
   registrationReviewLockedPath,
 ]);

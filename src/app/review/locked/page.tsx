@@ -13,8 +13,8 @@ export default function LockedReview() {
   if (!isRegistrationReview()) notFound();
 
   return <AuthScreen title="This step is locked" footer={
-    <Link className="button button-primary" href="/register">Go to company registration</Link>
+    <Link className="button button-primary" href="/register">Practice registration</Link>
   }>
-    <p className="subtle">Company registration is open for review.</p>
+    <p className="subtle">Practice registration is open for review.</p>
   </AuthScreen>;
 }
