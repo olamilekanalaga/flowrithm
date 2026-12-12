@@ -9,7 +9,13 @@ export default async function Register({ searchParams }: { searchParams: Promise
   const [query, session] = await Promise.all([searchParams, sessionUser()]);
   const metadata = session?.user.user_metadata;
   const draft = metadata?.company_registration_draft;
-  return <AuthScreen title="Register your company" footer={<Link className="button button-ghost" href={session ? "/app" : "/login"}>{session ? "Open workspace" : "Sign in"}</Link>}>
+  const footer = session
+    ? <Link className="button button-ghost" href="/app">Open workspace</Link>
+    : <p className="w-full text-center text-sm">
+      Already have an account? <Link className="text-link font-medium" href="/login">Sign in</Link>
+    </p>;
+
+  return <AuthScreen title="Register your company" footer={footer}>
     {query.sent && !session ? <Notice title="Check your email" tone="positive">Confirm your email to submit your company for review.</Notice> : <>
       {!supabaseConfig() && <Notice title="Authentication is awaiting configuration." tone="warning" />}
       {query.error && <Notice title="Registration could not be submitted." tone="negative">Check the details or review your existing application.</Notice>}
