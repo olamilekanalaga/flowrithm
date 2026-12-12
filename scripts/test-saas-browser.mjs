@@ -282,9 +282,11 @@ try {
   await expect(arrival.getByRole("button", { name: "Record arrival", exact: true })).toBeDisabled();
   const fictionalPhoto = {
     name: "fictional-ticket.png", mimeType: "image/png",
-    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2XcAAAAASUVORK5CYII=", "base64"),
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAFUlEQVR42mM8evUpAyHAxEAEGN6KAOhAAo9wNUK7AAAAAElFTkSuQmCC", "base64"),
   };
-  await arrival.locator('input[type="file"][multiple]').setInputFiles(fictionalPhoto);
+  const photoPicker = employee.waitForEvent("filechooser");
+  await arrival.getByRole("button", { name: "Choose photos", exact: true }).click();
+  await (await photoPicker).setFiles(fictionalPhoto);
   await expect(arrival.getByAltText("Evidence photo 1")).toBeVisible();
   await submit(employee, arrival, "Record arrival", "record_gate_arrival");
   const viewPhoto = panel(employee, "Photos").getByRole("link", { name: "View photo 1" });
