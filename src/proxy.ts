@@ -11,7 +11,7 @@ export async function proxy(request: NextRequest) {
       return new NextResponse("This action is unavailable here.", { status: 403, headers });
     }
     if (!isRegistrationReviewRoute(pathname)) {
-      const destination = pathname === "/" || pathname === "/login" ? "/register" : registrationReviewWorkspacePath;
+      const destination = pathname === "/" ? "/register" : registrationReviewWorkspacePath;
       return NextResponse.redirect(new URL(destination, request.url), { headers });
     }
     return NextResponse.next({ request, headers });

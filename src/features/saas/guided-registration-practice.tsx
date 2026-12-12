@@ -15,10 +15,10 @@ export function GuidedRegistrationPractice() {
   const logoRequest = useRef(0);
   const [nameError, setNameError] = useState(false);
 
-  const shouldContinue = ready && registration !== null;
+  const next = registration ? registration.signedOut ? "/login" : "/app/projects" : null;
   useEffect(() => {
-    if (shouldContinue) router.replace("/app/projects");
-  }, [router, shouldContinue]);
+    if (ready && next) router.replace(next);
+  }, [next, ready, router]);
 
   async function changeLogo(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -57,7 +57,7 @@ export function GuidedRegistrationPractice() {
     saveGuidedRegistration(fields, logo);
   }
 
-  if (!ready || shouldContinue) return <p className="subtle" role="status">Loading…</p>;
+  if (!ready || next) return <p className="subtle" role="status">Loading…</p>;
 
   return <form className="stack" method="post" onSubmit={saveRegistration} onChange={() => setNameError(false)}>
     {nameError && <p className="field-error" role="alert">Enter your first and last names.</p>}

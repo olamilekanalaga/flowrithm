@@ -5,6 +5,7 @@ export const registrationReviewWorkspacePath = "/app/projects";
 
 const registrationRoutes = new Set([
   "/register",
+  "/login",
   "/app",
   "/app/billing",
   "/profile",

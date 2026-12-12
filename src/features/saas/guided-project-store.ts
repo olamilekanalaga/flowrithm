@@ -54,7 +54,7 @@ export function useGuidedProjects() {
   const { ready, registration } = useGuidedRegistration();
   const stored = useSyncExternalStore(
     subscribe,
-    () => registration ? readProjects(keyPrefix + registration.id) : "[]",
+    () => registration && !registration.signedOut ? readProjects(keyPrefix + registration.id) : "[]",
     () => "[]",
   );
   return { ready, projects: parseProjects(stored) };
@@ -62,7 +62,7 @@ export function useGuidedProjects() {
 
 export function createGuidedProject({ name, location }: Pick<GuidedProject, "name" | "location">): GuidedProject {
   const registration = readGuidedRegistration();
-  if (!registration) throw new Error("Company registration required.");
+  if (!registration || registration.signedOut) throw new Error("Company sign-in required.");
   const key = keyPrefix + registration.id;
   const project: GuidedProject = {
     id: window.crypto.randomUUID(),

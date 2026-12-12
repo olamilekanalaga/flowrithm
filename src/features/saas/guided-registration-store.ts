@@ -9,7 +9,7 @@ const subscribers = new Set<() => void>();
 let temporaryRegistration: string | undefined;
 
 type AccountDetails = Record<ReviewRegistrationField, string>;
-type GuidedRegistration = { id: string; details: AccountDetails; photo?: string; logo?: string };
+type GuidedRegistration = { id: string; details: AccountDetails; photo?: string; logo?: string; signedOut?: boolean };
 
 function readRegistration() {
   if (temporaryRegistration !== undefined) return temporaryRegistration;
@@ -49,9 +49,11 @@ function parseRegistration(value: string): GuidedRegistration | null {
   try {
     const record = JSON.parse(value);
     const id = typeof record?.id === "string" ? record.id : "existing-registration";
+    const signedOut = record?.signedOut === true;
     if (record?.details && typeof record.details === "object") {
       return {
         id,
+        signedOut,
         details: detailsFrom(field => record.details[field]),
         photo: savedImage(record.photo),
         logo: savedImage(record.logo),
@@ -60,6 +62,7 @@ function parseRegistration(value: string): GuidedRegistration | null {
     if (typeof record?.name === "string") {
       return {
         id,
+        signedOut,
         details: detailsFrom(field => field === "firstName" ? record.name : record[field]),
         photo: savedImage(record.photo),
       };
@@ -105,17 +108,30 @@ export function saveGuidedRegistration(fields: FormData, logo?: string) {
   }, true);
 }
 
-export function updateGuidedProfile({ firstName, lastName, companyName, logo }: {
+export function updateGuidedProfile({ firstName, lastName, companyName }: {
   firstName: string;
   lastName: string;
   companyName: string;
-  logo?: string;
 }) {
   const registration = readGuidedRegistration();
-  if (!registration) return false;
+  if (!registration || registration.signedOut) return false;
   return writeRegistration({
     ...registration,
     details: { ...registration.details, firstName, lastName, companyName },
-    logo: savedImage(logo),
   });
+}
+
+export function updateGuidedLogo(logo?: string) {
+  const registration = readGuidedRegistration();
+  const image = savedImage(logo);
+  if (!registration || registration.signedOut || (logo && !image)) return false;
+  return writeRegistration({ ...registration, logo: image });
+}
+
+export function setGuidedSignedIn(signedIn: boolean) {
+  const registration = readGuidedRegistration();
+  if (!registration) return false;
+  const signedOut = !signedIn;
+  if (Boolean(registration.signedOut) === signedOut) return true;
+  return writeRegistration({ ...registration, signedOut });
 }

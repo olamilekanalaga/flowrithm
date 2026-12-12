@@ -16,13 +16,13 @@ export function GuidedCompanyShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { ready, registration } = useGuidedRegistration();
-  const hasRegistration = registration !== null;
+  const redirectTo = registration ? registration.signedOut ? "/login" : null : "/register";
 
   useEffect(() => {
-    if (ready && !hasRegistration) router.replace("/register");
-  }, [ready, hasRegistration, router]);
+    if (ready && redirectTo) router.replace(redirectTo);
+  }, [ready, redirectTo, router]);
 
-  if (!ready || !registration) {
+  if (!ready || !registration || registration.signedOut) {
     return <main className="site-container"><p className="subtle" role="status">Loading…</p></main>;
   }
 

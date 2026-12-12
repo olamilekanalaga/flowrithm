@@ -10,7 +10,8 @@ import styles from "@/features/saas/registration-fields.module.css";
 
 export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
   if (isRegistrationReview()) {
-    return <AuthScreen title="Create your account" className={styles.accountCard}>
+    return <AuthScreen title="Create your account" className={styles.accountCard}
+      footer={<Link className="button button-ghost" href="/login">Already have an account? Sign in</Link>}>
       <GuidedRegistrationPractice />
     </AuthScreen>;
   }

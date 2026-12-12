@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { employeeRoles } from "@/lib/saas/forms";
+import { readGuidedRegistration } from "@/features/saas/guided-registration-store";
 
 export type InvitationRole = keyof typeof employeeRoles;
 type CodeRecord = { hash: string; createdAt: string; expiresAt: string; revokedAt?: string };
@@ -54,7 +55,8 @@ export function useGuidedInvitations(registrationId: string | undefined, project
   const invitations = useMemo(() => decodeInvitations(stored), [stored]);
 
   function update(change: (current: GuidedInvitation[]) => GuidedInvitation[] | null) {
-    if (!key) return false;
+    const registration = readGuidedRegistration();
+    if (!key || !registration || registration.signedOut || registration.id !== registrationId) return false;
     try {
       const next = change(decodeInvitations(readInvitations(key)));
       if (!next) return false;
