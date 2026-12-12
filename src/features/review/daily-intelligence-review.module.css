@@ -21,10 +21,10 @@
 
 .evidencePanel { min-width: 0; }
 
-.caption { color: var(--review-muted, #545454); font-size: .82rem; }
+.caption { color: var(--muted); font-size: .82rem; }
 .check { display: inline-flex; gap: 8px; align-items: center; font-size: .88rem; }
-.check input { width: 17px; height: 17px; accent-color: #292929; }
-.separate { padding-top: 12px; border-top: 1px solid var(--review-line, #dedfe2); }
+.check input { width: 17px; height: 17px; accent-color: var(--brand-accent); }
+.separate { padding-top: 12px; border-top: 1px solid var(--line); }
 
 @media (max-width: 760px) {
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

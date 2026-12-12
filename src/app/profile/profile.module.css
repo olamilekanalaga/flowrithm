@@ -38,9 +38,9 @@
 .assignment { color: var(--muted); }
 
 .avatar {
-  border: 1px solid var(--line);
-  background: var(--soft);
-  color: var(--ink);
+  border: 1px solid var(--brand-border);
+  background: var(--brand-tint);
+  color: var(--brand-primary);
   line-height: 1;
 }
 
@@ -64,7 +64,7 @@
   text-decoration: none;
 }
 
-.row[aria-current="page"], .row:hover { background: var(--canvas); }
+.row[aria-current="page"], .row:hover { background: var(--brand-tint); }
 .row:focus-visible { position: relative; z-index: 1; }
 .rowTitle { font-size: 15px; font-weight: 600; }
 .rowIcon { display: grid; place-items: center; color: var(--ink); }

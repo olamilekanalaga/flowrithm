@@ -140,7 +140,7 @@ export function WalletAskWorkspace({ projectId, userId, wallet, request, request
     retry.current = null;
   }
 
-  return <div className="stack">
+  return <div className="stack min-w-0">
     {wallet && reason !== "access_disabled" && <Card title="AI wallet"><EmployeeWalletSummary wallet={wallet} /></Card>}
     <EmployeeAccessStatus request={request} requestAccess={requestAccess} approvalRequired={approvalRequired}
       spendingLimit={reason === "spending_limit_reached"} restoredAccess={possible} />
@@ -158,7 +158,7 @@ export function WalletAskWorkspace({ projectId, userId, wallet, request, request
             { label: "Remaining company balance", value: formatWalletDecimal(turn.answer.remainingCredits) + " credits" },
           ]} />)}
         </div>}
-        {estimate && <div className="stack" aria-live="polite">
+        {estimate && <div className="stack rounded-xl border border-[var(--brand-border)] bg-[var(--brand-tint)] p-3" aria-live="polite">
           <DetailList label="Request estimate" items={[
             { label: "Estimated cost", value: cost(estimate.estimateCredits, estimate.estimateGbp) },
             ...(estimate.text ? [{ label: "Request", value: estimate.text }] : []),
@@ -168,7 +168,7 @@ export function WalletAskWorkspace({ projectId, userId, wallet, request, request
             <Button variant="secondary" onClick={() => { setEstimate(null); retry.current = null; }} disabled={running}>Cancel estimate</Button>
           </div>
         </div>}
-        <form className="stack" onSubmit={event => { event.preventDefault(); void send(); }}>
+        <form className="stack rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-3" onSubmit={event => { event.preventDefault(); void send(); }}>
           <label className="field">
             <span>Ask a question</span>
             <textarea value={question} maxLength={500} rows={4} disabled={running}

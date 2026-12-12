@@ -21,7 +21,7 @@
 .photoActions > button { padding-inline: 8px; font-size: 12px; }
 
 .failure { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 36px; }
-.failure input { width: 16px; height: 16px; accent-color: #294aa1; }
+.failure input { width: 16px; height: 16px; accent-color: var(--brand-accent); }
 
 .list {
   display: grid;
@@ -52,10 +52,10 @@
 .metadata { display: grid; gap: 2px; min-width: 0; }
 .metadata > strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .progress { display: grid; gap: 4px; }
-.progress progress { width: 100%; accent-color: #294aa1; }
+.progress progress { width: 100%; accent-color: var(--brand-accent); }
 .ready, .error { font-size: 12px; font-weight: 600; }
-.ready { color: #305240; }
-.error { color: #792e2e; }
+.ready { color: var(--status-positive-text); }
+.error { color: var(--status-negative-text); }
 
 @media (max-width: 460px) {
   .buttons > button, .photoActions > button { flex: 1 1 auto; }

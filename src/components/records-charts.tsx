@@ -25,9 +25,12 @@ const formats = {
   gbp: new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format,
   percent: (value: number) => formatNumber(value) + "%",
 };
-const barColour = "#1376a7";
+const barColour = "var(--brand-accent)";
 const formatCompact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format;
-const shades = ["#272727", "#656565", "#969696", "#b9b9b9", "#d6d6d6"];
+const pieColours = ["var(--brand-accent)", "var(--brand-primary)", "#357f89", "#76659a", "#5a7897"];
+const tooltipSurface = {
+  backgroundColor: "var(--paper)", borderColor: "var(--brand-border)", color: "var(--ink)",
+};
 
 function shorten(label: string, limit: number) {
   return label.length > limit ? `${label.slice(0, limit - 1).trimEnd()}…` : label;
@@ -37,13 +40,13 @@ function ChartValues({ title, points, formatValue }: ViewData & { title: string 
   return <table className="w-full text-left text-xs">
     <caption className="sr-only">{title} data</caption>
     <thead>
-      <tr className="border-b border-[#e1e1e1] text-[#606060]">
+      <tr className="border-b border-[var(--line)] text-[color:var(--muted)]">
         <th scope="col" className="py-1.5 font-medium">Category</th>
         <th scope="col" className="py-1.5 text-right font-medium">Value</th>
       </tr>
     </thead>
     <tbody>
-      {points.map(({ label, value }, index) => <tr key={`${label}:${index}`} className="border-b border-[#e1e1e1] last:border-0">
+      {points.map(({ label, value }, index) => <tr key={`${label}:${index}`} className="border-b border-[var(--line)] last:border-0">
         <th scope="row" className="wrap-break-word py-1.5 pr-3 font-normal">{label}</th>
         <td className="py-1.5 text-right font-semibold whitespace-nowrap tabular-nums">{formatValue(value)}</td>
       </tr>)}
@@ -77,9 +80,9 @@ function BarChartView({ title, points, formatValue }: ViewData & { title: string
   const max = points.reduce((highest, { value }) => Math.max(highest, value), 0);
   const domain: [number, number | "auto"] = [min < 0 && !horizontal ? min - (max - min) * .13 : min, min === max ? 1 : "auto"];
   const showFullData = points.some(({ label, value }) => category(label) !== label || displayValue(value) !== formatValue(value));
-  const axisTick = { fontSize, fill: "#606060" };
-  const labelProps = { fill: "#272727", fontSize, fontWeight: 600 };
-  const axisLine = { stroke: "#e1e1e1" };
+  const axisTick = { fontSize, fill: "var(--muted)" };
+  const labelProps = { fill: "var(--ink)", fontSize, fontWeight: 600 };
+  const axisLine = { stroke: "var(--line)" };
   const roundedBar = ({ x, y, width, height, fill }: BarShapeProps) => (
     <Rectangle x={x} y={y} width={width} height={height} fill={fill} radius={horizontal ? [0, 5, 5, 0] : [6, 6, 0, 0]} />
   );
@@ -88,21 +91,22 @@ function BarChartView({ title, points, formatValue }: ViewData & { title: string
         onResize={(nextWidth) => setMeasuredWidth(Math.round(nextWidth))}>
         <BarChart data={points} layout={horizontal ? "vertical" : "horizontal"}
           margin={{ top: horizontal ? 8 : 22, right: 10, left: 0, bottom: 3 }}>
-          <CartesianGrid horizontal={!horizontal} vertical={horizontal} stroke="#e1e1e1" strokeDasharray="3 4" />
+          <CartesianGrid horizontal={!horizontal} vertical={horizontal} stroke="var(--line)" strokeDasharray="3 4" />
           {horizontal ? <>
             <XAxis type="number" domain={domain} padding={{ left: min < 0 ? valueSpace : 0, right: valueSpace }}
               tickFormatter={tickValue} tickLine={false} axisLine={axisLine} tick={axisTick} tickCount={4} height={24} />
             <YAxis type="category" dataKey="label" width={horizontalAxisWidth} tickFormatter={category}
               tickLine={false} axisLine={false} tick={axisTick} interval={0} />
-            {min < 0 && <ReferenceLine x={0} stroke="#a3a3a3" />}
+            {min < 0 && <ReferenceLine x={0} stroke="var(--muted)" />}
           </> : <>
             <XAxis type="category" dataKey="label" tickFormatter={category} tickLine={false}
               axisLine={axisLine} tick={axisTick} interval={0} height={29} tickMargin={8} />
             <YAxis type="number" domain={domain} width={columnAxisWidth} tickFormatter={tickValue}
               tickLine={false} axisLine={false} tick={axisTick} tickCount={compact ? 4 : 5} />
-            {min < 0 && <ReferenceLine y={0} stroke="#a3a3a3" />}
+            {min < 0 && <ReferenceLine y={0} stroke="var(--muted)" />}
           </>}
-          <Tooltip formatter={(value) => [formatValue(Number(value)), title]} cursor={{ fill: "#f2f2f2" }} />
+          <Tooltip formatter={(value) => [formatValue(Number(value)), title]} cursor={{ fill: "var(--brand-tint)" }}
+            contentStyle={tooltipSurface} itemStyle={{ color: "var(--ink)" }} />
           <Bar dataKey="value" fill={barColour} maxBarSize={horizontal ? 18 : 52} shape={roundedBar} isAnimationActive={false}>
             <LabelList dataKey="value" content={({ value, viewBox }) => {
               if (typeof value !== "number" || !viewBox || !("width" in viewBox)) return <g />;
@@ -117,7 +121,7 @@ function BarChartView({ title, points, formatValue }: ViewData & { title: string
       </ResponsiveContainer>
       <figcaption className={showFullData ? "mt-1" : "sr-only"}>
         {showFullData ? <details>
-          <summary className="cursor-pointer py-2 text-xs text-[#606060]">Show full chart data</summary>
+          <summary className="cursor-pointer py-2 text-xs text-[color:var(--muted)]">Show full chart data</summary>
           <ChartValues title={title} points={points} formatValue={formatValue} />
         </details> : <ChartValues title={title} points={points} formatValue={formatValue} />}
       </figcaption>
@@ -126,15 +130,15 @@ function BarChartView({ title, points, formatValue }: ViewData & { title: string
 
 function PieChartView({ points, formatValue }: ViewData) {
   const legend = points
-    .map((point, index) => ({ ...point, color: shades[index % shades.length] }));
+    .map((point, index) => ({ ...point, color: pieColours[index % pieColours.length] }));
   const slices = legend.filter(({ value }) => value > 0);
   return <figure className={`records-chart${slices.length ? " records-donut" : ""}`}>
       {slices.length > 0 && <ResponsiveContainer width="100%" height={144}>
         <PieChart>
-          <Pie data={slices} dataKey="value" nameKey="label" outerRadius="85%" stroke="#fff" isAnimationActive={false}>
+          <Pie data={slices} dataKey="value" nameKey="label" outerRadius="85%" stroke="var(--paper)" isAnimationActive={false}>
             {slices.map(({ label, color }, index) => <Cell key={`${label}:${index}`} fill={color} />)}
           </Pie>
-          <Tooltip formatter={(value) => formatValue(Number(value))} />
+          <Tooltip formatter={(value) => formatValue(Number(value))} contentStyle={tooltipSurface} itemStyle={{ color: "var(--ink)" }} />
         </PieChart>
       </ResponsiveContainer>}
       <figcaption><dl className="records-chart-legend">
@@ -156,10 +160,14 @@ function ComparisonChartView({ points, formatValue }: ViewData) {
       <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-2" key={`${label}:${index}`}>
         <span className="min-w-0 wrap-break-word text-sm">{label}</span>
         <strong className="text-right text-sm font-semibold tabular-nums">{formatValue(value)}</strong>
-        <div aria-hidden="true" className="relative col-span-2 h-2.5 overflow-hidden rounded-full bg-[#ededed]">
-          <span className={`absolute inset-y-0 rounded-full ${value < 0 ? "bg-[#656565]" : "bg-[#272727]"}`}
-            style={{ left: `${value < 0 ? ((value - min) / span) * 100 : zero}%`, width: `${(Math.abs(value) / span) * 100}%` }} />
-          {min < 0 && max > 0 && <span className="absolute inset-y-0 w-px bg-[#a3a3a3]" style={{ left: `${zero}%` }} />}
+        <div aria-hidden="true" className="relative col-span-2 h-2.5 overflow-hidden rounded-full bg-[var(--brand-tint)]">
+          <span className="absolute inset-y-0 rounded-full"
+            style={{
+              backgroundColor: value < 0 ? "var(--brand-primary)" : barColour,
+              left: `${value < 0 ? ((value - min) / span) * 100 : zero}%`,
+              width: `${(Math.abs(value) / span) * 100}%`,
+            }} />
+          {min < 0 && max > 0 && <span className="absolute inset-y-0 w-px bg-[var(--muted)]" style={{ left: `${zero}%` }} />}
         </div>
       </li>
     ))}

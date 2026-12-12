@@ -8,7 +8,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: #292929;
+  color: var(--text);
   font-size: 14px;
 }
 
@@ -16,7 +16,7 @@
 .workspace td input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: #252525;
+  accent-color: var(--brand-accent);
 }
 
 .actions {
@@ -27,9 +27,9 @@
 }
 
 .actions [aria-pressed="true"] {
-  border-color: #262626;
-  background: #272727;
-  color: #fff;
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: var(--brand-on-primary);
 }
 
 .records {
@@ -52,7 +52,7 @@
 .records td.reference { color: var(--muted); white-space: nowrap; }
 
 .details {
-  border: 1px solid #ddd;
+  border: 1px solid var(--line);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -62,7 +62,7 @@
   font-size: 15px;
   font-weight: 600;
 }
-.details[open] summary { border-bottom: 1px solid #eee; }
+.details[open] summary { border-bottom: 1px solid var(--line); }
 .detailsBody { padding: 13px 14px; }
 .detailsBody .records { margin-top: 12px; }
 

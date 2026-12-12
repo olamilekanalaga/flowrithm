@@ -14,7 +14,7 @@
   background: var(--paper);
 }
 .exception > label:first-child { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.exception input[type=checkbox] { width: 17px; height: 17px; accent-color: #294aa1; }
+.exception input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--brand-accent); }
 .history { min-width: 0; }
 .recordLink {
   min-height: 44px;

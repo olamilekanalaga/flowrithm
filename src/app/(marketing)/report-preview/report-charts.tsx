@@ -17,14 +17,14 @@ const compactPounds = new Intl.NumberFormat("en-GB", {
 }).format;
 const percent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 0 }).format;
 
-const navy = "#172f57";
-const blue = "#2853a3";
+const navy = "var(--brand-primary)";
+const blue = "var(--brand-accent)";
 const midBlue = "#5e81bc";
 const paleBlue = "#b9cdef";
 const invoiceColours = [blue, "#a76523", paleBlue, midBlue, "#8294af"];
-const grid = "#e4e9f2";
-const axisTick = { fontSize: 11, fill: "#526078" };
-const tooltipStyle = { border: "1px solid #d9e0ec", borderRadius: 10, color: "#17243b", fontSize: 12, padding: "8px 11px" };
+const grid = "var(--line)";
+const axisTick = { fontSize: 11, fill: "var(--muted)" };
+const tooltipStyle = { border: "1px solid var(--control)", borderRadius: 10, color: "var(--ink)", fontSize: 12, padding: "8px 11px" };
 
 type Week = ReportSnapshot["weeks"][number];
 type SeriesItem = { label: string; colour: string; value: string; pattern?: "dashed" | "dotted" };
@@ -92,7 +92,7 @@ function WeeklyDeliveries({ weeks }: { weeks: ReportSnapshot["weeks"] }) {
             <CartesianGrid vertical={false} stroke={grid} strokeDasharray="3 3" />
             <XAxis dataKey="label" tick={axisTick} tickLine={false} tickMargin={8} axisLine={{ stroke: grid }} minTickGap={10} />
             <YAxis allowDecimals={false} tickCount={5} width={29} tick={axisTick} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#eef3fb" }} formatter={(value, name) => [number(Number(value)), name]} />
+            <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--brand-tint)" }} formatter={(value, name) => [number(Number(value)), name]} />
             <Bar dataKey="scheduledLoads" name="Planned" fill={paleBlue} maxBarSize={31} radius={[4, 4, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="arrivals" name="Arrived" fill={navy} maxBarSize={31} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart>
@@ -122,7 +122,7 @@ function WeeklyValues({ weeks }: { weeks: ReportSnapshot["weeks"] }) {
             <CartesianGrid vertical={false} stroke={grid} strokeDasharray="3 3" />
             <XAxis dataKey="label" tick={axisTick} tickLine={false} tickMargin={8} axisLine={{ stroke: grid }} minTickGap={10} />
             <YAxis width={55} tickFormatter={compactPounds} tickCount={5} tick={axisTick} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={tooltipStyle} cursor={{ stroke: "#c3d2e9", strokeDasharray: "4 3" }} formatter={(value, name) => [pounds(Number(value)), name]} />
+            <Tooltip contentStyle={tooltipStyle} cursor={{ stroke: "var(--brand-border)", strokeDasharray: "4 3" }} formatter={(value, name) => [pounds(Number(value)), name]} />
             <Line dataKey="orderedValue" name="Ordered" type="linear" stroke={navy} strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
             <Line dataKey="acceptedValue" name="Accepted" type="linear" stroke={midBlue} strokeWidth={2.5} strokeDasharray="7 4" dot={{ r: 2 }} isAnimationActive={false} />
             <Line dataKey="invoicedValue" name="Invoiced" type="linear" stroke={blue} strokeWidth={2.5} strokeDasharray="2 4" dot={{ r: 2 }} isAnimationActive={false} />
@@ -146,7 +146,7 @@ function InvoiceStatus({ records }: { records: ReportSnapshot["invoiceStatus"] }
         <div className={styles.donut} aria-hidden="true">
           <ResponsiveContainer width="100%" minWidth={0} height="100%">
             <PieChart accessibilityLayer={false}>
-              <Pie data={slices} nameKey="label" dataKey="value" innerRadius="66%" outerRadius="92%" paddingAngle={2} stroke="#fff" isAnimationActive={false}>
+              <Pie data={slices} nameKey="label" dataKey="value" innerRadius="66%" outerRadius="92%" paddingAngle={2} stroke="var(--paper)" isAnimationActive={false}>
                 {slices.map(({ label, colour }) => <Cell key={label} fill={colour} />)}
               </Pie>
             </PieChart>

@@ -2,41 +2,41 @@
   min-width: 0;
   display: grid;
   gap: 18px;
-  color: var(--ink, #131313);
+  color: var(--text);
 }
 
 .workspace :is(h1, h2, h3, p) { margin: 0; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
-.heading h1 { font-size: clamp(24px, 2.8vw, 34px); font-weight: 650; letter-spacing: -.035em; }
-.meta { color: #5b5b5b; font-size: 12px; line-height: 1.45; }
+.heading h1 { font-size: clamp(24px, 2.8vw, 34px); font-weight: 650; letter-spacing: -.035em; color: var(--ink); }
+.meta { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .connection, .source {
   padding: 5px 9px;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fff;
-  color: #4e4e4e;
+  background: var(--paper);
+  color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 
 .connection { display: flex; align-items: center; gap: 6px; }
-.connection::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: #447054; }
+.connection::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--status-positive-text); }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; }
 .history, .chat, .replyTable, .draft {
   min-width: 0;
-  border: 1px solid #e1e1e1;
+  border: 1px solid var(--line);
   border-radius: 17px;
-  background: #fff;
+  background: var(--paper);
 }
 
 .history { overflow: hidden; }
 .history summary, .suggestionDetails summary { cursor: pointer; font-weight: 600; padding: 13px 15px; }
 .historyBody { display: grid; gap: 9px; padding: 0 11px 11px; }
-.historyBody .secondary { text-align: left; width: 100%; border-color: transparent; background: #f6f6f6; padding-inline: 9px; }
-.historyBody .secondary[aria-current="true"] { background: #efefef; font-weight: 650; border-color: #ddd; }
+.historyBody .secondary { text-align: left; width: 100%; border-color: transparent; background: var(--canvas); padding-inline: 9px; }
+.historyBody .secondary[aria-current="true"] { background: var(--brand-tint); font-weight: 650; border-color: var(--brand-border); }
 .chat { display: grid; align-content: start; }
-.suggestionDetails { border: 1px solid #e0e0e0; border-radius: 14px; }
+.suggestionDetails { border: 1px solid var(--line); border-radius: 14px; }
 .suggestionDetails > div { max-height: 15rem; overflow-y: auto; border-radius: 0 0 13px 13px; }
 .chatBody { display: grid; gap: 18px; padding: clamp(12px, 2vw, 22px); min-width: 0; overflow-wrap: anywhere; }
 .empty { display: grid; gap: 5px; padding-block: 4px 12px; }
@@ -53,39 +53,41 @@
   width: fit-content;
   max-width: 100%;
   padding: 7px 13px;
-  border: 1px solid #ccc;
+  border: 1px solid var(--control);
   border-radius: 999px;
   text-align: center;
   line-height: 1.25;
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.primary { background: #181818; border-color: #181818; color: #fff; font-weight: 650; }
-.primary:hover:not(:disabled) { background: #383838; }
-.secondary { background: #fff; color: #171717; }
-.secondary:hover:not(:disabled) { background: #f1f1f1; }
+.primary { background: var(--brand-primary); border-color: var(--brand-primary); color: var(--brand-on-primary); font-weight: 650; }
+.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+.primary:active:not(:disabled) { background: var(--brand-active); border-color: var(--brand-active); }
+.secondary { background: var(--paper); color: var(--ink); }
+.secondary:hover:not(:disabled) { background: var(--brand-tint); border-color: var(--brand-border); }
 .primary:disabled, .secondary:disabled { opacity: .6; cursor: not-allowed; }
 
 .replyTable { overflow: hidden; }
 .tableHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; padding: 9px 10px; }
 .tableHeading h3 { font-size: 14px; font-weight: 650; }
 .tableHeading .secondary { min-height: 36px; padding: 5px 10px; font-size: 12px; }
-.composer { display: grid; gap: 9px; padding: clamp(12px, 2vw, 20px); border-top: 1px solid #e9e9e9; }
-.composer textarea { border: 1px solid #d6d6d6; border-radius: 12px; padding: 8px 10px; min-height: 68px; resize: vertical; background: #fff; color: #161616; }
+.composer { display: grid; gap: 9px; padding: clamp(12px, 2vw, 20px); border-top: 1px solid var(--line); background: var(--canvas); border-radius: 0 0 16px 16px; }
+.composer textarea { border: 1px solid var(--control); border-radius: 12px; padding: 8px 10px; min-height: 68px; resize: vertical; background: var(--paper); color: var(--ink); }
 .composerButtons { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 7px; }
 
 .draft { display: grid; gap: 12px; padding: 13px; }
 .draft h3 { font-size: 15px; font-weight: 650; }
-.draft p { color: #4f4f4f; }
-.draftRow { border: 1px solid #e7e7e7; border-radius: 11px; min-width: 0; padding: 8px; display: grid; gap: 8px; }
+.draft p { color: var(--muted); }
+.draftRow { border: 1px solid var(--line); border-radius: 11px; min-width: 0; padding: 8px; display: grid; gap: 8px; }
 .draftRow legend { font-weight: 600; font-size: 12px; padding-inline: 3px; }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.formGrid label, .field { display: grid; gap: 4px; font-size: 12px; color: #4f4f4f; min-width: 0; }
+.formGrid label, .field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
 .formGrid :is(input, select), .field :is(input, select, textarea) { max-width: 100%; min-width: 0; }
 .check { display: flex; align-items: start; gap: 7px; }
 .check input { flex: none; margin-top: 3px; }
-.error, .status { background: #f5f5f5; border: 1px solid #dedede; border-radius: 10px; padding: 8px 10px; }
-.error { background: #fbf1ed; color: #713d29 !important; }
+.error, .status { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.draft .error, .error { background: var(--status-negative-bg); border-color: var(--status-negative-border); color: var(--status-negative-text); }
+.draft .status, .status { background: var(--status-positive-bg); border-color: var(--status-positive-border); color: var(--status-positive-text); }
 
 @media (max-width: 520px) {
   .heading { align-items: start; }

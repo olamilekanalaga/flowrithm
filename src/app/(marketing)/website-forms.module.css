@@ -18,17 +18,18 @@
 
 .optional,
 .formPrivacy {
-  color: #595959;
+  color: var(--site-quiet);
   font-size: 0.875rem;
 }
 
 .formPrivacy a {
+  color: var(--site-accent);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
 .error {
-  color: #a02b26;
+  color: var(--status-negative-text);
 }
 
 .calculatorRow {
@@ -41,10 +42,14 @@
 
 .calculatorTotal {
   width: 100%;
-  border-top: 1px solid #dedede;
+  border-top: 1px solid var(--site-line);
   padding-top: 16px;
   display: grid;
   gap: 4px;
+}
+
+.calculatorRow input[type="checkbox"] {
+  accent-color: var(--brand-primary);
 }
 
 .calculatorTotal strong {

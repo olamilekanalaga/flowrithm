@@ -15,8 +15,8 @@ export function SiteHeader({ signedIn = false, workspace, profile }: {
   return <header className="workspace-header">
     <div className="workspace-bar">
       <Link className="workspace-brand" href={brandHref}>
-        {!signedIn && <Image src="/icons/flowgrithm-192.png" width={28} height={28} alt="" unoptimized />}
-        Flowgrithm
+        <Image src="/icons/flowgrithm-192.png" width={36} height={36} alt="" unoptimized />
+        <span className="workspace-brand-name">Flowgrithm</span>
       </Link>
       {workspace && <span className="subtle">{workspace}</span>}
       {signedIn && <div className="top-utilities">
@@ -39,7 +39,7 @@ export function AuthScreen({ title, children, footer, className = "" }: { title:
   return <>
     <SiteHeader />
     <main className="access-content">
-      <section className={"card " + className}>
+      <section className={"card auth-card " + className}>
         <h1>{title}</h1>
         {children}
         {footer && <div className="actions">{footer}</div>}

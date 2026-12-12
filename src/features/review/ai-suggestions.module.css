@@ -17,15 +17,15 @@
   padding: 7px 12px;
   text-align: left;
   overflow-wrap: anywhere;
-  background: #fff;
-  border: 1px solid #dcdcdc;
+  background: var(--paper);
+  border: 1px solid var(--control);
   border-radius: 14px;
-  color: #171717;
+  color: var(--ink);
   line-height: 1.35;
 }
 
-.suggestion:hover { background: #f2f2f2; }
-.suggestion small { color: #585858; line-height: 1.3; }
+.suggestion:hover { background: var(--brand-tint); border-color: var(--brand-border); }
+.suggestion small { color: var(--muted); line-height: 1.3; }
 
 @media (max-width: 520px) {
   .suggestion { text-align: start; }

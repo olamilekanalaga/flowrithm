@@ -1,18 +1,17 @@
 .preview {
   --plot-height: clamp(101px, 11vw, 144px);
-  --plot-rule: #e5e9f1;
-  --plot-accent: #3658b3;
+  --plot-rule: var(--line);
+  --plot-accent: var(--brand-accent);
   min-width: 0;
   display: grid;
   gap: clamp(13px, 1.8vw, 20px);
   padding: clamp(14px, 2.2vw, 26px);
-  border: 1px solid #dce2ed;
+  border: 1px solid var(--site-line);
   border-radius: 19px;
-  background: #f8fafd;
-  box-shadow: 0 14px 42px rgb(30 43 65 / 7%);
+  background: var(--site-soft);
+  box-shadow: 0 14px 42px rgb(19 40 60 / 6%);
 }
 
-.overview { background: linear-gradient(155deg, #f6f8fd 5%, #fff 72%); }
 .previewHeader { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
 .previewHeader h2 {
   color: var(--site-ink);
@@ -24,10 +23,10 @@
 .previewHeader p { margin-top: 4px; color: var(--site-quiet); font-size: 12px; }
 .dataLabel {
   padding: 4px 9px;
-  border: 1px solid #d9e2f5;
+  border: 1px solid var(--brand-border);
   border-radius: 999px;
-  background: #eef3fd;
-  color: #27458e;
+  background: var(--brand-tint);
+  color: var(--site-accent);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.3;
@@ -48,7 +47,7 @@
   padding: clamp(7px, 1.2vw, 13px);
   border: 1px solid var(--plot-rule);
   border-radius: 10px;
-  background: #fff;
+  background: var(--paper);
 }
 .stats dt { color: var(--site-quiet); font-size: clamp(11px, 1.1vw, 13px); line-height: 1.2; }
 .stats dd {
@@ -70,7 +69,7 @@
   padding: clamp(12px, 1.4vw, 17px);
   border: 1px solid var(--plot-rule);
   border-radius: 12px;
-  background: #fff;
+  background: var(--paper);
 }
 .delivery { padding-bottom: 11px; }
 .chartHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
@@ -78,7 +77,7 @@
 .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--site-quiet); font-size: 11px; }
 .legend > span { display: flex; align-items: center; gap: 5px; }
 .legend i { width: 10px; height: 10px; border-radius: 2px; }
-.scheduledBar { border: 1px solid #7488b3; background: #dce4f4; }
+.scheduledBar { border: 1px solid var(--brand-accent); background: var(--brand-tint); }
 .arrivedBar { background: var(--plot-accent); }
 .chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; }
 .chartScale {
@@ -102,6 +101,7 @@
   padding: 0;
 }
 .weekBars {
+  position: relative;
   height: var(--plot-height);
   display: flex;
   justify-content: center;
@@ -109,9 +109,16 @@
   gap: clamp(3px, .7vw, 6px);
   padding-inline: 4px;
   border-block: 1px solid var(--plot-rule);
-  background-image: linear-gradient(to bottom, transparent calc(50% - .5px), var(--plot-rule) calc(50% - .5px), var(--plot-rule) calc(50% + .5px), transparent calc(50% + .5px));
 }
-.weekBars > span { flex: 0 1 22px; border-radius: 4px 4px 0 0; }
+.weekBars::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 1px solid var(--plot-rule);
+  pointer-events: none;
+}
+.weekBars > span { position: relative; flex: 0 1 22px; border-radius: 4px 4px 0 0; }
 .weekLabel {
   display: block;
   margin-top: 5px;
@@ -136,11 +143,11 @@
   white-space: nowrap;
 }
 .spendRow { position: relative; padding-bottom: 12px; }
-.spendTrack { position: absolute; inset: auto 0 0; display: block; height: 5px; border-radius: 99px; background: #eef1f7; }
+.spendTrack { position: absolute; inset: auto 0 0; display: block; height: 5px; border-radius: 99px; background: var(--soft); }
 .spendTrack > span { display: block; height: 100%; border-radius: inherit; }
-.orderedFill { background: #9eafcf; }
+.orderedFill { background: color-mix(in srgb, var(--brand-accent) 45%, var(--paper)); }
 .acceptedFill { background: var(--plot-accent); }
-.invoicedFill { background: #596477; }
+.invoicedFill { background: var(--brand-primary); }
 .review > div { padding-bottom: 8px; border-bottom: 1px solid var(--plot-rule); }
 .review > div:last-child { border-bottom: 0; }
 
@@ -152,15 +159,15 @@
   align-items: center;
   gap: 7px;
   padding: 5px 11px 5px 13px;
-  border: 1px solid #ced8ed;
+  border: 1px solid var(--control);
   border-radius: 999px;
-  background: #fff;
-  color: #27458e;
+  background: var(--paper);
+  color: var(--site-accent);
   font-size: 13px;
   font-weight: 630;
   text-decoration: none;
 }
-.reportLink:hover { border-color: #a4b6da; background: #f3f6fc; }
+.reportLink:hover { border-color: var(--brand-border); background: var(--brand-tint); }
 .reportLink svg { width: 15px; height: 15px; flex: none; }
 .visuallyHidden {
   position: absolute;

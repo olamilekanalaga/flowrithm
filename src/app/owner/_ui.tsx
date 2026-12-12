@@ -28,10 +28,15 @@ export function titleLabel(value: string | null | undefined) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+const positiveStatuses = new Set(["active", "approved", "matched", "paid", "settled", "succeeded", "trialing", "verified"]);
+const warningStatuses = new Set(["action_required", "cancelling", "incomplete", "part_paid", "pending", "pending_review"]);
+const negativeStatuses = new Set(["expired", "failed", "past_due", "rejected", "revoked", "suspended", "uncollectible"]);
+
 export function Status({ value }: { value: string }) {
-  const tone = ["approved", "active", "trialing"].includes(value) ? "positive"
-    : ["rejected", "revoked", "suspended", "past_due", "expired"].includes(value) ? "negative"
-      : ["pending", "action_required", "incomplete", "cancelling"].includes(value) ? "warning" : "neutral";
+  const status = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const tone = positiveStatuses.has(status) ? "positive"
+    : negativeStatuses.has(status) ? "negative"
+      : warningStatuses.has(status) ? "warning" : "neutral";
   return <span className={`badge badge-${tone}`}>{titleLabel(value)}</span>;
 }
 
