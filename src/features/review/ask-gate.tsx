@@ -7,6 +7,7 @@ import { isEquipmentActivity, recordReviewGateArrival, reviewGateActivities, rev
   useReviewGateVisits, type ReviewGateActivity } from "./manual-gate-data";
 import { ReviewGateDepartureForm } from "./review-gate-departure";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
+import { ReviewFactTable } from "./review-tables";
 import styles from "./ask-review.module.css";
 
 const date = "2026-12-14";
@@ -39,10 +40,12 @@ function AskGateDeparture({ draft, actor, onSaved, onCancel }: {
   const visit = visits.find(row => row.id === selected);
   return <section className={styles.draft}>
     <h3>Review departure</h3>
-    <label className={styles.field}>Open vehicle visit<select value={selected} onChange={event => setSelected(event.currentTarget.value)}>
-      <option value="">Choose vehicle</option>
-      {visits.map(row => <option key={row.id} value={row.id}>{row.reference} · {row.plate} · {row.purpose}</option>)}
-    </select></label>
+    <ReviewFactTable label="Departure selection" rows={[{ label: "Open vehicle visit", value:
+      <select aria-label="Open vehicle visit" value={selected} onChange={event => setSelected(event.currentTarget.value)}>
+        <option value="">Choose vehicle</option>
+        {visits.map(row => <option key={row.id} value={row.id}>{row.reference} · {row.plate} · {row.purpose}</option>)}
+      </select>,
+    }]} />
     {visit ? <ReviewGateDepartureForm key={visit.id} visit={visit} actor={actor} onCancel={onCancel}
       onSaved={saved => onSaved(saved.departureException
         ? "Departure recorded with an evidence exception for " + saved.reference + "."
@@ -119,33 +122,34 @@ function AskGateArrival({ draft, loads, photos, actor, onSaved, onCancel }: {
   return <form className={styles.draft} onSubmit={submit}>
     <h3>{draft.mode === "unexpected" ? "Review unexpected arrival" : "Review expected arrival"}</h3>
     {error && <p className={styles.error} role="alert">{error}</p>}
-      {draft.mode === "arrival" && <label className={styles.field}>Published load and destination<select
-        value={selected} onChange={event => chooseLoad(event.target.value)} required>
-        <option value="">Choose a published load</option>
-        {loads.map(row => <option key={row.id} value={row.id}>{row.order} · {row.material} · {row.location}</option>)}
-      </select></label>}
-      {load && <p className={styles.status}>{load.order} · {load.location} · {load.directions}</p>}
-      <div className={styles.formGrid}>
-        <label>Vehicle registration<input value={plate} onChange={event => setPlate(event.target.value.toUpperCase())}
-          autoCapitalize="characters" maxLength={16} required /></label>
-        <label>Vehicle purpose<select value={activity} disabled={Boolean(load)} onChange={event => setActivity(event.target.value as ReviewGateActivity)}>
-          {reviewGateActivities.map(row => <option key={row.value} value={row.value}>{row.label}</option>)}
-        </select></label>
-        {needsMaterial && <label>Material<input value={material} maxLength={120} required
-          onChange={event => setMaterial(event.currentTarget.value)} /></label>}
-        <label>Gate<input value={gate} onChange={event => setGate(event.target.value)} maxLength={100} readOnly={!!load?.groupId} required /></label>
-        <label>Supplier<input value={supplier} onChange={event => setSupplier(event.target.value)} maxLength={150} /></label>
-        {load?.groupId && <label>Arrived quantity ({load.unit})<input value={quantity} inputMode="decimal"
-          onChange={event => setQuantity(event.target.value)} aria-describedby="ask-remaining-quantity" required />
-          <span id="ask-remaining-quantity">{load.quantity} {load.unit} available</span></label>}
-      </div>
-      <label className={styles.field}>Arrival notes<textarea value={notes} maxLength={500} onChange={event => setNotes(event.target.value)} /></label>
+    <ReviewFactTable label="Arrival record" rows={[
+      ...(draft.mode === "arrival" ? [{ label: "Published load and destination", value:
+        <select aria-label="Published load and destination" value={selected} onChange={event => chooseLoad(event.target.value)} required>
+          <option value="">Choose a published load</option>
+          {loads.map(row => <option key={row.id} value={row.id}>{row.order} · {row.material} · {row.location}</option>)}
+        </select>,
+      }] : []),
+      ...(load ? [{ label: "Destination", value: load.location }, { label: "Instructions", value: load.directions }] : []),
+      { label: "Vehicle registration", value: <input aria-label="Vehicle registration" value={plate} onChange={event => setPlate(event.target.value.toUpperCase())}
+        autoCapitalize="characters" maxLength={16} required /> },
+      { label: "Vehicle purpose", value: <select aria-label="Vehicle purpose" value={activity} disabled={Boolean(load)} onChange={event => setActivity(event.target.value as ReviewGateActivity)}>
+        {reviewGateActivities.map(row => <option key={row.value} value={row.value}>{row.label}</option>)}
+      </select> },
+      ...(needsMaterial ? [{ label: "Material", value: <input aria-label="Material" value={material} maxLength={120} required
+        onChange={event => setMaterial(event.currentTarget.value)} /> }] : []),
+      { label: "Gate", value: <input aria-label="Gate" value={gate} onChange={event => setGate(event.target.value)} maxLength={100} readOnly={!!load?.groupId} required /> },
+      { label: "Supplier", value: <input aria-label="Supplier" value={supplier} onChange={event => setSupplier(event.target.value)} maxLength={150} /> },
+      ...(load?.groupId ? [
+        { label: "Arrived quantity (" + load.unit + ")", value: <input aria-label={"Arrived quantity (" + load.unit + ")"} value={quantity} inputMode="decimal"
+          onChange={event => setQuantity(event.target.value)} aria-describedby="ask-remaining-quantity" required /> },
+        { label: "Available quantity", value: <span id="ask-remaining-quantity">{load.quantity} {load.unit} available</span> },
+      ] : []),
+      { label: "Arrival notes", value: <textarea aria-label="Arrival notes" value={notes} maxLength={500} onChange={event => setNotes(event.target.value)} /> },
+      ...(equipment ? [{ label: "Equipment identifier", value: <input aria-label="Equipment identifier" value={assetId}
+        onChange={event => setAssetId(event.target.value)} maxLength={80} required={!exception} /> }] : []),
+    ]} />
       <PhotoAttachments value={photos} label="Arrival photo evidence" required={!exception} />
-      {equipment && <>
-        <label className={styles.field}>Equipment identifier<input value={assetId}
-          onChange={event => setAssetId(event.target.value)} maxLength={80} required={!exception} /></label>
-        <PhotoAttachments value={equipmentPhotos} label="Equipment identification photo" required={!exception} />
-      </>}
+      {equipment && <PhotoAttachments value={equipmentPhotos} label="Equipment identification photo" required={!exception} />}
       <label className={styles.check}><input type="checkbox" checked={exception}
         onChange={event => setException(event.target.checked)} />Record an evidence exception</label>
       {exception ? <label className={styles.field}>Reason photo evidence is unavailable<input value={reason}

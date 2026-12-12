@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, Card, EmptyState } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { ownerMetrics, useAdminReview } from "./admin-review-data";
 import { aiAlertLabels, infrastructureSummary, useAiCommercial } from "./ai-commercial-data";
 import { getAllocationReviewReminders, useAllocationReview } from "./bulk-allocation-data";
 import { buildDailyIntelligenceReport, useDailyIntelligenceSources } from "./daily-intelligence-data";
 import { useDailyReportPreferences } from "./daily-intelligence-review-state";
 import { reviewHref, type ReviewRole } from "./review-navigation";
-import styles from "./review.module.css";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 
 type Reminder = { label: string; source: string; count: number; href: string };
 
@@ -56,35 +56,27 @@ export function ReviewNotifications({ role }: { role: ReviewRole }) {
 
   const visible = actionReminders ? reminders : [];
   return <div className="stack">
-    <Card title="Report delivery" action={<Badge>Simulation</Badge>}>
-      <div className="actions"><span>{reportCadence === "off" ? "Report delivery off" : reportCadence + " report preference saved"}</span>
-        <Link href={reviewHref(role, "daily-intelligence")} className="button button-secondary">Open reports</Link>
-      </div>
+    <Card title="Report delivery">
+      <ReviewMatrix label="Report delivery" columns={["Delivery", "Preference", "Action"]} rows={[
+        ["Simulation", reportCadence === "off" ? "Off" : reportCadence, <Link key="reports" href={reviewHref(role, "daily-intelligence")}>Open reports</Link>],
+      ]} />
     </Card>
     <Card title="In-app reminders">
-      {visible.length ? <div className={styles.tableRegion} role="region" aria-label="Review reminders" tabIndex={0}>
-        <table aria-label="Review reminders">
-          <thead><tr><th scope="col">Reminder</th><th scope="col">Source</th><th scope="col">Count</th><th scope="col">Action</th></tr></thead>
-          <tbody>{visible.map(reminder => {
-            const id = reminder.label + reminder.source;
-            return <tr key={id}>
-              <th scope="row">{reminder.label}</th>
-              <td>{reminder.source}</td><td>{reminder.count}</td>
-              <td><Link href={reminder.href}>Review</Link></td>
-            </tr>;
-          })}</tbody>
-        </table>
-      </div> : <EmptyState title={actionReminders ? "No current reminders" : "Action reminders are off"} />}
+      <ReviewMatrix label="Review reminders" columns={["Reminder", "Source", "Count", "Action"]}
+        rows={visible.map(reminder => [reminder.label, reminder.source, reminder.count,
+          <Link key={reminder.label + reminder.source} href={reminder.href}>Review</Link>])}
+        empty={actionReminders ? "No current reminders" : "Action reminders are off"} />
     </Card>
-    <Card title="Email delivery" action={<Badge>Preview only</Badge>}>
+    <Card title="Email delivery">
       <div className="stack">
         <div className="actions"><button type="button" className="button button-secondary"
           aria-expanded={previewEmail} onClick={() => setPreviewEmail(current => !current)}>{previewEmail ? "Hide email preview" : "Preview email"}</button></div>
-        {previewEmail && <div className={styles.emailPreview}>
-          <strong>{visible[0]?.label ?? "Project reminders"}</strong>
-          <p>{role === "owner" ? "Flowgrithm SaaS" : "Alderbank Works"} · {visible[0]?.source ?? "14 Dec 2026"}</p>
-          <p className={styles.noticeSource}>Sample message · Email delivery off</p>
-        </div>}
+        {previewEmail && <ReviewFactTable label="Email preview" rows={[
+          { label: "Subject", value: visible[0]?.label ?? "Project reminders" },
+          { label: "Scope", value: role === "owner" ? "Flowgrithm SaaS" : "Alderbank Works" },
+          { label: "Source", value: visible[0]?.source ?? "14 Dec 2026" },
+          { label: "Delivery", value: "Sample message · Email delivery off" },
+        ]} />}
       </div>
     </Card>
   </div>;

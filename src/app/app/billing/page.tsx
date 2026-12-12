@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { uuid } from "@/app/owner/_inputs";
 import { dateLabel, Feedback, LinkButton, moneyLabel, Panel, Records, Status, Warning } from "@/app/owner/_ui";
+import { Metrics } from "@/components/ui";
 import { requireUser } from "@/lib/saas/access";
 import { requestBillingReview } from "./actions";
 
@@ -158,11 +159,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       />}
     </Panel>
     <Panel title="Ask Flowgrithm">
-      {aiUsage ? <div className="metrics" aria-label="Company AI usage this cycle">
-        <div className="metric"><p>Messages</p><strong>{aiUsage.messages}</strong></div>
-        <div className="metric"><p>Active users</p><strong>{aiUsage.active_users}</strong></div>
-        <div className="metric"><p>Completed actions</p><strong>{aiUsage.completed_actions}</strong></div>
-      </div> : <p className="subtle">AI usage records are unavailable.</p>}
+      {aiUsage ? <Metrics label="Company AI usage this cycle" items={[
+        { label: "Messages", value: aiUsage.messages },
+        { label: "Active users", value: aiUsage.active_users },
+        { label: "Completed actions", value: aiUsage.completed_actions },
+      ]} /> : <p className="subtle">AI usage records are unavailable.</p>}
       <p className="subtle">Optional, company-paid access for selected projects.</p>
       <LinkButton href="/pricing">Compare plans</LinkButton>
     </Panel>

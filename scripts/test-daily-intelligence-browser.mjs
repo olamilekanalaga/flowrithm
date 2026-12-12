@@ -13,18 +13,18 @@ context.on("request", request => {
 });
 const page = await context.newPage();
 page.setDefaultTimeout(12000);
-const go = (role, view = "daily-intelligence") => page.goto(new URL(`/review?role=${role}&view=${view}`, base).href);
-const reportMetrics = () => page.getByRole("definition").filter({ hasText: /\d/ });
-const valueOf = label => page.locator('[aria-label="Report metrics"]').locator("div").filter({
-  has: page.getByText(label, { exact: true }),
-}).locator("dd");
+const go = (role, view = "daily-intelligence") => page.goto(new URL(`/review?role=${role}&view=${view}`, base).href, { timeout: 45000 });
+const reportMetrics = () => page.getByRole("table", { name: "Report metrics", exact: true });
+const valueOf = label => reportMetrics().getByRole("row").filter({
+  has: page.getByRole("cell", { name: label, exact: true }),
+}).getByRole("cell").nth(1);
 
 try {
   for (const role of ["gate", "site", "procurement", "finance", "company", "owner"]) {
     await go(role);
     await expect(page.getByRole("heading", { name: "Daily Intelligence", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Outstanding actions", exact: true })).toBeVisible();
-    assert.ok(await reportMetrics().count(), `${role} must show a numerical report`);
+    assert.ok(await reportMetrics().locator("tbody tr").count(), `${role} must show a numerical report`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${role} viewport`);
     if (role === "gate" || role === "site") {
       assert.doesNotMatch(await page.locator("main").innerText(), /invoiced value|£[\d,]+|supplier spend/i);
@@ -55,7 +55,15 @@ try {
   await expect(page.getByRole("status").filter({ hasText: /recorded/i })).toBeVisible();
   await go("gate");
   await expect(valueOf("Vehicle arrivals")).toHaveText("4");
-  await expect(page.getByRole("heading", { name: "Incomplete gate evidence", exact: true })).toBeVisible();
+  const finding = page.getByRole("table", { name: "Diagnostic findings", exact: true }).getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "Incomplete gate evidence", exact: true }) });
+  await expect(finding).toBeVisible();
+  const openEvidence = finding.getByRole("button", { name: /Evidence for Incomplete gate evidence/ });
+  await expect.poll(async () => {
+    if (await openEvidence.getAttribute("aria-expanded") === "false") await openEvidence.click();
+    return openEvidence.getAttribute("aria-expanded");
+  }).toBe("true");
+  await expect(page.getByRole("table", { name: "Evidence for Incomplete gate evidence", exact: true })).toBeVisible();
   const evidence = page.getByRole("table", { name: "Supporting records", exact: true });
   await expect(evidence.getByRole("link", { name: /^Open G-/ }).first()).toBeVisible();
 
@@ -80,7 +88,7 @@ try {
   await suggestion.click();
   const composer = page.getByLabel("Ask a question or start an action", { exact: true });
   await expect(composer).not.toHaveValue("");
-  await expect(page.getByRole("log", { name: "Conversation" }).locator("article")).toHaveCount(0);
+  await expect(page.getByRole("log", { name: "Conversation" }).locator("tbody tr")).toHaveCount(0);
 
   await go("gate");
   await page.getByRole("button", { name: "Generate interpretation", exact: true }).click();
@@ -89,7 +97,8 @@ try {
   await expect(page.getByText("Saved for this report version · Simulated", { exact: true })).toBeVisible();
 
   await go("company", "ai-usage");
-  const entitlement = page.locator("details").filter({ has: page.locator("summary").getByText("Alderbank Works", { exact: true }) });
+  const entitlement = page.getByRole("table", { name: "AI entitlements", exact: true }).getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "Alderbank Works", exact: true }) }).locator("details");
   await entitlement.locator("summary").click();
   await entitlement.getByLabel("Enable AI access").uncheck();
   await entitlement.getByRole("button", { name: "Save access settings" }).click();

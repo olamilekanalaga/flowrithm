@@ -2,11 +2,11 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Badge, Card, Field, Metrics, Notice } from "@/components/ui";
+import { Badge, Card, Notice } from "@/components/ui";
 import { aiAvailability, getAiCommercialSnapshot } from "./ai-commercial-data";
 import { answerAdministration } from "./admin-review-prompts";
 import {
-  confirmAdminReview, invitationExpiry, ownerMetrics, pounds, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
+  confirmAdminReview, invitationExpiry, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
   useAdminReview, type AdminDraft, type AdminOperation, type AdminReviewRole, type AdminReviewState,
 } from "./admin-review-data";
 import { assessAiPrompt } from "@/lib/saas/ai-runtime";
@@ -17,7 +17,7 @@ import { answerDailyReportQuestion, dailyContextLabel, dailyReportQuestionSelect
 import { dailyEntitlementScope, type DailyAskLink } from "./daily-suggestion-registry";
 import { AskWorkspaceLinks } from "./ask-workspace-links";
 import { useAskSession, type ConfirmedReviewAction } from "./ask-session";
-import { ReviewTable } from "./review-records";
+import { ReviewConversationTable, ReviewFactTable, ReviewMatrix } from "./review-tables";
 import { reviewHref } from "./review-navigation";
 import styles from "./ask-review.module.css";
 
@@ -34,22 +34,22 @@ const emailPattern = /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/
 
 function ActionReceipt({ receipt }: { receipt: ConfirmedReviewAction }) {
   const at = new Date(receipt.at);
-  return <dl className={styles.sources} aria-label="Confirmed action">
-    <div><dt>Action</dt><dd>{titles[receipt.operation as AdminOperation] ?? receipt.operation}</dd></div>
-    <div><dt>Confirmed by</dt><dd>{receipt.actor}</dd></div>
-    <div><dt>Confirmed at</dt><dd><time dateTime={receipt.at}>{Number.isFinite(at.getTime()) ? ukDateTime.format(at) : "Unavailable"}</time></dd></div>
-    <div><dt>Audit reference</dt><dd>{receipt.id}</dd></div>
-    <div><dt>Resulting record</dt><dd>{receipt.resultRef}</dd></div>
-  </dl>;
+  return <ReviewFactTable label="Confirmed action" rows={[
+    { label: "Action", value: titles[receipt.operation as AdminOperation] ?? receipt.operation },
+    { label: "Confirmed by", value: receipt.actor },
+    { label: "Confirmed at", value: <time dateTime={receipt.at}>{Number.isFinite(at.getTime()) ? ukDateTime.format(at) : "Unavailable"}</time> },
+    { label: "Audit reference", value: receipt.id },
+    { label: "Resulting record", value: receipt.resultRef },
+  ]} />;
 }
 
 function DraftOptions({ title, value, options, onChange }: {
   title: string; value?: string; options: { id: string; label: string }[]; onChange: (value: string) => void;
 }) {
-  return <Field label={title}><select aria-label={title} required value={value ?? ""} onChange={event => onChange(event.target.value)}>
+  return <select aria-label={title} required value={value ?? ""} onChange={event => onChange(event.target.value)}>
     <option value="" disabled>Select an option</option>
     {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-  </select></Field>;
+  </select>;
 }
 
 function AdminActionForm({ draft, state, onEdit, onConfirm, onCancel }: {
@@ -77,39 +77,46 @@ function AdminActionForm({ draft, state, onEdit, onConfirm, onCancel }: {
 
   return <Card title={titles[operation]} action={<Badge>Review action</Badge>}>
     <form className="stack" onSubmit={event => { event.preventDefault(); if (confirmed && eligibleApproval) onConfirm(); }}>
-      <p className={styles.meta}>{operation === "review_company_registration" ? "Scope · Flowgrithm SaaS" : "Company · " + reviewCompany}</p>
-      <div className="form-grid">
-        {operation === "create_project" && <>
-          <Field label="Project name"><input required value={fields.name ?? ""} maxLength={90} onChange={event => set("name", event.target.value)} /></Field>
-          <Field label="Location"><input required value={fields.location ?? ""} maxLength={120} onChange={event => set("location", event.target.value)} /></Field>
-        </>}
-        {(assignment || operation === "revoke_project_membership") && <DraftOptions title="Employee assignment" value={fields.membership}
-          options={memberChoices} onChange={value => set("membership", value)} />}
-        {(invitation || assignment) && <>
-          {!companyWide && <DraftOptions title="Project" value={fields.project} options={projects} onChange={value => set("project", value)} />}
-          <DraftOptions title="Assigned role" value={fields.role} options={editableRoles} onChange={value => set("role", value)} />
-        </>}
-        {invitation && <>
-          <Field label="Number of invitations"><input required type="number" min={1} max={20} value={fields.count} onChange={event => set("count", event.target.value)} /></Field>
-          <Field label="Expiry in days"><input required type="number" min={1} max={30} value={fields.days} onChange={event => set("days", event.target.value)} /></Field>
-          <Field label="Bind to email (optional)"><input type="email" maxLength={254} value={fields.email} onChange={event => set("email", event.target.value)} /></Field>
-          <dl className={styles.sources} aria-label="Invitation terms">
-            <div><dt>Scope</dt><dd>{companyWide ? "Company-wide management access" : fields.project ? projectName(state, fields.project) : "Project required"}</dd></div>
-            <div><dt>Expires</dt><dd>{invitationExpiry(fields.days ?? "") || "Valid expiry required"}</dd></div>
-            <div><dt>Redemption</dt><dd>Single use per invitation</dd></div>
-            <div><dt>Email binding</dt><dd>{fields.email ? "Required for the supplied address" : "Unbound"}</dd></div>
-          </dl>
-          {companyWide && <Notice title="Company-wide grant" tone="warning">This review simulates management invitations. Confirm the intended role before sharing a sample code.</Notice>}
-        </>}
-        {operation === "revoke_invitation" && <DraftOptions title="Unused invitation" value={fields.invitation}
-          options={state.invitations.filter(item => item.status === "Unused").map(item => ({
-            id: item.id, label: `${item.id} · ${projectName(state, item.project)} · ${roleLabel(item.role)}`,
-          }))} onChange={value => set("invitation", value)} />}
-        {operation === "review_company_registration" && <DraftOptions title="Company registration" value={fields.company}
-          options={state.companies.filter(company => company.status === "Pending" && company.verified).map(company => ({
-            id: company.id, label: company.name + " · Email verified",
-          }))} onChange={value => set("company", value)} />}
-      </div>
+      <ReviewFactTable label="Proposed action" rows={[
+        { label: "Scope", value: operation === "review_company_registration" ? "Flowgrithm SaaS" : reviewCompany },
+        ...(operation === "create_project" ? [
+          { label: "Project name", value: <input aria-label="Project name" required value={fields.name ?? ""} maxLength={90} onChange={event => set("name", event.target.value)} /> },
+          { label: "Location", value: <input aria-label="Location" required value={fields.location ?? ""} maxLength={120} onChange={event => set("location", event.target.value)} /> },
+        ] : []),
+        ...(assignment || operation === "revoke_project_membership" ? [{
+          label: "Employee assignment", value: <DraftOptions title="Employee assignment" value={fields.membership} options={memberChoices} onChange={value => set("membership", value)} />,
+        }] : []),
+        ...((invitation || assignment) && !companyWide ? [{
+          label: "Project", value: <DraftOptions title="Project" value={fields.project} options={projects} onChange={value => set("project", value)} />,
+        }] : []),
+        ...(invitation || assignment ? [{
+          label: "Assigned role", value: <DraftOptions title="Assigned role" value={fields.role} options={editableRoles} onChange={value => set("role", value)} />,
+        }] : []),
+        ...(invitation ? [
+          { label: "Number of invitations", value: <input aria-label="Number of invitations" required type="number" min={1} max={20} value={fields.count} onChange={event => set("count", event.target.value)} /> },
+          { label: "Expiry in days", value: <input aria-label="Expiry in days" required type="number" min={1} max={30} value={fields.days} onChange={event => set("days", event.target.value)} /> },
+          { label: "Bind to email (optional)", value: <input aria-label="Bind to email (optional)" type="email" maxLength={254} value={fields.email} onChange={event => set("email", event.target.value)} /> },
+        ] : []),
+        ...(operation === "revoke_invitation" ? [{
+          label: "Unused invitation", value: <DraftOptions title="Unused invitation" value={fields.invitation}
+            options={state.invitations.filter(item => item.status === "Unused").map(item => ({
+              id: item.id, label: `${item.id} · ${projectName(state, item.project)} · ${roleLabel(item.role)}`,
+            }))} onChange={value => set("invitation", value)} />,
+        }] : []),
+        ...(operation === "review_company_registration" ? [{
+          label: "Company registration", value: <DraftOptions title="Company registration" value={fields.company}
+            options={state.companies.filter(company => company.status === "Pending" && company.verified).map(company => ({
+              id: company.id, label: company.name + " · Email verified",
+            }))} onChange={value => set("company", value)} />,
+        }] : []),
+      ]} />
+      {invitation && <ReviewFactTable label="Invitation terms" rows={[
+        { label: "Scope", value: companyWide ? "Company-wide management access" : fields.project ? projectName(state, fields.project) : "Project required" },
+        { label: "Expires", value: invitationExpiry(fields.days ?? "") || "Valid expiry required" },
+        { label: "Redemption", value: "Single use per invitation" },
+        { label: "Email binding", value: fields.email ? "Required for the supplied address" : "Unbound" },
+      ]} />}
+      {companyWide && <Notice title="Company-wide grant" tone="warning">This review simulates management invitations. Confirm the intended role before sharing a sample code.</Notice>}
       <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
         <span>I confirm this simulated action.</span>
       </label>
@@ -233,19 +240,23 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
   const messages = session.thread?.messages ?? [];
   return <section className={styles.workspace} aria-labelledby="admin-ask-title">
     <div className={styles.heading}>
-      <div><h1 id="admin-ask-title">Ask Flowgrithm</h1><p className={styles.meta}>{dailySuggestion ? context + " · Daily Intelligence · " + dailyContextLabel(dailySuggestion) : context + " · Simulated"}</p></div>
+      <h1 id="admin-ask-title">Ask Flowgrithm</h1>
       <button type="button" className={styles.secondary} onClick={() => { session.start(); reset(); }}>New conversation</button>
     </div>
+    <ReviewMatrix label="Workspace context" columns={["Role", "Scope", "Session"]} rows={[
+      [role === "owner" ? "Platform Owner" : "Company Admin", dailySuggestion ? context + " · Daily Intelligence · " + dailyContextLabel(dailySuggestion) : context, "Fictional review"],
+    ]} />
     <AskWorkspaceLinks role={role} />
     <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
-      <details className={styles.history} open>
+      <details className={styles.history}>
         <summary>Conversation history</summary>
         <div className={styles.historyBody}>
-          {session.threads.map(thread => <button type="button" className={styles.secondary} key={thread.id}
-            aria-current={thread.id === session.thread?.id ? "true" : undefined}
-            onClick={() => { session.select(thread.id); reset(); }}>{thread.title}</button>)}
-          {!session.threads.length && <p className={styles.meta}>No saved conversations.</p>}
+          <ReviewMatrix label="Saved conversations" columns={["Conversation"]} rows={session.threads.map(thread => [
+            <button type="button" className={styles.secondary} key={thread.id}
+              aria-current={thread.id === session.thread?.id ? "true" : undefined}
+              onClick={() => { session.select(thread.id); reset(); }}>{thread.title}</button>,
+          ])} empty="No saved conversations." />
         </div>
       </details>
       <div className={styles.chat}>
@@ -254,43 +265,42 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
             <summary>Suggested questions</summary>
             {access.available && <AdaptiveAiSuggestions role={role} onSelect={value => send(value, true)} />}
           </details>
-          <div className={styles.workspace} role="log" aria-label="Conversation" aria-live="polite">
-            {messages.map(message => <article key={message.id}
-              className={styles.message + (message.kind === "user" ? " " + styles.user : "")}>
-              <p className={styles.meta}>{message.kind === "user" ? "You" : "Ask Flowgrithm"}</p>
+          <ReviewConversationTable rows={messages.map(message => ({
+            id: message.id, speaker: message.kind === "user" ? "You" : "Ask Flowgrithm",
+            body: <article className={styles.message}>
               <p>{message.text}</p>
+              {message.reply?.range && <ReviewFactTable label="Reporting period" rows={[{ label: "Period", value: message.reply.range }]} />}
               {message.receipt && <ActionReceipt receipt={message.receipt} />}
               {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
-              {message.reply?.range && <p className={styles.meta}>Period · {message.reply.range}</p>}
-              {message.reply?.tables?.map(value => <div className={styles.replyTable} key={value.title}>
-                <h3>{value.title}</h3>
-                <ReviewTable label={value.title} headings={value.columns} rows={value.rows} />
-                <div className={styles.buttons}>
-                  <button type="button" className={styles.secondary} onClick={() => void copy([value.columns, ...value.rows].map(row => row.join("\t")).join("\n"))}>Copy table</button>
-                  <button type="button" className={styles.secondary} onClick={() => exportAdminTable(value)}>Export CSV</button>
+              {message.reply?.tables?.map(value => <section className={styles.replyTable} key={value.title}>
+                <div className={styles.tableHeading}>
+                  <h3>{value.title}</h3>
+                  <div className={styles.buttons}>
+                    <button type="button" className={styles.secondary} onClick={() => void copy([value.columns, ...value.rows].map(row => row.join("\t")).join("\n"))}>Copy table</button>
+                    <button type="button" className={styles.secondary} onClick={() => exportAdminTable(value)}>Export CSV</button>
+                  </div>
                 </div>
-              </div>)}
-              {!!message.reply?.sourceLinks?.length && <div className={styles.sources} aria-label="Report records">
-                {message.reply.sourceLinks.map(source => <Link href={source.href} key={source.label + source.href} className={styles.source}>{source.label}</Link>)}
-              </div>}
-              {!!message.reply?.sources?.length && <div className={styles.sources} aria-label="Source references">
-                {message.reply.sources.map(source => message.reply?.sourceLinks?.length
-                  ? <span key={source} className={styles.source}>{source}</span>
-                  : <Link href={reviewHref(role, "work")} key={source} className={styles.source}>{source}</Link>)}
-              </div>}
-            </article>)}
-          </div>
+                <ReviewMatrix label={value.title} columns={value.columns} rows={value.rows} />
+              </section>)}
+              {!!message.reply?.sourceLinks?.length && <ReviewMatrix label="Report records" columns={["Source record"]} rows={
+                message.reply.sourceLinks.map(source => [<Link href={source.href} key={source.label + source.href}>{source.label}</Link>])
+              } />}
+              {!!message.reply?.sources?.length && <ReviewMatrix label="Source references" columns={["Reference"]} rows={
+                message.reply.sources.map(source => [message.reply?.sourceLinks?.length ? source : <Link href={reviewHref(role, "work")} key={source}>{source}</Link>])
+              } />}
+            </article>,
+          }))} />
           {draft && access.available && <AdminActionForm key={messages.at(-1)?.id ?? draft.operation} draft={draft} state={state} onEdit={fields => {
             setDraft({ ...draft, fields }); setFailure(null);
           }} onConfirm={confirm} onCancel={() => { setDraft(null); setFailure(null); append("Proposal cancelled."); }} />}
           {failure && <Notice title="Action could not be confirmed" tone="negative">{failure}</Notice>}
           {issued.length > 0 && <Card title="Fictional invitation codes" action={<Badge>Shown once</Badge>}>
             <div className="stack">
-              <p className={styles.meta}>Sample codes for this review. They cannot be redeemed.</p>
-              {issued.map((entry, index) => <div className="actions" key={entry.id}>
-                <Field label={"Fictional invitation " + (index + 1)}><input readOnly value={entry.code} /></Field>
-                <button type="button" className={styles.secondary} onClick={() => void copy(entry.code)}>Copy code</button>
-              </div>)}
+              <ReviewMatrix label="Fictional codes for one-time display" columns={["Invitation", "Fictional code", "Action"]} rows={
+                issued.map((entry, index) => [index + 1,
+                  <input key={entry.id} aria-label={"Fictional invitation " + (index + 1)} readOnly value={entry.code} />,
+                  <button key={entry.id + "-copy"} type="button" className={styles.secondary} onClick={() => void copy(entry.code)}>Copy code</button>])
+              } />
               <div className={styles.buttons}>
                 <button type="button" className={styles.secondary} onClick={() => void shareCodes()}>Share sample codes</button>
                 <button type="button" className={styles.secondary} onClick={() => { setIssued([]); setStatus(null); }}>Dismiss codes</button>
@@ -308,45 +318,4 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
       </div>
     </div>
   </section>;
-}
-
-export function AdminReviewRecords({ role, section }: { role: AdminReviewRole; section?: "subscriptions" | "revenue" | "leads" }) {
-  const state = useAdminReview();
-  const metrics = ownerMetrics(state);
-  const show = (area: "companies" | "subscriptions" | "revenue" | "leads") => !section || section === area;
-  const actor = role === "owner" ? "Alex Bennett" : "Robin Morgan";
-  const events = state.events.filter(event => event.actor === actor);
-  return <div className="stack">
-    {role === "company" ? <>
-      <Metrics items={[
-        { label: "Projects", value: state.projects.length },
-        { label: "Assigned employees", value: state.memberships.filter(item => item.status === "Assigned").length },
-        { label: "Unused invitations", value: state.invitations.filter(item => item.status === "Unused").length },
-      ]} />
-      <Card title="Projects"><ReviewTable label="Company projects" headings={["Project", "Location", "Subscription", "Renews"]}
-        rows={state.projects.map(project => [project.name, project.location, project.subscription, project.renewal])} /></Card>
-      <Card title="Employees"><ReviewTable label="Company employees" headings={["Employee", "Project", "Role", "Status"]}
-        rows={state.memberships.map(member => [member.name, projectName(state, member.project), roleLabel(member.role), member.status])} /></Card>
-      <Card title="Invitations"><ReviewTable label="Company invitations" headings={["Reference", "Scope", "Role", "Expires", "Email binding", "Status"]}
-        rows={state.invitations.map(invitation => [invitation.id, projectName(state, invitation.project), roleLabel(invitation.role), invitation.expires, invitation.emailBound ? "Bound" : "Unbound", invitation.status])} /></Card>
-    </> : <>
-      {(show("revenue") || show("companies")) && <Metrics items={[
-        { label: "Registered companies", value: metrics.registered }, { label: "Awaiting verification", value: metrics.pending },
-        { label: "Active project subscriptions", value: metrics.active }, { label: "MRR", value: pounds.format(metrics.mrr) },
-        { label: "ARR", value: pounds.format(metrics.mrr * 12) },
-      ]} />}
-      {show("companies") && <Card title="Companies"><ReviewTable label="Platform companies" headings={["Company", "Reference", "Email verification", "Registration"]}
-        rows={state.companies.map(company => [company.name, company.id, company.verified ? "Verified" : "Unverified", company.status])} /></Card>}
-      {show("subscriptions") && <Card title="Subscriptions"><ReviewTable label="Platform subscriptions" headings={["Reference", "Company", "Project", "State", "Monthly"]}
-        rows={state.subscriptions.map(item => [item.id, item.company, item.project, item.state, pounds.format(item.monthly)])} /></Card>}
-      {show("leads") && <Card title="Leads"><ReviewTable label="Platform leads" headings={["Company", "Reference", "Type", "Stage"]}
-        rows={state.leads.map(lead => [lead.company, lead.id, lead.type, lead.stage])} /></Card>}
-    </>}
-    {events.length > 0 && <Card title="Action history"><ReviewTable label="Confirmed actions"
-      headings={["Reference", "Action", "Confirmed by", "Recorded at", "Resulting record"]}
-      rows={events.map(event => [event.id, event.summary, event.actor, new Intl.DateTimeFormat("en-GB", {
-        dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
-      }).format(new Date(event.at)), event.resultRef ?? "—"])} /></Card>}
-    <div className="actions"><Link className="button button-primary" href={reviewHref(role, "ask")}>Ask Flowgrithm</Link></div>
-  </div>;
 }

@@ -13,13 +13,14 @@ context.on("request", request => {
 const page = await context.newPage();
 const go = (role, view) => page.goto(new URL(`/review?role=${role}&view=${view}`, base).href);
 const composer = page.getByLabel("Ask a question or start an action", { exact: true });
-const reply = () => page.getByRole("log", { name: "Conversation" }).locator("article").last();
+const reply = () => page.getByRole("table", { name: "Conversation transcript" }).locator("tbody tr").last();
 async function ask(question) {
   await composer.fill(question);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 async function changeProjectAccess(projectName, enabled) {
-  const selector = page.locator("details").filter({ has: page.locator("summary").getByText(projectName, { exact: true }) });
+  const selector = page.getByRole("table", { name: "AI entitlements", exact: true }).getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: projectName, exact: true }) }).locator("details");
   await selector.locator("summary").click();
   await selector.getByLabel("Enable AI access").setChecked(enabled);
   await selector.getByRole("button", { name: "Save access settings" }).click();

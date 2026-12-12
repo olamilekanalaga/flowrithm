@@ -1,4 +1,5 @@
-import { Badge, Card, Field, Notice } from "@/components/ui";
+import { Card, Field, Notice } from "@/components/ui";
+import { Details } from "@/app/owner/_ui";
 import { prepareDailyInterpretation, saveDailySchedule } from "./actions";
 import type { DailyReportQuery, DailyReportVersion, DailySchedule } from "./report";
 
@@ -21,13 +22,19 @@ export function DailyReportOptions({ query, version, schedule, result }: Options
     {result === "prepared" && <div role="status"><Notice title="Interpretation draft ready" tone="positive" /></div>}
     {result === "invalid" && <Notice title="Check your schedule preferences" tone="warning" />}
     {result === "unavailable" && <Notice title="That change is unavailable" tone="warning">Check feature access and try again.</Notice>}
-    {version && <Card title="Interpretation" action={<Badge>Report version {version.version}</Badge>}>
-      {version.interpretation ? <div className="stack">
-        <Badge>Deterministic draft · No model call</Badge>
-        <p>{version.interpretation.summary}</p>
-      </div> : version.ai_available ? <form action={prepareDailyInterpretation.bind(null, query)}>
-        <button className="button button-secondary" type="submit">Prepare interpretation draft</button>
-      </form> : <p className="subtle">Available with the optional Ask Flowgrithm upgrade.</p>}
+    {version && <Card title="Interpretation">
+      <div className="stack">
+        <Details caption="Interpretation details" items={[
+          { label: "Report version", value: version.version },
+          ...(version.interpretation ? [
+            { label: "Status", value: "Deterministic draft · No model call" },
+            { label: "Summary", value: version.interpretation.summary },
+          ] : [{ label: "Availability", value: version.ai_available ? "Draft available" : "Ask Flowgrithm upgrade" }]),
+        ]} />
+        {!version.interpretation && version.ai_available && <form action={prepareDailyInterpretation.bind(null, query)}>
+          <button className="button button-secondary" type="submit">Prepare interpretation draft</button>
+        </form>}
+      </div>
     </Card>}
     {schedule && <Card title="Report timing">
       <form action={saveDailySchedule.bind(null, query)} className="stack">
@@ -50,7 +57,9 @@ export function DailyReportOptions({ query, version, schedule, result }: Options
           <input type="checkbox" name="alerts" defaultChecked={schedule.rule_alerts} />
           <span>In-app event alerts</span>
         </label>}
-        {schedule.next_due_at && <p className="subtle">Next scheduled time {nextDate.format(new Date(schedule.next_due_at))} (UK time)</p>}
+        {schedule.next_due_at && <Details caption="Schedule details" items={[
+          { label: "Next scheduled time (UK)", value: nextDate.format(new Date(schedule.next_due_at)) },
+        ]} />}
         <div className="actions"><button type="submit" className="button button-secondary">Save report timing</button></div>
       </form>
     </Card>}

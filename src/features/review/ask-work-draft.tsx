@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { Badge, Card } from "@/components/ui";
 import type { AskTable, AskWorkDraftMode } from "./ask-engine";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import {
   confirmWorkDraft, prepareWorkDraft, useReviewWorkSnapshot, workDraftDefinitions, workDraftOptions, workPaymentStatus,
   workRecordTable, workRecordsForRole, type ReviewWorkRecord, type WorkDraftRole, type WorkDraftValues,
@@ -35,6 +36,7 @@ function explicitHints(prompt: string, mode: AskWorkDraftMode): WorkDraftValues 
 }
 
 export function AskWorkDraft({ mode, role, requestId, prompt, onStage, onCancel }: WorkDraftProps) {
+  const formId = useId();
   const records = useReviewWorkSnapshot();
   const definition = workDraftDefinitions[mode];
   const [error, setError] = useState("");
@@ -73,37 +75,42 @@ export function AskWorkDraft({ mode, role, requestId, prompt, onStage, onCancel 
   if (preview) return <section className={styles.draft} aria-label="Review proposed action">
     <h3>Review {definition.record.toLowerCase()}</h3>
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <dl className={styles.formGrid}>{preview.table.rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> I confirm this simulated action.</label>
-    <div className={styles.buttons}>
-      <button type="button" className={styles.primary} onClick={apply} disabled={!confirmed}>Confirm action</button>
-      <button type="button" className={styles.secondary} onClick={() => { setPreview(null); setError(""); }}>Edit draft</button>
-      <button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button>
-    </div>
+    <ReviewFactTable label={"Proposed " + definition.record.toLowerCase()} rows={[
+      ...preview.table.rows.map(([label, value]) => ({ label, value })),
+      { label: "Confirmation", value: <label><input type="checkbox" checked={confirmed}
+        onChange={event => setConfirmed(event.target.checked)} /> I confirm this simulated action.</label> },
+      { label: "Actions", value: <div className={styles.buttons}>
+        <button type="button" className={styles.primary} onClick={apply} disabled={!confirmed}>Confirm action</button>
+        <button type="button" className={styles.secondary} onClick={() => { setPreview(null); setError(""); }}>Edit draft</button>
+        <button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button>
+      </div> },
+    ]} />
   </section>;
 
   return <form className={styles.draft} onSubmit={makePreview}>
     <h3>{definition.title}</h3>
     {error && <p className={styles.error} role="alert">{error}</p>}
-    {mode === "payment-draft" && <p className={styles.status}>A verified matching balance is required to record a payment.</p>}
-    <div className={styles.formGrid}>
-      {definition.fields.map(input => {
+    <ReviewFactTable label={definition.title + " fields"} rows={[
+      ...(mode === "payment-draft" ? [{ label: "Payment requirement", value: "Verified matching balance" }] : []),
+      ...definition.fields.map(input => {
         const allowed = workDraftOptions(input, records);
         const reference = allowed?.find(option => option === refMatch || option.startsWith(refMatch + " · ")) ?? "";
         const initial = edit[input.key] ?? hints[input.key] ?? (input.key === "reference" ? refMatch ?? "" : reference);
-        return <label key={input.key}>{input.label}
-          {allowed ? <select aria-label={input.label} name={input.key} required={!input.optional} defaultValue={initial}>
+        const inputId = formId + "-" + input.key;
+        return { label: input.label, value: <>
+          <label className="sr-only" htmlFor={inputId}>{input.label}</label>
+          {allowed ? <select id={inputId} name={input.key} required={!input.optional} defaultValue={initial}>
             <option value="">Select an option</option>
             {allowed.map(option => <option key={option}>{option}</option>)}
-          </select> : <input name={input.key} type={input.type ?? "text"} min={input.min} step={input.step}
+          </select> : <input id={inputId} name={input.key} type={input.type ?? "text"} min={input.min} step={input.step}
             maxLength={150} required={!input.optional} defaultValue={initial} />}
-        </label>;
-      })}
-    </div>
-    <div className={styles.buttons}>
-      <button type="submit" className={styles.primary}>Review draft</button>
-      <button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button>
-    </div>
+        </> };
+      }),
+      { label: "Actions", value: <div className={styles.buttons}>
+        <button type="submit" className={styles.primary}>Review draft</button>
+        <button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button>
+      </div> },
+    ]} />
   </form>;
 }
 
@@ -112,25 +119,21 @@ export function ReviewConfirmedWork({ role }: { role: WorkDraftRole }) {
   const work = workRecordsForRole(snapshot, role);
   return <>
     {role === "finance" && <Card title="Supplier payment records">
-      <div className="table-scroll" role="region" aria-label="Supplier payment status" tabIndex={0}>
-        <table aria-label="Supplier payment status">
-          <thead><tr><th scope="col">Invoice</th><th scope="col">Order and receipt</th><th scope="col">Invoice value</th><th scope="col">Recorded paid</th><th scope="col">Status</th></tr></thead>
-          <tbody>{workPaymentStatus(snapshot).map(row => <tr key={row.reference}>
-            <th scope="row">{row.reference}</th><td>{row.order} · {row.receipt}</td><td>{row.invoiced}</td><td>{row.paid}</td>
-            <td><Badge tone={row.discrepancy ? "warning" : "neutral"}>{row.status}</Badge></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
+      <ReviewMatrix label="Supplier payment status" columns={["Invoice", "Order and receipt", "Invoice value", "Recorded paid", "Status"]}
+        rows={workPaymentStatus(snapshot).map(row => [row.reference, row.order + " · " + row.receipt, row.invoiced, row.paid,
+          <Badge key={row.reference} tone={row.discrepancy ? "warning" : "neutral"}>{row.status}</Badge>])} />
     </Card>}
     {!!work.length && <Card title="Confirmed review records">
-      <div className="stack">{work.map(record => {
+      <ReviewMatrix label="Confirmed review records" columns={["Record", "Details"]} rows={work.map(record => {
         const summary = workRecordTable(record);
-        return <details key={record.id} id={record.id} className={styles.draft}>
-          <summary>{record.id} · {summary.title}</summary>
-          <dl className={styles.formGrid}>{summary.rows.slice(1).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-        </details>;
-      })}</div>
-      <Link href={`/review?role=${role}&view=ask`}>Open Ask Flowgrithm</Link>
+        return [<span key={record.id} id={record.id}>{record.id} · {summary.title}</span>, <details key={record.id + "-details"}>
+          <summary aria-label={"View record " + record.id}>View record</summary>
+          <ReviewFactTable label={record.id + " fields"} rows={summary.rows.slice(1).map(([label, value]) => ({ label, value }))} />
+        </details>];
+      })} />
+      <ReviewFactTable label="Review record actions" rows={[
+        { label: "Ask Flowgrithm", value: <Link href={`/review?role=${role}&view=ask`}>Open Ask Flowgrithm</Link> },
+      ]} />
     </Card>}
   </>;
 }

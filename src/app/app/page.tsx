@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, Card, DetailList, Notice, PageTitle } from "@/components/ui";
+import { Badge, Card, Notice, PageTitle } from "@/components/ui";
+import { Records } from "@/app/owner/_ui";
 import { requireUser } from "@/lib/saas/access";
 import { signOut } from "@/lib/saas/auth-actions";
 import { roleLabel } from "@/lib/saas/forms";
@@ -48,26 +49,26 @@ export default async function WorkspaceEntry() {
     client.from("company_applications").select("id, status, decision_note").eq("applicant_user_id", user.id).order("created_at", { ascending: false }),
     client.from("employee_applications").select("id, status, decision_note, requested_role").eq("user_id", user.id).order("created_at", { ascending: false }),
   ]);
+  const applications = [
+    ...(companyApplications.data ?? []).map(application => ({
+      id: `company-${application.id}`,
+      cells: ["Company registration", "—", <Badge key="status">{statuses[application.status] ?? application.status}</Badge>,
+        application.decision_note ?? "—"],
+    })),
+    ...(employeeApplications.data ?? []).map(application => ({
+      id: `project-${application.id}`,
+      cells: ["Project access", roleLabel(application.requested_role), <Badge key="status">{statuses[application.status] ?? application.status}</Badge>,
+        application.decision_note ?? "—"],
+    })),
+  ];
 
   return <main className="access-content">
     <PageTitle title="Access status" />
     {[owner.error, companies.error, memberships.error, companyApplications.error, employeeApplications.error].some(Boolean) &&
       <Notice title="Workspace status could not be loaded." tone="negative" />}
-    {companyApplications.data?.map(application => <Card key={application.id} title="Company registration">
-      <DetailList label="Company registration" items={[
-        { label: "Status", value: <Badge>{statuses[application.status] ?? application.status}</Badge> },
-        { label: "Review note", value: application.decision_note },
-      ]} />
-    </Card>)}
-    {employeeApplications.data?.map(application => <Card key={application.id} title="Project access">
-      <DetailList label="Project application" items={[
-        { label: "Requested role", value: roleLabel(application.requested_role) },
-        { label: "Status", value: <Badge>{statuses[application.status] ?? application.status}</Badge> },
-        { label: "Review note", value: application.decision_note },
-      ]} />
-    </Card>)}
-    {!companyApplications.data?.length && !employeeApplications.data?.length &&
-      <Card title="No assigned workspace">Open your project invitation or register your company.</Card>}
+    {applications.length > 0 ? <Card title="Applications">
+      <Records caption="Applications" columns={["Application", "Requested role", "Status", "Review note"]} rows={applications} />
+    </Card> : <Card title="No assigned workspace">Open your project invitation or register your company.</Card>}
     <div className="actions">
       <Link className="button button-secondary" href="/join">Use an invitation</Link>
       {!companyApplications.data?.length && <Link className="button button-secondary" href="/register">Register company</Link>}

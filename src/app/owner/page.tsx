@@ -1,5 +1,6 @@
 import { OwnerAiNavigation } from "@/features/saas/owner-ai-navigation";
 import Link from "next/link";
+import { Metrics } from "@/components/ui";
 import { requireOwner } from "@/lib/saas/access";
 import { markPlatformNoticeRead, reviewBillingRequest } from "./actions";
 import { dateLabel, Feedback, moneyLabel, Panel, Records, Status, titleLabel, Warning } from "./_ui";
@@ -113,13 +114,13 @@ export default async function OwnerPage({ searchParams }: {
       </header>
       <OwnerAiNavigation />
       <Feedback value={result} messages={results} />
-      <div className="metrics" aria-label="Platform summary">
-        <div className="metric"><p>Companies</p><strong>{companyResponse.count ?? "—"}</strong></div>
-        <div className="metric"><p>Pending registrations</p><strong>{pendingCount.count ?? "—"}</strong></div>
-        <div className="metric"><p>Active subscriptions</p><strong>{activeCount.count ?? "—"}</strong></div>
-        <div className="metric"><p>New website leads</p><strong>{leadCount.count ?? "—"}</strong></div>
-        <div className="metric"><p>Unread notifications</p><strong>{unreadCount.count ?? "—"}</strong></div>
-      </div>
+      <Metrics label="Platform summary" items={[
+        { label: "Companies", value: companyResponse.count },
+        { label: "Pending registrations", value: pendingCount.count },
+        { label: "Active subscriptions", value: activeCount.count },
+        { label: "New website leads", value: leadCount.count },
+        { label: "Unread notifications", value: unreadCount.count },
+      ]} />
       <Panel title="Company registrations" id="registrations">
         {applicationResponse.error ? <Warning /> : <Records
           caption="Company registration applications"

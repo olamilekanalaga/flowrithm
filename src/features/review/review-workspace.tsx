@@ -8,7 +8,8 @@ import { Card, PageTitle } from "@/components/ui";
 import { AiInfrastructure, CompanyAiUsage, EmployeeAiUsage, PlatformAiUsage } from "./ai-commercial-dashboards";
 import { AiQuestionIntelligence, AiSecurityDiagnostics } from "./ai-oversight";
 import { AiPlanComparison } from "./ai-plan-comparison";
-import { AdminAskReview, AdminReviewRecords } from "./admin-ask-review";
+import { AdminAskReview } from "./admin-ask-review";
+import { AdminReviewRecords } from "./admin-review-records";
 import { AskReview } from "./ask-review";
 import type { DailyAskLink } from "./daily-suggestion-registry";
 import { DailyIntelligenceReview } from "./daily-intelligence-review";
@@ -16,6 +17,7 @@ import { BulkAllocationReview } from "./bulk-allocation";
 import { ManualGateReview } from "./manual-gate";
 import { ReviewNotifications } from "./review-notifications";
 import { ReviewRecords } from "./review-records";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import { reviewHref, reviewNavigation, reviewRoles, resolveReviewRole, resolveReviewView, type ReviewRole, type ReviewView } from "./review-navigation";
 import styles from "./review.module.css";
 
@@ -82,14 +84,20 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
         </label>
         <details className={styles.account}>
           <summary aria-label="Demo profile">{current.actor.split(" ").map(part => part[0]).join("")}</summary>
-          <Card title="Profile"><dl><dt>Name</dt><dd>{current.actor}</dd><dt>Role</dt><dd>{current.label}</dd><dt>Project</dt><dd>{context}</dd></dl></Card>
+          <Card title="Profile">
+            <ReviewFactTable label="Profile details" rows={[
+              { label: "Name", value: current.actor },
+              { label: "Role", value: current.label },
+              { label: role === "owner" ? "Platform" : role === "company" ? "Company" : "Project", value: context },
+            ]} />
+          </Card>
         </details>
       </div>
     </header>
 
     <div className={styles.body}>
       <aside className={styles.sidebar} aria-label="Project sidebar">
-        <div className={styles.project}><strong>{context}</strong><span>14 Dec 2026</span></div>
+        <div className={styles.project}><strong>{context}</strong></div>
         <ReviewNav role={role} view={view} />
         <Link href="/" className={styles.back}>Back to website</Link>
       </aside>
@@ -105,10 +113,10 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
       </dialog>
 
       <main className={styles.main} id="review-main">
-        <div className={styles.context}>
-          <span>{context}</span><span>14 Dec 2026</span><span>Fictional records</span>
-        </div>
-        {view !== "ask" && <PageTitle title={selected?.label ?? "Overview"} />}
+        {view !== "ask" && <>
+          <PageTitle title={selected?.label ?? "Overview"} />
+          <ReviewMatrix label="Review context" columns={["Scope", "Record date", "Data"]} rows={[[context, "14 Dec 2026", "Fictional records"]]} />
+        </>}
         {view === "ask" ? (admin ? <AdminAskReview key={role} role={role} dailySuggestion={dailySuggestion} /> : <AskReview key={role} role={role} projectName="Alderbank Works" dailySuggestion={dailySuggestion} />)
           : view === "daily-intelligence" || view === "my-activity" ? <DailyIntelligenceReview key={role + view} role={role} mode={view} />
           : view === "ai-usage" ? role === "owner" ? <PlatformAiUsage /> : role === "company" ? <CompanyAiUsage /> : <EmployeeAiUsage role={role} />

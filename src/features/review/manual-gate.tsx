@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Badge, Button, Card, DataTable, DetailList, Field, Notice, type Column } from "@/components/ui";
+import { Badge, Button, Card, DataTable, Field, Notice, type Column } from "@/components/ui";
 import {
   allocationDates, allocationGroups, formatAllocationQuantity, getAllocationRoutes, parseAllocationQuantity,
   useAllocationReview,
@@ -11,7 +11,8 @@ import {
   reviewGateClock, timeOfGateVisit, useReviewGateVisits, type ReviewGateActivity, type ReviewGateVisit,
 } from "./manual-gate-data";
 import { ReviewGateDepartureForm } from "./review-gate-departure";
-import { PhotoAttachments, PhotoEvidenceList, usePhotoAttachments } from "./photo-attachments";
+import { ReviewFactTable } from "./review-tables";
+import { PhotoAttachments, PhotoEvidenceTable, usePhotoAttachments } from "./photo-attachments";
 import styles from "./manual-gate.module.css";
 
 type RouteChoice = { source: string; groupId: string; locationId: string };
@@ -37,6 +38,37 @@ function photoSummary(visit: ReviewGateVisit) {
   return visit.example ? "Fictional example" : "Complete";
 }
 
+const calendarDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
+const recordedAt = (timestamp: string) => calendarDate.format(new Date(timestamp)) + " · " + timeOfGateVisit(timestamp);
+const evidenceBadge = (visit: ReviewGateVisit) => <Badge tone={visit.exception || visit.departureException ? "warning" : "neutral"}>
+  {photoSummary(visit)}
+</Badge>;
+
+function PlantMovements({ visits, showDetails }: {
+  visits: readonly ReviewGateVisit[]; showDetails: (id: string) => void;
+}) {
+  const equipment = visits.filter(visit => isEquipmentActivity(visit.activity));
+  const equipmentId = (visit: ReviewGateVisit) => visit.departureAssetId || visit.assetId || "—";
+  const columns: Column<ReviewGateVisit>[] = [
+    { key: "equipment", label: "Equipment identifier", minWidth: 142, wrap: "nowrap", sortValue: equipmentId,
+      render: visit => equipmentId(visit) },
+    { key: "purpose", label: "Movement", minWidth: 162, wrap: "words" },
+    { key: "reference", label: "Gate visit", minWidth: 108, wrap: "nowrap", sortValue: visit => visit.reference,
+      render: visit => <Button variant="ghost" onClick={() => showDetails(visit.id)}>{visit.reference}</Button> },
+    { key: "plate", label: "Vehicle registration", minWidth: 134, wrap: "nowrap" },
+    { key: "supplier", label: "Supplier / operator", minWidth: 182, wrap: "words" },
+    { key: "arrivedAt", label: "Vehicle arrival", minWidth: 178, wrap: "nowrap", sortValue: visit => visit.arrivedAt,
+      render: visit => recordedAt(visit.arrivedAt) },
+    { key: "departedAt", label: "Vehicle departure", minWidth: 178, wrap: "nowrap", sortValue: visit => visit.departedAt ?? "",
+      render: visit => visit.departedAt ? recordedAt(visit.departedAt) : "—" },
+    { key: "evidence", label: "Evidence", minWidth: 128, wrap: "nowrap", sortValue: photoSummary, render: evidenceBadge },
+  ];
+  return <Card title="Plant movements">
+    <DataTable label="Plant movements" columns={columns} rows={equipment} rowKey={visit => visit.id}
+      placeholder="Search plant, registration or supplier" empty="No recorded plant movements" />
+  </Card>;
+}
+
 function GateHistory({
   actor,
   details,
@@ -50,7 +82,6 @@ function GateHistory({
 }) {
   const visits = useReviewGateVisits();
   const selected = visits.find(visit => visit.id === details);
-  const calendarDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
 
   const [departingId, setDepartingId] = useState<string>();
   const departing = visits.find(visit => visit.id === departingId && !visit.departedAt);
@@ -87,7 +118,7 @@ function GateHistory({
     {
       key: "photos", label: "Evidence", minWidth: 130, wrap: "nowrap",
       sortValue: row => photoSummary(row),
-      render: row => <Badge tone={row.exception || row.departureException ? "warning" : "neutral"}>{photoSummary(row)}</Badge>,
+      render: evidenceBadge,
     },
     {
       key: "action", label: "Action", minWidth: 170, wrap: "nowrap",
@@ -98,7 +129,8 @@ function GateHistory({
   ];
 
   return <>
-    <Card title="Gate visit history" className={styles.history}>
+    <Card title="Gate visit history" className={styles.history}
+      action={<a className="button button-secondary" href="#manual-entry">Log arrival</a>}>
       <DataTable label="Gate visit history" columns={columns} rows={[...visits]} rowKey={row => row.id}
         placeholder="Search vehicles, activities or visits" empty="No matching gate visits" />
     </Card>
@@ -113,42 +145,55 @@ function GateHistory({
         }} />
     </Card>}
     {selected && <Card title={`Visit ${selected.reference}`} action={<Button variant="ghost" onClick={() => showDetails()}>Close record</Button>}>
-      <DetailList label="Gate visit details" items={[
-        { label: "Vehicle registration", value: selected.plate },
-        { label: "Activity", value: selected.purpose },
-        { label: "Supplier / operator", value: selected.supplier },
-        { label: "Entry gate", value: selected.gate },
-        { label: "Arrival captured", value: `${timeOfGateVisit(selected.arrivedAt)} · ${selected.arrivalActor}` },
-        { label: "Departure captured", value: selected.departedAt ? `${timeOfGateVisit(selected.departedAt)} · ${selected.departureActor}` : undefined },
-        { label: "Turnaround", value: visitDuration(selected) },
-        { label: "Expected reference", value: selected.expectedReference },
-        { label: "Activity source", value: selected.allocation ? "Approved allocation" : selected.expectedReference ? "Expected vehicle" : "Unallocated operational vehicle" },
-        ...(selected.allocation ? [
-          { label: "Allocation record", value: selected.allocation.reference },
-          { label: "Allocated arrival", value: formatAllocationQuantity(selected.allocation.quantity, selected.allocation.unit) },
-          { label: "Unloading location", value: selected.allocation.location },
-          { label: "Instructions for traffic marshal", value: selected.allocation.instructions },
-          { label: "Allocation version", value: selected.allocation.version },
-        ] : []),
-        { label: "Equipment identifier", value: selected.assetId },
-        { label: "Vehicle photos recorded", value: selected.photoCount },
-        { label: "Equipment photos recorded", value: selected.equipmentPhotoCount },
-        { label: "Arrival evidence exception", value: selected.exception },
-        { label: "Departure evidence exception", value: selected.departureException },
-        { label: "Exit gate", value: selected.exitGate },
-        { label: "Collected equipment identifier", value: selected.departureAssetId },
-        { label: "Collection photos recorded", value: selected.departurePhotoCount },
-        { label: "Departure notes", value: selected.departureNote },
-        { label: "Gate notes", value: selected.note },
-      ]} />
-      {!!selected.photos.length && <section className="stack"><h3>Vehicle photos</h3><PhotoEvidenceList attachments={selected.photos} /></section>}
-      {!!selected.equipmentPhotos.length && <section className="stack"><h3>Equipment identification photos</h3><PhotoEvidenceList attachments={selected.equipmentPhotos} /></section>}
-      {!!selected.departurePhotos?.length && <section className="stack"><h3>Collection identification photos</h3>
-        <PhotoEvidenceList attachments={selected.departurePhotos} /></section>}
-      {selected.photoCount + selected.equipmentPhotoCount + (selected.departurePhotoCount ?? 0) >
-        selected.photos.length + selected.equipmentPhotos.length + (selected.departurePhotos?.length ?? 0) &&
-        <p className="subtle">Photo previews are available during this browser session until the page reloads.</p>}
+      <div className="stack">
+        <ReviewFactTable label="Gate visit details" rows={[
+          { label: "Vehicle registration", value: selected.plate },
+          { label: "Activity", value: selected.purpose },
+          { label: "Supplier / operator", value: selected.supplier },
+          { label: "Entry gate", value: selected.gate },
+          { label: "Arrival", value: recordedAt(selected.arrivedAt) },
+          { label: "Arrival recorded by", value: selected.arrivalActor },
+          { label: "Exit gate", value: selected.exitGate },
+          { label: "Departure", value: selected.departedAt ? recordedAt(selected.departedAt) : undefined },
+          { label: "Departure recorded by", value: selected.departureActor },
+          { label: "Turnaround", value: visitDuration(selected) },
+          { label: "Arrival notes", value: selected.note },
+          { label: "Departure notes", value: selected.departureNote },
+        ]} />
+        <h3>Routing and equipment</h3>
+        <ReviewFactTable label="Visit routing and equipment" rows={[
+          { label: "Expected reference", value: selected.expectedReference },
+          { label: "Activity source", value: selected.allocation ? "Approved allocation" : selected.expectedReference ? "Expected vehicle" : "Unallocated operational vehicle" },
+          ...(selected.allocation ? [
+            { label: "Allocation record", value: selected.allocation.reference },
+            { label: "Allocated arrival", value: formatAllocationQuantity(selected.allocation.quantity, selected.allocation.unit) },
+            { label: "Unloading location", value: selected.allocation.location },
+            { label: "Instructions for traffic marshal", value: selected.allocation.instructions },
+            { label: "Allocation version", value: selected.allocation.version },
+          ] : []),
+          ...(isEquipmentActivity(selected.activity) ? [
+            { label: "Equipment identifier", value: selected.assetId },
+            { label: "Collected equipment identifier", value: selected.departureAssetId },
+          ] : []),
+        ]} />
+        <h3>Evidence</h3>
+        <ReviewFactTable label="Visit evidence" rows={[
+          { label: "Evidence status", value: evidenceBadge(selected) },
+          { label: "Vehicle photos recorded", value: selected.photoCount },
+          { label: "Equipment photos recorded", value: selected.equipmentPhotoCount },
+          { label: "Collection photos recorded", value: selected.departurePhotoCount ?? 0 },
+          { label: "Arrival evidence exception", value: selected.exception },
+          { label: "Departure evidence exception", value: selected.departureException },
+          ...(selected.photoCount + selected.equipmentPhotoCount + (selected.departurePhotoCount ?? 0) >
+            selected.photos.length + selected.equipmentPhotos.length + (selected.departurePhotos?.length ?? 0)
+            ? [{ label: "Preview availability", value: "Available in the session that captured the photo, until the page reloads." }] : []),
+        ]} />
+        <PhotoEvidenceTable label="Archived vehicle photos" attachments={selected.photos} />
+        <PhotoEvidenceTable label="Archived equipment identification photos" attachments={selected.equipmentPhotos} />
+        <PhotoEvidenceTable label="Archived collection identification photos" attachments={selected.departurePhotos ?? []} />
+      </div>
     </Card>}
+    <PlantMovements visits={visits} showDetails={showDetails} />
   </>;
 }
 
@@ -233,6 +278,7 @@ export function ManualGateReview({
     {feedback && <div role={feedback.tone === "positive" ? "status" : undefined}>
       <Notice title={feedback.text} tone={feedback.tone} />
     </div>}
+    <GateHistory actor={actor} details={details} showDetails={showDetails} onFeedback={setFeedback} />
     <section id="manual-entry" aria-label="Manual gate entry" className={styles.entryAnchor}>
       <Card title="Manual gate entry">
         <form className="stack" onSubmit={record}>
@@ -279,7 +325,7 @@ export function ManualGateReview({
           </div>
           {group && !routes.length && <Notice title="No locations approved for this activity group." tone="warning" />}
           {group && routes.length > 0 && eligibleRoutes.length === 0 && <Notice title="No approved quantity remains for this activity group." tone="warning" />}
-          {group && route && <DetailList label="Approved delivery routing" items={[
+          {group && route && <ReviewFactTable label="Approved delivery routing" rows={[
             { label: "Supplier", value: group.supplier },
             { label: "Entry gate", value: route.gate },
             { label: "Unloading location", value: route.locationName },
@@ -303,6 +349,5 @@ export function ManualGateReview({
         </form>
       </Card>
     </section>
-    <GateHistory actor={actor} details={details} showDetails={showDetails} onFeedback={setFeedback} />
   </div>;
 }

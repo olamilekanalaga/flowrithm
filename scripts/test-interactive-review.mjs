@@ -39,10 +39,12 @@ try {
 
   await ask("Generate three traffic marshal invitation codes for Capstone");
   await expect(page.getByLabel("Number of invitations")).toHaveValue("3");
+  await expect(page.getByRole("table", { name: "Invitation terms" }).getByRole("rowheader", { name: "Redemption" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Assigned role", exact: true })).toHaveValue("traffic_marshal");
   await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveValue("capstone");
   await confirm();
   await expect(page.getByRole("heading", { name: "Fictional invitation codes" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Fictional codes for one-time display" }).getByRole("row")).toHaveCount(4);
   await expect(page.getByRole("textbox", { name: /^Fictional invitation/ })).toHaveCount(3);
   const code = await page.getByRole("textbox", { name: "Fictional invitation 1" }).inputValue();
   assert.match(code, /^DEMO-/);
@@ -64,7 +66,7 @@ try {
   await expect(page.getByLabel("Location", { exact: true })).toHaveValue("Gillingham");
   await confirm();
   await expect(lastMessage()).toContainText("Eastgate created");
-  const receipt = lastMessage().getByRole("definition").filter({ hasText: "Robin Morgan" });
+  const receipt = lastMessage().getByRole("table", { name: "Confirmed action" }).getByRole("cell", { name: "Robin Morgan" });
   await expect(receipt).toBeVisible();
 
   await ask("Revoke an unused invitation");
@@ -92,7 +94,7 @@ try {
   await expect(page.getByRole("log", { name: "Conversation" })).not.toContainText(boundEmail);
   await confirm();
   await expect(lastMessage()).toContainText("Expires 28 Dec 2026");
-  await expect(lastMessage().getByRole("definition").filter({ hasText: "Robin Morgan" })).toBeVisible();
+  await expect(lastMessage().getByRole("table", { name: "Confirmed action" }).getByRole("cell", { name: "Robin Morgan" })).toBeVisible();
   await ask("Show all unused invitation codes");
   await expect(lastMessage().getByRole("row").filter({ hasText: "Procurement" })).toContainText("Bound");
   await expect(page.getByRole("heading", { name: "Fictional invitation codes" })).toHaveCount(0);
@@ -137,15 +139,23 @@ try {
   await expect(page.getByRole("table", { name: "Platform companies" }).getByRole("row").filter({ hasText: "Thornwell" })).toContainText("Approved");
 
   for (const role of ["gate", "site", "procurement", "finance", "company", "owner"]) {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 320, height: 844 });
     await page.goto(examplePath(role, "ask"));
     await expect(page.getByRole("heading", { name: "Ask Flowgrithm", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("table", { name: "Workspace context" }).getByRole("columnheader", { name: "Scope" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Conversation transcript" }).getByRole("columnheader", { name: "Speaker" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Suggested Flowgrithm questions" })).toBeVisible();
     const widths = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     assert.ok(widths[0] <= widths[1], role + " layout should not overflow on mobile");
     const menu = page.getByRole("button", { name: "Open review navigation" });
     await menu.click();
     await expect(page.getByRole("dialog", { name: "Review navigation" }).getByRole("link", { name: "Ask Flowgrithm" })).toBeVisible();
     await page.getByRole("button", { name: "Close review navigation" }).click();
+    for (const view of ["overview", "work", "notifications"]) {
+      await page.goto(examplePath(role, view));
+      await expect(page.getByRole("main").getByRole("table").nth(1)).toBeVisible();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, role + "/" + view + " fits 320px");
+    }
   }
   assert.deepEqual([...external], [], "The demonstration must make no external requests");
   console.log("PASS company and owner conversational actions, temporary codes, shared records, role isolation, six mobile workspaces and no external requests.");

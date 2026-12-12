@@ -34,12 +34,12 @@ export function Card({ title, subtitle, action, children, className = "" }: { ti
   </section>;
 }
 
-export function Metrics({ items }: { items: { label: string; value: ReactNode; detail?: ReactNode }[] }) {
-  return <div className="metrics" data-count={items.length}>
-    {items.map(({ label, value, detail }) => <div className="metric" key={label}>
-      <p>{label}</p><strong>{value}</strong>{detail && <p>{detail}</p>}
-    </div>)}
-  </div>;
+type Fact = { label: string; value: ReactNode; detail?: ReactNode };
+
+export function Metrics({ items, label = "Metrics" }: { items: Fact[]; label?: string }) {
+  return items.length > 0
+    ? <FactTable items={items} label={label} fieldHeading="Metric" className="metrics-table" />
+    : null;
 }
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
@@ -57,15 +57,22 @@ export function Notice({ title, children, tone = "neutral" }: { title: string; c
   return <div className={`notice notice-${tone}`} role={tone === "negative" ? "alert" : undefined}><strong>{title}</strong>{children && <div>{children}</div>}</div>;
 }
 
-export function DetailList({ items, label = "Record details" }: { items: { label: string; value: ReactNode }[]; label?: string }) {
-  return <div className="table-scroll detail-table" role="region" aria-label={`${label} table`} tabIndex={0}>
+function FactTable({ items, label, fieldHeading, className = "" }: {
+  items: Fact[]; label: string; fieldHeading: string; className?: string;
+}) {
+  const hasDetail = items.some(item => item.detail != null && item.detail !== false);
+  return <div className={`table-scroll detail-table ${className}`} role="region" aria-label={`${label} table`} tabIndex={0}>
     <table aria-label={label}>
-      <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-      <tbody>{items.map(({ label, value }) => <tr key={label}>
-        <th scope="row">{label}</th><td>{value ?? "—"}</td>
+      <thead><tr><th scope="col">{fieldHeading}</th><th scope="col">Value</th>{hasDetail && <th scope="col">Detail</th>}</tr></thead>
+      <tbody>{items.map(({ label, value, detail }) => <tr key={label}>
+        <th scope="row">{label}</th><td>{value ?? "—"}</td>{hasDetail && <td>{detail == null || detail === false ? "—" : detail}</td>}
       </tr>)}</tbody>
     </table>
   </div>;
+}
+
+export function DetailList({ items, label = "Record details" }: { items: { label: string; value: ReactNode }[]; label?: string }) {
+  return <FactTable items={items} label={label} fieldHeading="Field" />;
 }
 
 export type Column<T> = {

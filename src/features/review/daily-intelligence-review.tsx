@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { Badge, Button, Card, EmptyState, Field } from "@/components/ui";
 import { aiAvailability, useAiCommercial } from "./ai-commercial-data";
 import { DailyAiSuggestions } from "./daily-ai-suggestions";
@@ -15,6 +15,7 @@ import {
   type DailyReportPreferences, type DailyReviewMode,
 } from "./daily-intelligence-review-state";
 import { reviewHref, reviewRoles, type ReviewRole } from "./review-navigation";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import styles from "./daily-intelligence-review.module.css";
 
 type Metric = Report["metrics"][number];
@@ -44,70 +45,61 @@ function displayMetric(metric: Metric) {
 
 function ReportMetrics({ metrics }: { metrics: Metric[] }) {
   if (!metrics.length) return null;
-  return <dl className={styles.metrics} aria-label="Report metrics">
-    {metrics.map(metric => <div key={metric.id} className={styles.metric}>
-      <dt>{metric.label}</dt><dd data-missing={metric.value === null ? "" : undefined}>{displayMetric(metric)}</dd>
-      {metric.detail && <p>{metric.detail}</p>}
-    </div>)}
-  </dl>;
+  return <Card title="Report metrics">
+    <ReviewMatrix label="Report metrics" columns={["Metric", "Value", "Basis"]}
+      rows={metrics.map(metric => [metric.label, displayMetric(metric), metric.detail ?? "—"])} />
+  </Card>;
 }
 
 function EvidenceTable({ rows, title }: { rows: Evidence[]; title: string }) {
-  return <div className={"table-scroll " + styles.table} role="region" aria-label={title} tabIndex={0}>
-    <table>
-      <caption className="sr-only">{title}</caption>
-      <thead><tr><th scope="col">Reference</th><th scope="col">Record</th><th scope="col">Date</th></tr></thead>
-      <tbody>{rows.map(record => <tr key={record.id}>
-        <th scope="row" className={styles.reference}>
-          <Link href={record.href} aria-label={"Open " + record.reference}>{record.reference}</Link>
-        </th>
-        <td className={styles.record}>
-          {record.label}{record.projectName && <p className={styles.caption}>{record.projectName}</p>}
-        </td>
-        <td>{record.date ? <time dateTime={record.date}>{dateLabel(record.date)}</time> : "—"}</td>
-      </tr>)}</tbody>
-    </table>
-  </div>;
+  return <ReviewMatrix label={title} columns={["Reference", "Record", "Date"]} rows={rows.map(record => [
+    <Link key="reference" href={record.href} aria-label={"Open " + record.reference}>{record.reference}</Link>,
+    <div key="record">{record.label}{record.projectName && <p className={styles.caption}>{record.projectName}</p>}</div>,
+    record.date ? <time key="date" dateTime={record.date}>{dateLabel(record.date)}</time> : "—",
+  ])} />;
 }
 
-function EvidenceDisclosure({ records, context }: { records: Evidence[]; context: string }) {
-  if (records.length === 0) return null;
-  return <details className={styles.evidence}>
-    <summary aria-label={`Evidence for ${context}, ${records.length} records`}>Evidence · {records.length}</summary>
-    <EvidenceTable rows={records} title={context + " evidence"} />
-  </details>;
+function EvidenceButton({ records, context, expanded, controls, onClick }: {
+  records: Evidence[]; context: string; expanded: boolean; controls: string; onClick: () => void;
+}) {
+  return records.length ? <Button variant="secondary" aria-label={`Evidence for ${context}, ${records.length} records`}
+    aria-expanded={expanded} aria-controls={controls} onClick={onClick}>Evidence · {records.length}</Button> : "—";
 }
 
 function OperationalFindings({ findings }: { findings: Report["findings"] }) {
+  const [selection, setSelection] = useState<string>();
+  const panel = useId();
+  const current = findings.find(finding => finding.id === selection);
   return <Card title="Diagnostic findings">
-    {findings.length === 0 ? <EmptyState title="No findings in this summary" /> : <ul className={styles.list}>
-      {findings.map(finding => <li key={finding.id} className={styles.item}>
-        <div className={styles.itemHeader}>
-          <h3>{finding.title}</h3>
-          {finding.value !== undefined && <Badge tone={finding.tone}>{numerals.format(finding.value)}</Badge>}
-        </div>
-        {finding.detail && <p>{finding.detail}</p>}
-        {finding.limitation && <p className={styles.caption}>{finding.limitation}</p>}
-        <EvidenceDisclosure records={finding.evidence} context={finding.title} />
-      </li>)}
-    </ul>}
+    <div className="stack">
+      <ReviewMatrix label="Diagnostic findings" columns={["Finding", "Count", "Observation", "Evidence"]} empty="No findings in this summary"
+        rows={findings.map(finding => [
+          finding.title,
+          finding.value === undefined ? "—" : <Badge key="count" tone={finding.tone}>{numerals.format(finding.value)}</Badge>,
+          <div key="observation">{finding.detail}{finding.limitation && <p className={styles.caption}>{finding.limitation}</p>}</div>,
+          <EvidenceButton key="evidence" records={finding.evidence} context={finding.title} expanded={finding.id === selection}
+            controls={panel} onClick={() => setSelection(selection === finding.id ? undefined : finding.id)} />,
+        ])} />
+      <div id={panel} hidden={!current}>{current && <EvidenceTable rows={current.evidence} title={"Evidence for " + current.title} />}</div>
+    </div>
   </Card>;
 }
 
 function OutstandingActions({ actions }: { actions: Report["actions"] }) {
+  const [selection, setSelection] = useState<string>();
+  const panel = useId();
+  const current = actions.find(action => action.id === selection);
   return <Card title="Outstanding actions">
-    {actions.length === 0 ? <EmptyState title="No outstanding actions in this summary" /> : <ul className={styles.list}>
-      {actions.map(action => <li key={action.id} className={styles.item}>
-        <div className={styles.itemHeader}>
-          <h3>{action.label}</h3>
-          <Badge>{numerals.format(action.count)}</Badge>
-        </div>
-        <EvidenceDisclosure records={action.evidence} context={action.label} />
-        <div className={styles.actions + " " + styles.evidence}>
-          <Link href={action.href} className="button button-secondary" aria-label={"Review " + action.label}>Review records</Link>
-        </div>
-      </li>)}
-    </ul>}
+    <div className="stack">
+      <ReviewMatrix label="Outstanding actions" columns={["Action", "Count", "Evidence", "Review"]} empty="No outstanding actions in this summary"
+        rows={actions.map(action => [
+          action.label, numerals.format(action.count),
+          <EvidenceButton key="evidence" records={action.evidence} context={action.label} expanded={action.id === selection}
+            controls={panel} onClick={() => setSelection(selection === action.id ? undefined : action.id)} />,
+          <Link key="review" href={action.href} className="button button-secondary" aria-label={"Review " + action.label}>Review records</Link>,
+        ])} />
+      <div id={panel} hidden={!current}>{current && <EvidenceTable rows={current.evidence} title={"Evidence for " + current.label} />}</div>
+    </div>
   </Card>;
 }
 
@@ -149,7 +141,7 @@ function Interpretation({ report, access, role, context }: { report: Report; acc
   return <Card title="AI interpretation" action={<Badge>{access.available || cached ? "Optional AI" : "Core report"}</Badge>}>
     {cached ? <div className="stack">
       <p className={styles.caption} role="status">Saved for this report version · Simulated</p>
-      <ul className={styles.list}>{report.interpretation.map((line, index) => <li key={index}>{line}</li>)}</ul>
+      <ReviewMatrix label="AI interpretation" columns={["Observation"]} rows={report.interpretation.map(line => [line])} />
     </div> : !access.available ? <div className="stack">
       <p className={styles.caption}>{accessStatus[access.reason as Exclude<Access["reason"], "available">]}</p>
       <div className={styles.actions}><Link href={reviewHref(role, "ai-usage")} className="button button-secondary">AI access and usage</Link></div>
@@ -259,22 +251,20 @@ export function DailyIntelligenceReview({ role, mode }: { role: ReviewRole; mode
             <Button variant="secondary" disabled={!newer} onClick={() => newer && changeDate(newer)}>Newer</Button>
           </div>
         </div>
-        <div className={styles.cardScope}>
-          <strong>{personal ? reviewRoles[role].actor : reviewRoles[role].label}</strong>
-          {report.projectName && <span>{report.projectName}</span>}
-          <time dateTime={date}>{dateLabel(date)}</time>
-          {personal && <Badge>Personal activity</Badge>}
-          {date !== dailyIntelligenceDate && <Badge>Historical report</Badge>}
-        </div>
+        <ReviewFactTable label="Report scope" rows={[
+          { label: personal ? "Person" : "Role", value: personal ? reviewRoles[role].actor : reviewRoles[role].label },
+          ...(report.projectName ? [{ label: "Project", value: report.projectName }] : []),
+          { label: "Report date", value: <time dateTime={date}>{dateLabel(date)}</time> },
+          ...(personal ? [{ label: "Scope", value: "Personal activity" }] : []),
+          ...(date !== dailyIntelligenceDate ? [{ label: "Version", value: "Historical report" }] : []),
+        ]} />
       </div>
     </Card>
     <div id="daily-report-settings" hidden={!showSettings}>{showSettings && <Preferences role={role} personal={personal} />}</div>
     {report.hasData ? <>
       <ReportMetrics metrics={report.metrics} />
-      <div className={styles.twoColumns}>
-        <OperationalFindings findings={report.findings} />
-        <OutstandingActions actions={report.actions} />
-      </div>
+      <OperationalFindings key={report.key + ":" + report.version + ":findings"} findings={report.findings} />
+      <OutstandingActions key={report.key + ":" + report.version + ":actions"} actions={report.actions} />
       <SupportingRecords key={report.key + ":" + report.version} records={report.records} personal={personal} />
       <DailyAiSuggestions role={role} date={report.date} projectId={report.projectId} scope={report.scope} suggestions={report.suggestions} />
       <Interpretation report={report} access={access} role={role} context={mode} />

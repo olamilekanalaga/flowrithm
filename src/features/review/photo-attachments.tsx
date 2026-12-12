@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ReviewMatrix } from "./review-tables";
 import styles from "./photo-attachments.module.css";
 
 export type ReviewPhotoAttachment = {
@@ -143,23 +144,24 @@ function PhotoPreview({
   return <img className={styles.preview} ref={image} alt={file.name} onError={onError} />;
 }
 
-function PhotoMetadata({ photo }: { photo: ReviewPhotoAttachment }) {
-  return <div className={styles.metadata}>
-    <strong>{photo.file.name}</strong>
-    <span>{photo.source === "camera" ? "Captured" : "Added"} by {photo.capturedBy}</span>
-    <time dateTime={photo.capturedAt}>{photoTime.format(new Date(photo.capturedAt))}</time>
-  </div>;
+function photoFields(photo: ReviewPhotoAttachment) {
+  return [
+    <strong key="filename">{photo.file.name}</strong>,
+    photo.capturedBy,
+    photo.source === "camera" ? "Camera" : "Upload",
+    <time key="timestamp" dateTime={photo.capturedAt}>{photoTime.format(new Date(photo.capturedAt))}</time>,
+  ];
 }
 
-export function PhotoEvidenceList({ attachments }: { attachments: readonly ReviewPhotoAttachment[] }) {
+export function PhotoEvidenceTable({ attachments, label }: {
+  attachments: readonly ReviewPhotoAttachment[]; label: string;
+}) {
   if (!attachments.length) return null;
-
-  return <ul className={styles.list} aria-label="Archived photo evidence">
-    {attachments.map(photo => <li key={photo.id} className={styles.card}>
-      <PhotoPreview file={photo.file} />
-      <PhotoMetadata photo={photo} />
-    </li>)}
-  </ul>;
+  return <section className="stack">
+    <h3>{label}</h3>
+    <ReviewMatrix label={label} columns={["Photo", "Added by", "Source", "Recorded", "Preview"]}
+      rows={attachments.map(photo => [...photoFields(photo), <PhotoPreview key={photo.id} file={photo.file} />])} />
+  </section>;
 }
 
 export function PhotoAttachments({
@@ -209,22 +211,23 @@ export function PhotoAttachments({
       Simulate next photo failure
     </label>
     {value.message && <p className={styles.error} role="alert">{value.message}</p>}
-    {value.attachments.length > 0 && <ul className={styles.list} aria-label={`${label} attachments`}>
-      {value.attachments.map((photo, index) => <li key={photo.id} className={styles.card}>
-        {photo.status !== "failed" && <PhotoPreview file={photo.file} onError={() => value.invalidPreview(photo.id, photo.file)} />}
-        <PhotoMetadata photo={photo} />
-        {photo.status === "processing" && <label className={styles.progress}>
+    {value.attachments.length > 0 && <ReviewMatrix label={`${label} attachments`}
+      columns={["Photo", "Added by", "Source", "Recorded", "Preview", "Status", "Actions"]}
+      rows={value.attachments.map((photo, index) => [
+        ...photoFields(photo),
+        photo.status !== "failed"
+          ? <PhotoPreview key={photo.id} file={photo.file} onError={() => value.invalidPreview(photo.id, photo.file)} />
+          : "—",
+        photo.status === "processing" ? <label key="progress" className={styles.progress}>
           Preparing photo {photo.progress}%
           <progress max={100} value={photo.progress} aria-label={`Preparing photo ${index + 1}`} />
-        </label>}
-        {photo.status === "ready" && <p className={styles.ready}>Ready</p>}
-        {photo.error && <p className={styles.error} role="alert">{photo.error}</p>}
-        <div className={styles.photoActions}>
+        </label> : photo.status === "ready" ? <span key="ready" className={styles.ready}>Ready</span>
+          : <p key="error" className={styles.error} role="alert">{photo.error}</p>,
+        <div key="actions" className={styles.photoActions}>
           <button type="button" className="button button-ghost" aria-label={`Retake photo ${index + 1}`} onClick={() => select("camera", photo.id)}>Retake</button>
           <button type="button" className="button button-ghost" aria-label={`Replace photo ${index + 1}`} onClick={() => select("upload", photo.id)}>Replace</button>
           <button type="button" className="button button-ghost" aria-label={`Remove photo ${index + 1}`} onClick={() => value.remove(photo.id)}>Remove</button>
-        </div>
-      </li>)}
-    </ul>}
+        </div>,
+      ])} />}
   </section>;
 }

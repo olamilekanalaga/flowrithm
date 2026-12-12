@@ -1,0 +1,38 @@
+.frame {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #dfdfdf;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.frame:focus-visible { outline: 2px solid var(--brand, #373c48); outline-offset: 2px; }
+.frame > table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.frame > table > :is(thead, tbody) > tr > :is(th, td) { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid #e7e7e7; }
+.frame > table > thead > tr > th { white-space: nowrap; background: #f2f2f2; font-weight: 650; }
+.frame > table > tbody > tr > th { font-weight: 600; }
+.frame > table > tbody > tr:nth-child(even) > :is(th, td) { background: #fafafa; }
+.frame > table > tbody > tr:last-child > :is(th, td) { border-bottom: 0; }
+.matrix > :is(thead, tbody) > tr > :is(th, td) { min-width: 7rem; }
+.matrix > tbody > tr > td { max-width: 36rem; overflow-wrap: anywhere; }
+.matrix > :is(thead, tbody) > tr > :is(th, td):first-child { min-width: 9rem; }
+.facts { table-layout: fixed; }
+.facts > :is(thead, tbody) > tr > th:first-child { width: 34%; }
+.facts > :is(thead, tbody) > tr > :is(th, td) { overflow-wrap: anywhere; }
+.frame :is(input:not([type=checkbox], [type=radio]), select, textarea) { width: 100%; max-width: 100%; min-width: 0; }
+.conversation { table-layout: fixed; }
+.conversation > :is(thead, tbody) > tr > th:first-child { width: 7rem; }
+.conversation > tbody > tr > td { overflow-wrap: anywhere; }
+.conversation > tbody > tr > th { color: #4d4d4d; font-size: 13px; }
+
+.shortSpeaker { display: none; }
+
+@media (max-width: 560px) {
+  .fullSpeaker { display: none; }
+  .shortSpeaker { display: inline; }
+  .frame > table > :is(thead, tbody) > tr > :is(th, td) { padding: 8px 9px; }
+  .facts > :is(thead, tbody) > tr > th:first-child { width: 39%; }
+  .conversation > :is(thead, tbody) > tr > :is(th, td) { padding-inline: 7px; }
+  .conversation > :is(thead, tbody) > tr > th:first-child { width: 4.25rem; }
+}

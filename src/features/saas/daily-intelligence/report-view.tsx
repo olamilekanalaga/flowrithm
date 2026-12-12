@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { Badge, Card, Field, Notice } from "@/components/ui";
-import { moneyLabel, Records } from "@/app/owner/_ui";
-import type { DailyReference, DailyReport, DailyReportScope } from "./report";
+import { Card, Field, Notice } from "@/components/ui";
+import { Details, Records, titleLabel } from "@/app/owner/_ui";
+import { formatReportCell, type ReportSourceReference, type ReportTable } from "@/lib/saas/report-tables";
+import type { DailyReport, DailyReportScope } from "./report";
 
-const currencyUnits = new Set(Intl.supportedValuesOf("currency"));
-const countFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
 const timestampFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
 const reportDateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
 
@@ -38,25 +37,33 @@ export function dailyReferencePath(path: string) {
     : undefined;
 }
 
-function Evidence({ references }: { references: DailyReference[] }) {
-  if (!references.length) return null;
-  const unique = new Map(references.map(reference => [reference.kind + ":" + reference.id, reference]));
-  return <ul className="actions" aria-label="Supporting records">
-    {[...unique].map(([key, reference]) => {
-      const href = dailyReferencePath(reference.href);
-      return <li key={key}>{href ? <Link className="button button-secondary" href={href}>{reference.label}</Link> : <span>{reference.label}</span>}</li>;
-    })}
-  </ul>;
+function SourceRecord({ reference }: { reference: ReportSourceReference }) {
+  const href = dailyReferencePath(reference.href);
+  return href ? <Link href={href}>{reference.label}</Link> : reference.label;
 }
 
-function metricValue(metric: DailyReport["sections"][number]["metrics"][number]) {
-  if (metric.value === null || !Number.isFinite(metric.value)) return "Unavailable";
-  const unit = metric.unit ?? "";
-  if (/^[A-Z]{3}(?:_minor| minor units)$/.test(unit)) return moneyLabel(metric.value, unit.slice(0, 3));
-  if (currencyUnits.has(unit)) return moneyLabel(metric.value * 100, unit);
-  if (unit === "minutes") return countFormat.format(metric.value) + " min";
-  if (unit === "percent") return countFormat.format(metric.value) + "%";
-  return countFormat.format(metric.value) + (unit && !["count", "records", "activities", "number"].includes(unit) ? " " + unit : "");
+function DailyTable({ table }: { table: ReportTable }) {
+  const linkColumn = table.columns.some(column => column.format === "link");
+  const includeEvidence = !linkColumn && table.rows.some(row => row.references?.length);
+  const columns = table.columns.map(column => column.label);
+  if (includeEvidence) columns.push("Supporting records");
+
+  return <Records caption={table.title} columns={columns} rows={table.rows.map(row => {
+    const unit = typeof row.cells.unit === "string" ? row.cells.unit : undefined;
+    const cells = table.columns.map(column => {
+      const value = row.cells[column.key];
+      if (column.format === "link" && row.references?.[0]) return <SourceRecord key={column.key} reference={row.references[0]} />;
+      if (column.key === "value" && table.kind === "metrics") return <strong key={column.key}>{formatReportCell(value, column, unit)}</strong>;
+      if (column.key === "level" || column.key === "kind") return typeof value === "string" ? titleLabel(value) : "—";
+      if (column.key === "count" && value === null) return "—";
+      if (column.key === "unit" && typeof value === "string") return value.replace(/_minor$| minor units$/, "");
+      return formatReportCell(value, column);
+    });
+    if (includeEvidence) cells.push(row.references?.length ? <div key="evidence" className="stack">
+      {row.references.map(reference => <SourceRecord key={reference.kind + ":" + reference.id} reference={reference} />)}
+    </div> : "—");
+    return { id: row.id, cells };
+  })} />;
 }
 
 function recordTimestamp(value: string) {
@@ -64,36 +71,27 @@ function recordTimestamp(value: string) {
   return Number.isFinite(parsed.getTime()) ? timestampFormat.format(parsed) : "Unavailable";
 }
 
-export function DailyReportView({ report }: { report: DailyReport | null }) {
+export function DailyReportView({ report, tables }: { report: DailyReport | null; tables: ReportTable[] }) {
   if (!report) return <Notice title="Daily report unavailable">Check the selected date and workspace, then try again.</Notice>;
   const formattedDay = reportDateFormat.format(new Date(report.report_date + "T12:00:00Z"));
+  const scope = report.scope === "personal" ? "My recorded activity" : report.scope === "platform" ? "Platform activity"
+    : report.scope === "company" ? "Company activity" : "Project activity";
   return <>
-    <header className="actions" aria-label="Report information">
-      <Badge>{report.scope === "personal" ? "My recorded activity" : report.scope === "platform" ? "Platform activity" : report.scope === "company" ? "Company activity" : "Project activity"}</Badge>
-      <span>{formattedDay}</span>
-      <span className="subtle">Data as of {recordTimestamp(report.as_of)}</span>
-    </header>
-    {!report.sections.length && <Notice title="No recorded activity">Check another report date to see previous records.</Notice>}
-    {report.sections.map(section => <Card key={section.id} title={section.title}>
-      {section.metrics.length > 0 && <Records caption={section.title}
-        columns={["Metric", "Value", "Recorded source", "Calculation basis"]}
-        rows={section.metrics.map(metric => ({ id: metric.key, cells: [
-          metric.label, <strong key="value">{metricValue(metric)}</strong>, metric.source, metric.basis,
-        ] }))} />}
-      {section.findings.length > 0 && <section aria-label={section.title + " findings"} className="stack">
-        {section.findings.map(finding => <div key={finding.key} className="stack">
-          <Notice title={finding.title} tone={finding.level === "warning" || finding.level === "attention" ? "warning" : "neutral"}>{finding.detail}</Notice>
-          <Evidence references={finding.references} />
-        </div>)}
-      </section>}
-      <Evidence references={section.references} />
+    <Details caption="Report information" items={[
+      { label: "Scope", value: scope },
+      { label: "Report date", value: <time dateTime={report.report_date}>{formattedDay}</time> },
+      { label: "Data as of", value: recordTimestamp(report.as_of) },
+    ]} />
+    {!tables.length && <Notice title="No recorded activity">Check another report date to see previous records.</Notice>}
+    {report.sections.map(section => {
+      const sectionTables = tables.filter(table => table.group === section.id);
+      if (!sectionTables.length) return null;
+      return <Card key={section.id} title={section.title}>
+        <div className="stack">{sectionTables.map(table => <DailyTable key={table.id} table={table} />)}</div>
+      </Card>;
+    })}
+    {tables.filter(table => table.group === undefined).map(table => <Card key={table.id} title={table.title}>
+      <DailyTable table={table} />
     </Card>)}
-    {report.suggestions.length > 0 && <Card title="Explore this report">
-      <div className="stack">{report.suggestions.map(suggestion => <div key={suggestion.key} className="stack">
-        <strong>{suggestion.prompt}</strong>
-        <p className="subtle">{suggestion.context}</p>
-        <Evidence references={suggestion.references} />
-      </div>)}</div>
-    </Card>}
   </>;
 }

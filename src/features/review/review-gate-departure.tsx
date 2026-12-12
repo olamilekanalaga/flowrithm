@@ -7,6 +7,7 @@ import {
   type ReviewGateVisit,
 } from "./manual-gate-data";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
+import { ReviewFactTable } from "./review-tables";
 
 export function ReviewGateDepartureForm({ visit, actor, onSaved, onCancel }: {
   visit: ReviewGateVisit; actor: string; onSaved: (visit: ReviewGateVisit) => void; onCancel?: () => void;
@@ -41,7 +42,12 @@ export function ReviewGateDepartureForm({ visit, actor, onSaved, onCancel }: {
   }
 
   return <form className="stack" onSubmit={submit}>
-    <p className="subtle">{visit.reference} · {visit.plate} · Arrived {timeOfGateVisit(visit.arrivedAt)}</p>
+    <ReviewFactTable label="Vehicle departure details" rows={[
+      { label: "Gate visit", value: visit.reference },
+      { label: "Vehicle registration", value: visit.plate },
+      { label: "Arrival time", value: timeOfGateVisit(visit.arrivedAt) },
+      ...(collection ? [{ label: "Equipment on arrival", value: visit.assetId }] : []),
+    ]} />
     {error && <Notice tone="negative" title="Departure could not be saved">{error}</Notice>}
     <Field label="Exit gate"><input name="exitGate" required maxLength={100} defaultValue={visit.gate} /></Field>
     <Field label="Departure notes"><textarea name="departureNotes" maxLength={500} rows={2} /></Field>
@@ -50,7 +56,9 @@ export function ReviewGateDepartureForm({ visit, actor, onSaved, onCancel }: {
         <input maxLength={80} value={asset} required={!exception} onChange={event => setAsset(event.currentTarget.value)} />
       </Field>
       {changedAsset && <p className="subtle">This identifier differs from the arrival record. The original identifier stays in Gate history.</p>}
-      {existing ? <p className="subtle">Identification photo from this visit is available to reuse.</p> :
+      {existing ? <ReviewFactTable label="Collection evidence" rows={[
+        { label: "Equipment identification", value: "Matching photo available from this visit." },
+      ]} /> :
         <PhotoAttachments value={identification} label="Collection identification photo" required={!exception} />}
       <label className="actions"><input type="checkbox" checked={exception} onChange={event => setException(event.currentTarget.checked)} />
         Record an evidence exception</label>

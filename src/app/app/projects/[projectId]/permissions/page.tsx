@@ -46,18 +46,26 @@ export default async function SitePermissions({
     {feedback.error && <Notice tone="negative" title="Permissions could not be saved." />}
     <Card title="Site Management assignments">
       {team.error ? <Notice tone="negative" title="Assignments could not be loaded." /> : members.length ? (
-        <div className="stack">
-          {members.map(({ membership_id, full_name, job_role, publish_instructions, approve_receipts }) => (
-            <form className="card stack" key={membership_id} action={savePermissions.bind(null, projectId, membership_id)}
-              aria-label={`Permissions for ${full_name}`}>
-              <div><h3>{full_name}</h3><p className="subtle">{roleLabel(job_role)}</p></div>
-              <div className="actions">
-                <label><input type="checkbox" name="publish_instructions" defaultChecked={publish_instructions} /> Publish instructions</label>
-                <label><input type="checkbox" name="approve_receipts" defaultChecked={approve_receipts} /> Approve receipts</label>
-              </div>
-              <div className="actions"><button className="button button-secondary">Save permissions</button></div>
-            </form>
-          ))}
+        <div className="table-scroll" role="region" aria-label="Site Management assignments table" tabIndex={0}>
+          <table aria-label="Site Management assignments">
+            <thead><tr><th scope="col">Employee</th><th scope="col">Role</th><th scope="col">Permissions</th></tr></thead>
+            <tbody>{members.map(({ membership_id, full_name, job_role, publish_instructions, approve_receipts }) => (
+              <tr key={membership_id}>
+                <th scope="row" style={{ whiteSpace: "normal", minWidth: "9rem" }}>{full_name}</th>
+                <td>{roleLabel(job_role)}</td>
+                <td>
+                  <form className="stack" action={savePermissions.bind(null, projectId, membership_id)}
+                    aria-label={`Permissions for ${full_name}`}>
+                    <div className="actions">
+                      <label><input type="checkbox" name="publish_instructions" defaultChecked={publish_instructions} /> Publish instructions</label>
+                      <label><input type="checkbox" name="approve_receipts" defaultChecked={approve_receipts} /> Approve receipts</label>
+                    </div>
+                    <div className="actions"><button className="button button-secondary">Save permissions</button></div>
+                  </form>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
         </div>
       ) : <EmptyState title="No Site Management assignments" />}
     </Card>

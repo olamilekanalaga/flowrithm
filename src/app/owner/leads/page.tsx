@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Metrics } from "@/components/ui";
 import { requireOwner } from "@/lib/saas/access";
 import { dateLabel, LinkButton, Panel, Records, Status, Warning } from "../_ui";
 import { isLeadStage, leadKindLabel, leadKinds, leadStages } from "./_stages";
@@ -54,12 +55,12 @@ export default async function WebsiteLeadsPage({ searchParams }: {
       </header>
       {[total.error, demos.error, contacts.error, registered.error, paying.error].some(Boolean)
         && <Warning message="Some lead totals could not be loaded." />}
-      <div className="metrics" aria-label="All website submissions">
-        <div className="metric"><p>Total leads</p><strong>{totalLeads ?? "—"}</strong></div>
-        <div className="metric"><p>Demo requests</p><strong>{demos.count ?? "—"}</strong></div>
-        <div className="metric"><p>Contact enquiries</p><strong>{contacts.count ?? "—"}</strong></div>
-        <div className="metric"><p>Lead-to-paying conversion</p><strong>{conversion(paying.count, totalLeads)}</strong></div>
-      </div>
+      <Metrics label="All website submissions" items={[
+        { label: "Total leads", value: totalLeads },
+        { label: "Demo requests", value: demos.count },
+        { label: "Contact enquiries", value: contacts.count },
+        { label: "Lead-to-paying conversion", value: conversion(paying.count, totalLeads) },
+      ]} />
       <Panel title="Lead conversion">
         <Records caption="Lead conversion across all website submissions" columns={["Current milestone", "Leads", "Share of all leads"]}
           rows={[

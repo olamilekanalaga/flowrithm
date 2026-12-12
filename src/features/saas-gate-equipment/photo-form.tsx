@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Button, Field, Notice } from "@/components/ui";
 import { saveGateVisitWithEvidence } from "./actions";
+import { GateRecordTable } from "./record-table";
 import { gatePhotoBytes, gatePhotoLimit, type GateEvidenceOperation, type GatePhotoKind } from "./photo-fields";
 
 const watchHydration = () => () => undefined;
@@ -173,31 +174,39 @@ export function GatePhotoForm({
           <Button variant="secondary" type="button" disabled={photos.length >= gatePhotoLimit}
             onClick={() => upload.current?.click()}>Choose photos</Button>
         </div>
-        {!!photos.length && <div className="form-grid">{photos.map((photo, index) => <div key={photo.id} className="stack">
-          <Image unoptimized src={photo.url} width={400} height={240} alt={"Evidence photo " + (index + 1)}
-            style={{ width: "100%", height: "auto", maxHeight: 240, objectFit: "contain" }} />
-          {equipment && <Field label={"Photo " + (index + 1) + " type"}>
-            <select value={photo.kind} onChange={event => {
+        {!!photos.length && <GateRecordTable label="Photos attached to this movement" columns={[
+          { label: "Photo", minWidth: "4rem" },
+          { label: "Preview", minWidth: "9rem" },
+          ...(equipment ? [{ label: "Type", minWidth: "12rem" }] : []),
+          ...(equipment && assets.length ? [{ label: "Equipment identified", minWidth: "14rem" }] : []),
+          { label: "Actions", minWidth: "7rem" },
+        ]} rows={photos.map((photo, index) => ({
+          id: String(photo.id),
+          cells: [
+            index + 1,
+            <Image key="preview" unoptimized src={photo.url} width={400} height={240} alt={"Evidence photo " + (index + 1)}
+              style={{ width: "100%", height: "auto", maxHeight: 180, objectFit: "contain" }} />,
+            ...(equipment ? [<select key="kind" aria-label={"Photo " + (index + 1) + " type"} value={photo.kind} onChange={event => {
               const kind = event.currentTarget.value as GatePhotoKind;
               updatePhoto(photo.id, () => ({ kind, assetIds: [] }));
             }}>
               <option value="vehicle">Vehicle</option>
               <option value="equipment_identification">Equipment identification</option>
-            </select>
-          </Field>}
-          {equipment && photo.kind === "equipment_identification" && !!assets.length && <fieldset className="stack">
-            <legend>Equipment identified in photo {index + 1}</legend>
-            {assets.map(asset => <label className="actions" key={asset.id}><input type="checkbox"
-              checked={photo.assetIds.includes(asset.id)} onChange={event => {
-                const checked = event.currentTarget.checked;
-                updatePhoto(photo.id, old => ({ assetIds: checked ? [...old.assetIds, asset.id] : old.assetIds.filter(id => id !== asset.id) }));
-              }} />{asset.reference} · {asset.equipment_name}</label>)}
-          </fieldset>}
-          <div className="actions">
-            <Button type="button" variant="secondary" onClick={() => { retakeId.current = photo.id; camera.current?.click(); }}>Retake</Button>
-            <Button type="button" variant="secondary" onClick={() => { revoke(photo.url); setPhotos(current => current.filter(item => item.id !== photo.id)); }}>Remove</Button>
-          </div>
-        </div>)}</div>}
+            </select>] : []),
+            ...(equipment && assets.length ? [photo.kind === "equipment_identification" ? <fieldset key="assets" className="stack">
+              <legend className="sr-only">Equipment identified in photo {index + 1}</legend>
+              {assets.map(asset => <label className="actions" key={asset.id}><input type="checkbox"
+                checked={photo.assetIds.includes(asset.id)} onChange={event => {
+                  const checked = event.currentTarget.checked;
+                  updatePhoto(photo.id, old => ({ assetIds: checked ? [...old.assetIds, asset.id] : old.assetIds.filter(id => id !== asset.id) }));
+                }} />{asset.reference} · {asset.equipment_name}</label>)}
+            </fieldset> : "—"] : []),
+            <div key="actions" className="stack">
+              <Button type="button" variant="secondary" onClick={() => { retakeId.current = photo.id; camera.current?.click(); }}>Retake</Button>
+              <Button type="button" variant="secondary" onClick={() => { revoke(photo.url); setPhotos(current => current.filter(item => item.id !== photo.id)); }}>Remove</Button>
+            </div>,
+          ],
+        }))} />}
         <label className="actions"><input type="checkbox" name="evidence_exception" value="yes" checked={exception}
           onChange={event => setException(event.currentTarget.checked)} />Record an evidence exception</label>
         {exception && <Field label="Reason evidence could not be captured">

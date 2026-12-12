@@ -24,12 +24,12 @@ export default async function CompanyDailyIntelligence({ searchParams }: {
   const latest = londonReportDay();
   const day = resolveReportDay(date, latest);
   const reportQuery: DailyReportQuery = { day, scope: "company", companyId: current.id };
-  const { report, version, schedule } = await getDailyReport(client, reportQuery);
+  const { report, tables, version, schedule } = await getDailyReport(client, reportQuery);
 
   return <main className="site-container">
     <PageTitle title="Daily Intelligence" subtitle={current.name} action={<Link href="/app/projects/reports" className="button button-secondary">Company reports</Link>} />
     <ReportFilters path={path} day={day} latest={latest} scope="company" company={current.id} companies={companies.data} />
-    <DailyReportView report={report} />
+    <DailyReportView report={report} tables={tables} />
     <DailyReportOptions query={reportQuery} version={version} schedule={schedule} result={result} />
   </main>;
 }

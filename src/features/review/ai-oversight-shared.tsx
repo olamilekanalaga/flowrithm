@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/ui";
 import { oversightNumber } from "./ai-oversight-data";
+import { ReviewMatrix } from "./review-tables";
 import styles from "./ai-oversight.module.css";
 
 export function OversightTable({ name, columns, rows, empty = "No records match these filters" }: {
@@ -23,13 +24,9 @@ export function OversightTable({ name, columns, rows, empty = "No records match 
   </div>;
 }
 
-export function RankedCounts({ rows }: { rows: { label: string; count: number }[] }) {
-  const largest = rows[0]?.count ?? 0;
-  if (!largest) return <EmptyState title="No activity in this scope" />;
-  return <ul className={styles.rankList}>
-    {rows.map(row => <li key={row.label}>
-      <div className={styles.rankHeader}><span>{row.label}</span><strong>{oversightNumber.format(row.count)}</strong></div>
-      <span className={styles.track} aria-hidden="true"><span style={{ width: (row.count / largest) * 100 + "%" }} /></span>
-    </li>)}
-  </ul>;
+export function RankedCounts({ name, column, rows }: {
+  name: string; column: string; rows: { label: string; count: number }[];
+}) {
+  return <ReviewMatrix label={name} columns={[column, "Questions"]} empty="No activity in this scope"
+    rows={rows.map(row => [row.label, oversightNumber.format(row.count)])} />;
 }

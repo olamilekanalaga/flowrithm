@@ -9,12 +9,18 @@ async function check() {
   try {
     const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(timeout);
-    const result = await page.goto(base + "/review?role=owner&view=ask", { waitUntil: "networkidle" });
+    const result = await page.goto(base + "/review?role=owner&view=ask", { waitUntil: "domcontentloaded" });
     assert.equal(result.status(), 200);
     const log = page.getByRole("log", { name: "Conversation", exact: true });
     async function send(prompt, signal) {
-      await page.locator("#admin-question").fill(prompt);
-      await page.getByRole("button", { name: "Send", exact: true }).click();
+      const composer = page.locator("#admin-question");
+      const sendButton = page.getByRole("button", { name: "Send", exact: true });
+      await expect(async () => {
+        await composer.fill("");
+        await composer.fill(prompt);
+        await expect(sendButton).toBeEnabled({ timeout: 1500 });
+      }).toPass({ timeout });
+      await sendButton.click();
       const answer = log.locator("article").last();
       await expect(answer).toContainText(signal, { timeout });
       return answer;
@@ -37,7 +43,8 @@ async function check() {
     console.log("Monthly owner SaaS report, period, actual CSV download and mobile width are correct.");
 
     answer = await send("Generate a monthly SaaS performance report for November 2026", "November 2026 has no SaaS snapshot");
-    await expect(answer.getByRole("table")).toHaveCount(0);
+    await expect(answer.getByRole("table", { name: "Report records" }).getByRole("link", { name: "Revenue", exact: true })).toBeVisible();
+    await expect(answer.getByRole("table", { name: /Monthly SaaS performance/ })).toHaveCount(0);
     answer = await send("Which leads require follow-up?", "leads need follow-up");
     await expect(answer.getByRole("table", { name: "Leads requiring follow-up" })).not.toContainText("Demo scheduled");
 
@@ -66,7 +73,8 @@ async function check() {
     console.log("Verified-only approval rejects unknown, unverified and repeat requests, and requires explicit confirmation.");
 
     answer = await send("Show invoices for Alderbank Works", "outside the scope of the Platform Owner workspace");
-    await expect(answer.getByRole("table")).toHaveCount(0);
+    await expect(answer.getByRole("table")).toHaveCount(1);
+    await expect(answer.getByRole("table", { name: "Report records" }).getByRole("link", { name: "Subscriptions", exact: true })).toBeVisible();
     answer = await send("Show failed subscription payments", "matching SaaS subscription record");
     await expect(answer.getByRole("table", { name: "SaaS subscription records" })).toContainText("SUB-304");
     await expect(answer.getByRole("link", { name: "Subscriptions", exact: true })).toHaveAttribute("href", "/review?role=owner&view=subscriptions");

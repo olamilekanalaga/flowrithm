@@ -20,6 +20,7 @@ import { allocationGroups, formatAllocationQuantity, getAllocationRoutes, getAll
 import { getReviewGateVisits, reviewGateClock, toAskGateVisit } from "./manual-gate-data";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
 import { reviewHref, reviewRoles } from "./review-navigation";
+import { ReviewConversationTable, ReviewFactTable, ReviewMatrix } from "./review-tables";
 import styles from "./ask-review.module.css";
 
 function TableActions({ table }: { table: AskTable }) {
@@ -54,32 +55,10 @@ function ResultTable({ value, downloadable }: { value: AskTable; downloadable: b
       <h3>{value.title}</h3>
       {downloadable && <TableActions table={value} />}
     </div>
-    <div className={styles.tableScroll} role="region" aria-label={value.title + " scrollable table"} tabIndex={0}>
-      <table aria-label={value.title}>
-        <thead><tr>{value.columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
-        <tbody>{value.rows.map((row, i) => <tr key={i}>
-          {row.map((cell, index) => <td key={value.columns[index]}>{cell}</td>)}
-        </tr>)}</tbody>
-      </table>
-    </div>
+    {value.rows.length === 1 && value.columns.length > 6
+      ? <ReviewFactTable label={value.title} rows={value.columns.map((label, index) => ({ label, value: value.rows[0][index] }))} />
+      : <ReviewMatrix label={value.title} columns={value.columns} rows={value.rows} />}
   </section>;
-}
-
-function ReconciliationBars({ table }: { table: AskTable }) {
-  if (table.title !== "Three-way reconciliation" || !table.rows[0]) return null;
-  const labels = ["Ordered", "Accepted", "Invoiced"];
-  const values = labels.map(label => table.rows[0][table.columns.indexOf(label)]);
-  const amounts = values.map(value => Number(value.replace(/[^\d.]/g, "")));
-  const max = Math.max(...amounts);
-  if (!max) return null;
-  return <fieldset className={styles.bars}>
-    <legend>Value comparison</legend>
-    {labels.map((label, index) => <div key={label} className={styles.barRow}>
-      <span>{label}</span>
-      <span aria-hidden="true" className={styles.barTrack}><span style={{ width: (amounts[index] / max * 100) + "%" }} /></span>
-      <strong>{values[index]}</strong>
-    </div>)}
-  </fieldset>;
 }
 
 type AskReviewProps = { role: AskRole; projectName?: string; dailySuggestion?: DailyAskLink };
@@ -175,24 +154,25 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
     const canExport = role === "finance" || role === "company";
     return <div className={styles.answer}>
       <p>{reply.text}</p>
-      {reply.range && <p className={styles.meta}>Period · {reply.range}</p>}
+      {reply.range && <ReviewFactTable label="Reporting period" rows={[{ label: "Period", value: reply.range }]} />}
       {reply.tables?.map(table => <ResultTable key={table.title} value={table} downloadable={canExport} />)}
-      {canExport && reply.tables?.map(table => <ReconciliationBars key={table.title} table={table} />)}
-      {!!reply.sourceLinks?.length && <div className={styles.sources} aria-label="Report records">
-        {reply.sourceLinks.map(source => <Link key={source.label + source.href} className={styles.source} href={source.href}>{source.label}</Link>)}
-      </div>}
-      {!!reply.sources?.length && <div className={styles.sources} aria-label="Source records">
-        <span className={styles.meta}>Sources</span>
-        {reply.sources.map(source => <Link key={source} className={styles.source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{source}</Link>)}
-      </div>}
-      {isCurrent && gateContext && reply.action && reply.action !== "bulk" && <div className={styles.choices}>
-        {reply.choices?.map(choice => <button type="button" className={styles.choice} key={choice.id}
-          onClick={() => ask((reply.action === "chooseArrival" ? "Record arrival " : "Record departure ") + choice.id + (reply.plate ? " " + reply.plate : ""))}>
-          <strong>{choice.label}</strong>{choice.detail && <span className={styles.meta}>{choice.detail}</span>}
-        </button>)}
+      {!!reply.sourceLinks?.length && <ReviewMatrix label="Report records" columns={["Source record"]} rows={
+        reply.sourceLinks.map(source => [<Link key={source.href} href={source.href}>{source.label}</Link>])
+      } />}
+      {!!reply.sources?.length && <ReviewMatrix label="Source records" columns={["Reference"]} rows={
+        reply.sources.map(source => [<Link key={source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{source}</Link>])
+      } />}
+      {isCurrent && gateContext && reply.action && reply.action !== "bulk" && <>
+        {Boolean(reply.choices?.length) && <ReviewMatrix label="Matching records" columns={["Record", "Details", "Action"]} rows={
+          reply.choices!.map(choice => [choice.label, choice.detail ?? "—",
+            <button type="button" className={styles.secondary} key={choice.id}
+              onClick={() => ask((reply.action === "chooseArrival" ? "Record arrival " : "Record departure ") + choice.id + (reply.plate ? " " + reply.plate : ""))}>
+              Select {choice.label}
+            </button>])
+        } />}
         {reply.action === "chooseArrival" && <button className={styles.secondary} type="button"
           onClick={() => ask("Log unexpected vehicle" + (reply.plate ? " " + reply.plate : "") + (reply.material ? " delivering " + reply.material : ""))}>Log unexpected vehicle</button>}
-      </div>}
+      </>}
       {isCurrent && gateContext && reply.draft && allocation &&
         <AskGateDraft key={message.id} draft={reply.draft} loads={getAskGateLoads(allocation)}
           photos={photos} actor={actor} onSaved={say} onCancel={cancelGateDraft} />}
@@ -221,47 +201,47 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
 
   return <section className={styles.workspace} aria-labelledby="ask-review-title">
     <div className={styles.heading}>
-      <div><h1 id="ask-review-title">Ask Flowgrithm</h1><p className={styles.meta}>{reviewRoles[role].label} · {dailySuggestion ? (dailySuggestion.scope === "personal" ? "My Activity · " : "Daily Intelligence · ") + dailyContextLabel(dailySuggestion) : projectName}</p></div>
+      <h1 id="ask-review-title">Ask Flowgrithm</h1>
       <div className={styles.buttons}>
-        <span className={styles.connection}>Review session</span>
         <button className={styles.secondary} type="button" onClick={() => {
           session.start(); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined);
         }}>New conversation</button>
       </div>
     </div>
+    <ReviewMatrix label="Workspace context" columns={["Role", "Scope", "Session"]} rows={[
+      [reviewRoles[role].label, dailySuggestion ? (dailySuggestion.scope === "personal" ? "My Activity · " : "Daily Intelligence · ") + dailyContextLabel(dailySuggestion) : projectName, "Fictional review"],
+    ]} />
     <AskWorkspaceLinks role={role} />
     <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
-      <details className={styles.history} open>
+      <details className={styles.history}>
         <summary>Conversation history</summary>
         <div className={styles.historyBody}>
-          {session.threads.length ? session.threads.map(thread => <button type="button" className={styles.secondary}
-            aria-current={thread.id === session.thread?.id ? "true" : undefined} key={thread.id}
-            onClick={() => { session.select(thread.id); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined); }}>{thread.title}</button>)
-            : <p className={styles.meta}>No conversations saved.</p>}
+          <ReviewMatrix label="Saved conversations" columns={["Conversation"]} rows={session.threads.map(thread => [
+            <button type="button" className={styles.secondary}
+              aria-current={thread.id === session.thread?.id ? "true" : undefined} key={thread.id}
+              onClick={() => { session.select(thread.id); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined); }}>{thread.title}</button>,
+          ])} empty="No conversations saved." />
         </div>
       </details>
       <div className={styles.chat}>
         <div className={styles.chatBody}>
           {!messages.length && <div className={styles.empty}>
             <h2>{role === "gate" ? "Gate questions and actions" : role === "site" ? "Site questions and proposals" : "Ask about project records"}</h2>
-            <p>Fictional review records · Questions and confirmed review actions stay in this session.</p>
           </div>}
           <details className={styles.suggestionDetails} open={!messages.length}>
             <summary>Suggested questions</summary>
             {access.available && <AdaptiveAiSuggestions role={role} onSelect={value => ask(value, true)} />}
           </details>
-          <div className={styles.workspace} role="log" aria-label="Conversation" aria-live="polite">
-            {messages.map(message => <article key={message.id}
-              className={styles.message + (message.kind === "user" ? " " + styles.user : "")}>
-              <p className={styles.meta}>{message.kind === "user" ? "You" : "Ask Flowgrithm"}</p>
+          <ReviewConversationTable rows={messages.map(message => ({
+            id: message.id, speaker: message.kind === "user" ? "You" : "Ask Flowgrithm",
+            body: <article className={styles.message}>
               {message.reply ? answer(message.reply, message) : <p>{message.text}</p>}
               {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
-              {message.attachments?.length ? <div className={styles.sources} aria-label="Attached photos">
-                {message.attachments.map((file, index) => <span className={styles.source} key={file + index}>{file}</span>)}
-              </div> : null}
-            </article>)}
-          </div>
+              {message.attachments?.length ? <ReviewMatrix label="Attached photos" columns={["Attachment"]}
+                rows={message.attachments.map(file => [file])} /> : null}
+            </article>,
+          }))} />
         </div>
         <form className={styles.composer} onSubmit={event => { event.preventDefault(); ask(question); }}>
           <label htmlFor="ask-question">Ask a question or start an action</label>

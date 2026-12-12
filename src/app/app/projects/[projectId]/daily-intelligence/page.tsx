@@ -10,13 +10,13 @@ export default async function ProjectDailyIntelligence({ params, searchParams }:
   searchParams: Promise<{ date?: string | string[]; scope?: string | string[]; result?: string | string[] }>;
 }) {
   const [{ projectId }, query] = await Promise.all([params, searchParams]);
-  const { client, project } = await requireProject(projectId);
+  const { client, project, role } = await requireProject(projectId);
   const latest = londonReportDay();
   const day = resolveReportDay(query.date, latest);
   const scope = query.scope === "personal" ? "personal" : "project";
   const path = `/app/projects/${project.id}/daily-intelligence`;
-  const reportQuery: DailyReportQuery = { day, scope, projectId: project.id, companyId: project.company_id };
-  const { report, version, schedule } = await getDailyReport(client, reportQuery);
+  const reportQuery: DailyReportQuery = { day, scope, projectId: project.id, companyId: project.company_id, role };
+  const { report, tables, version, schedule } = await getDailyReport(client, reportQuery);
   return <div className="stack">
     <PageTitle title={scope === "personal" ? "My Activity" : "Daily Intelligence"} subtitle={project.name} />
     <nav className="actions" aria-label="Daily Intelligence views">
@@ -27,7 +27,7 @@ export default async function ProjectDailyIntelligence({ params, searchParams }:
       <Link href={`/app/projects/${project.id}/notifications`} className="button button-secondary">Notifications</Link>
     </nav>
     <ReportFilters path={path} day={day} latest={latest} scope={scope} />
-    <DailyReportView report={report} />
+    <DailyReportView report={report} tables={tables} />
     <DailyReportOptions query={reportQuery} version={version} schedule={schedule} result={query.result} />
   </div>;
 }

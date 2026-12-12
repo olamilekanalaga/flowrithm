@@ -1,12 +1,13 @@
 import "server-only";
 import type { requireUser } from "@/lib/saas/access";
+import { projectDailyReport } from "./report-table-data";
 
 export type DailyReportScope = "personal" | "project" | "company" | "platform";
 
 export type DailyReference = { id: string; label: string; kind: string; href: string };
 type DailyMetric = { key: string; label: string; value: number | null; unit: string; source: string; basis: string };
 type DailyFinding = { key: string; title: string; detail: string; level: string; count?: number; references: DailyReference[] };
-type DailySection = { id: string; title: string; metrics: DailyMetric[]; findings: DailyFinding[]; references: DailyReference[] };
+type DailySection = { id: string; project_id?: string; title: string; metrics: DailyMetric[]; findings: DailyFinding[]; references: DailyReference[] };
 type DailySuggestion = { key: string; prompt: string; context: string; references: DailyReference[] };
 
 export type DailyReport = {
@@ -27,6 +28,7 @@ export type DailyReportQuery = {
   day: string;
   companyId?: string;
   projectId?: string;
+  role?: string;
 };
 
 export type DailySchedule = {
@@ -75,12 +77,6 @@ export function dailyReportArgs(query: DailyReportQuery) {
   return { ...reportScopeArgs(query), p_report_date: query.day };
 }
 
-function matchesRequest(value: unknown, query: DailyReportQuery): value is DailyReport {
-  const report = value as DailyReport | null;
-  return !!report && report.scope === query.scope && report.report_date === query.day && Array.isArray(report.sections)
-    && (!query.projectId || report.project_id === query.projectId) && (!query.companyId || report.company_id === query.companyId);
-}
-
 export async function getDailyReport(client: ReportClient, query: DailyReportQuery) {
   const [snapshot, settings] = await Promise.all([
     client.rpc("daily_intelligence_version", dailyReportArgs(query)),
@@ -88,7 +84,12 @@ export async function getDailyReport(client: ReportClient, query: DailyReportQue
   ]);
   const version = snapshot.error ? null : snapshot.data as (DailyReportVersion & { report: unknown }) | null;
   const schedule = settings.error ? null : settings.data as DailySchedule | null;
-  if (version && matchesRequest(version.report, query)) return { report: version.report, version, schedule };
+  if (version) {
+    const { report: source, ...metadata } = version;
+    const scoped = projectDailyReport(source, query);
+    if (scoped) return { ...scoped, version: metadata, schedule };
+  }
   const result = await client.rpc("get_daily_intelligence", dailyReportArgs(query));
-  return { report: matchesRequest(result.data, query) ? result.data : null, version: null, schedule };
+  const scoped = result.error ? null : projectDailyReport(result.data, query);
+  return { report: scoped?.report ?? null, tables: scoped?.tables ?? [], version: null, schedule };
 }

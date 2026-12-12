@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { Field, Notice } from "@/components/ui";
 import { purposeLabels } from "@/lib/calculations";
-import { gatePath, isEquipmentPurpose, scheduledPurpose, type EquipmentAsset, type GateLoad, type GatePurpose } from "./model";
+import { gateDateTime, gatePath, isEquipmentPurpose, measuredQuantity, scheduledPurpose, type EquipmentAsset, type GateLoad, type GatePurpose } from "./model";
 import { GatePhotoForm } from "./photo-form";
+import { GateRecordTable } from "./record-table";
 
 export function EquipmentChoices({ assets, purpose, plannedLoads = [], onSelect }: {
   assets: EquipmentAsset[]; purpose: string; plannedLoads?: string[]; onSelect?: (id: string, checked: boolean) => void;
@@ -14,21 +15,38 @@ export function EquipmentChoices({ assets, purpose, plannedLoads = [], onSelect 
   const eligible = assets.filter(asset => collection ? asset.delivered_at && !asset.collection_visit_id : !asset.delivery_visit_id);
   return <fieldset className="stack">
     <legend>Equipment records</legend>
-    {eligible.length ? <div className="form-grid">
-      {eligible.map(asset => <label key={asset.id} className="actions">
-        <input name="asset_ids" type="checkbox" value={asset.id} onChange={event => onSelect?.(asset.id, event.currentTarget.checked)} /> {asset.reference} · {asset.equipment_name}
-        {asset.expected_collection_load_id && plannedLoads.includes(asset.expected_collection_load_id) && " (expected)"}
-      </label>)}
-    </div> : <p className="subtle">No eligible equipment records for this movement.</p>}
+    <GateRecordTable label="Equipment available for this movement" empty="No eligible equipment records for this movement." columns={[
+      { label: "Select", minWidth: "4rem" }, { label: "Reference", minWidth: "8rem", nowrap: true },
+      { label: "Equipment", minWidth: "12rem" }, { label: "Expected collection", minWidth: "10rem", nowrap: true },
+    ]} rows={eligible.map(asset => {
+      const planned = asset.expected_collection_load_id && plannedLoads.includes(asset.expected_collection_load_id);
+      return {
+        id: asset.id,
+        cells: [
+          <input key="select" aria-label={asset.reference + " · " + asset.equipment_name + (planned ? " (expected)" : "")}
+            name="asset_ids" type="checkbox" value={asset.id} onChange={event => onSelect?.(asset.id, event.currentTarget.checked)} />,
+          asset.reference, asset.equipment_name, planned ? "Expected" : "—",
+        ],
+      };
+    })} />
   </fieldset>;
 }
 
 export function LoadChoices({ loads, legend }: { loads: GateLoad[]; legend: string }) {
   return <fieldset className="stack"><legend>{legend}</legend>
-    <div className="form-grid">
-      {loads.map(load => <label key={load.id} className="actions"><input name="load_ids" type="checkbox" value={load.id} />
-        {load.order_reference} · {load.reference} · {load.material}</label>)}
-    </div>
+    <GateRecordTable label={legend} columns={[
+      { label: "Select", minWidth: "4rem" }, { label: "Order", minWidth: "7rem", nowrap: true }, { label: "Load", minWidth: "7rem", nowrap: true },
+      { label: "Load detail", minWidth: "12rem" }, { label: "Supplier", minWidth: "12rem" },
+      { label: "Expected date", minWidth: "10rem", nowrap: true }, { label: "Planned quantity", minWidth: "9rem", nowrap: true },
+    ]} rows={loads.map(load => ({
+      id: load.id,
+      cells: [
+        <input key="select" aria-label={load.order_reference + " · " + load.reference + " · " + load.material}
+          name="load_ids" type="checkbox" value={load.id} />,
+        load.order_reference, load.reference, load.material, load.supplier_name || "—",
+        gateDateTime(load.scheduled_date), measuredQuantity(load.quantity, load.unit),
+      ],
+    }))} />
   </fieldset>;
 }
 

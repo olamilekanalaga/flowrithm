@@ -18,16 +18,9 @@
   min-height: 28px;
   font-weight: 600;
 }
-.record summary span:first-of-type {
-  margin-right: 8px;
-}
 .record > form,
 .record > div {
   padding-top: 14px;
-}
-.caption {
-  color: var(--muted);
-  font-size: .875rem;
 }
 .checkbox {
   display: flex;
@@ -35,34 +28,4 @@
   gap: 8px;
   min-height: 38px;
   line-height: 1.25;
-}
-.trend {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-.trend li {
-  display: grid;
-  grid-template-columns: max-content minmax(60px, 1fr) 3rem;
-  gap: 8px;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-}
-.trend li span {
-  text-align: right;
-}
-.trend meter {
-  width: 100%;
-  accent-color: var(--text);
-}
-.trend meter::-webkit-meter-optimum-value {
-  background: var(--text);
-}
-.alerts {
-  padding-left: 20px;
-  margin: 0 0 12px;
-  display: grid;
-  gap: 7px;
 }

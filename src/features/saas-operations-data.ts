@@ -1,6 +1,8 @@
 import "server-only";
 
 import { serverClient } from "@/lib/saas/supabase";
+import { turnaroundMinutes } from "@/lib/calculations";
+export { turnaroundMinutes } from "@/lib/calculations";
 import type { OrderActivityType } from "@/lib/saas/order-activity";
 import { orderLineFulfilment } from "./saas-procurement-data";
 
@@ -213,12 +215,6 @@ export function invoiceSource(records: OperationalRecords, invoice: Invoice) {
     supplier: records.suppliers.find(row => row.id === order?.supplier_id),
     resolution: records.resolutions.find(row => row.invoice_id === invoice.id),
   };
-}
-
-export function turnaroundMinutes(visit: Visit) {
-  if (!visit.departed_at) return null;
-  const difference = Date.parse(visit.departed_at) - Date.parse(visit.arrived_at);
-  return Number.isFinite(difference) && difference >= 0 ? Math.round(difference / 60_000) : null;
 }
 
 type CsvCell = string | number | boolean | null | undefined;

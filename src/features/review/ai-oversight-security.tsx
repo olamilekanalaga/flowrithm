@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Badge, Button, Card, DetailList, Field, Metrics, Notice } from "@/components/ui";
+import { Button, Card, Field, Notice } from "@/components/ui";
 import {
   oversightCompanies, oversightIncidents, oversightNumber, oversightProjects, oversightTimestamp,
 } from "./ai-oversight-data";
@@ -11,6 +11,7 @@ import {
   useInvestigationReview, type InvestigationProof,
 } from "./ai-oversight-investigations";
 import { OversightTable } from "./ai-oversight-shared";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import styles from "./ai-oversight.module.css";
 
 type Incident = (typeof oversightIncidents)[number];
@@ -89,19 +90,19 @@ function RestrictedInvestigation({ incident, now: clock }: { incident: Incident;
   return <Card title="Restricted conversation investigation" subtitle="Simulated identities, approval and access. Use fictional details.">
     <div className="stack">
       {incident.conversations.length === 0 ? <Notice title="No conversation is linked to this incident" /> : <>
-        <dl className={styles.scope}>
-          <dt>Incident</dt><dd>{incident.id}</dd>
-          <dt>Company</dt><dd>{oversightCompanies[companyId]}</dd>
-          <dt>Project</dt><dd>{oversightProjects[incident.projectId].name}</dd>
-        </dl>
+        <ReviewFactTable label="Investigation scope" rows={[
+          { label: "Incident", value: incident.id },
+          { label: "Company", value: oversightCompanies[companyId] },
+          { label: "Project", value: oversightProjects[incident.projectId].name },
+        ]} />
         <Field label="Conversation"><select value={conversationId} onChange={event => chooseConversation(event.currentTarget.value)}>
           {incident.conversations.map(id => <option key={id} value={id}>{id}</option>)}
         </select></Field>
-        {scopedRequest && <div className={styles.actions}>
-          <Badge>{scopedRequest.id}</Badge>
-          <Badge>{scopedRequest.status}</Badge>
-          {scopedRequest.expiresAt && <span className={styles.caption}>Access ends {oversightTimestamp.format(scopedRequest.expiresAt)}</span>}
-        </div>}
+        {scopedRequest && <ReviewFactTable label="Conversation access request" rows={[
+          { label: "Request", value: scopedRequest.id },
+          { label: "Status", value: scopedRequest.status },
+          ...(scopedRequest.expiresAt ? [{ label: "Access ends", value: oversightTimestamp.format(scopedRequest.expiresAt) }] : []),
+        ]} />}
         {(!scopedRequest || ["Declined", "Expired", "Closed"].includes(scopedRequest.status)) &&
           <form className={"stack " + styles.phase} onSubmit={submit}>
             <div className={styles.fields}>
@@ -119,12 +120,12 @@ function RestrictedInvestigation({ incident, now: clock }: { incident: Incident;
           </form>}
         {scopedRequest?.status === "Pending" && <div className={"stack " + styles.phase}>
           <h3>Simulate independent approval</h3>
-          <dl className={styles.scope}>
-            <dt>Requested by</dt><dd>{scopedRequest.requestedBy}</dd>
-            <dt>Reason</dt><dd>{scopedRequest.purpose}</dd>
-            <dt>Justification</dt><dd>{scopedRequest.justification}</dd>
-            <dt>Duration</dt><dd>{scopedRequest.minutes} minutes</dd>
-          </dl>
+          <ReviewFactTable label="Approval request details" rows={[
+            { label: "Requested by", value: scopedRequest.requestedBy },
+            { label: "Reason", value: scopedRequest.purpose },
+            { label: "Justification", value: scopedRequest.justification },
+            { label: "Duration", value: scopedRequest.minutes + " minutes" },
+          ]} />
           <div className={styles.actions}>
             <Button onClick={() => decide(true)}>Simulate approval</Button>
             <Button variant="secondary" onClick={() => decide(false)}>Decline request</Button>
@@ -145,9 +146,8 @@ function RestrictedInvestigation({ incident, now: clock }: { incident: Incident;
           {visibleExcerpt && <div className="stack" aria-label="Restricted conversation excerpt">
             <h3>Restricted conversation excerpt</h3>
             <p className={styles.caption}>Redacted fictional messages · Read only</p>
-            {visibleExcerpt.map((message, index) => <div className={styles.message} key={index}>
-              <strong>{message.sender}</strong><p>{message.text}</p>
-            </div>)}
+            <ReviewMatrix label="Redacted conversation" columns={["Sender", "Message"]}
+              rows={visibleExcerpt.map(message => [message.sender, message.text])} />
           </div>}
           <div className={styles.actions}>
             <Button variant="secondary" onClick={() => close(false)}>Close access</Button>
@@ -203,12 +203,12 @@ export function AiSecurityDiagnostics() {
   }
 
   return <div className={styles.workspace}>
-    <Metrics items={[
+    <Card title="Security summary"><ReviewFactTable label="Security summary" rows={[
       { label: "Simulated incidents", value: oversightNumber.format(oversightIncidents.length) },
       { label: "Blocked attempts", value: oversightIncidents.filter(item => item.status === "Blocked").length },
       { label: "Investigating", value: oversightIncidents.filter(item => item.status === "Investigating").length },
       { label: "Active access windows", value: active },
-    ]} />
+    ]} /></Card>
     <Card title="Security events" subtitle="Structured technical details from fictional incidents.">
       <div className="stack">
         <div className={styles.fields}>
@@ -235,7 +235,7 @@ export function AiSecurityDiagnostics() {
     </Card>
     <div ref={detail} tabIndex={-1} className={styles.anchor}>
       <Card title={incident.id + " · " + incident.category}>
-        <DetailList label="Selected incident metadata" items={[
+        <ReviewFactTable label="Selected incident metadata" rows={[
           { label: "Status", value: incident.status },
           { label: "Company", value: oversightCompanies[oversightProjects[incident.projectId].companyId] },
           { label: "Project", value: oversightProjects[incident.projectId].name },

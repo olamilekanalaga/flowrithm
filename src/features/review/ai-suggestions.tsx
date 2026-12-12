@@ -10,6 +10,7 @@ import {
   rankAiSuggestions, type AiSuggestionCandidate, type AiSuggestionFacts, type AiSuggestionInteraction, type AiSuggestionRole,
 } from "./ai-suggestions-ranking";
 import styles from "./ai-suggestions.module.css";
+import { ReviewMatrix } from "./review-tables";
 
 export type { AiSuggestionFacts, AiSuggestionInteraction, AiSuggestionRole } from "./ai-suggestions-ranking";
 
@@ -129,15 +130,15 @@ type Props = {
 
 function RankedSuggestions({ role, history, limit, onSelect, facts }: Props & { facts?: AiSuggestionFacts }) {
   const { suggestions, recordSelection } = useDemoAiSuggestions(role, history, { facts, limit });
-  return <div className={styles.suggestions} aria-label="Suggested Flowgrithm questions">
-    {suggestions.map(({ id, prompt, context }) =>
+  return <ReviewMatrix label="Suggested Flowgrithm questions" columns={["Question", "Related records"]} rows={
+    suggestions.map(({ id, prompt, context }) => [
       <button className={styles.suggestion} type="button" key={id} aria-label={prompt} onClick={() => {
         recordSelection(id);
         onSelect(prompt);
-      }}>
-        <span>{prompt}</span>{context && <small>{context}</small>}
-      </button>)}
-  </div>;
+      }}>{prompt}</button>,
+      context ?? "—",
+    ])
+  } />;
 }
 
 function GateSuggestions(props: Props) {

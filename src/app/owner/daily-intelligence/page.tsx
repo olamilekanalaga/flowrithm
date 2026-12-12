@@ -15,11 +15,11 @@ export default async function PlatformDailyIntelligence({ searchParams }: {
   const { date, result } = await searchParams;
   const day = resolveReportDay(date, latest);
   const reportQuery: DailyReportQuery = { day, scope: "platform" };
-  const { report, version, schedule } = await getDailyReport(client, reportQuery);
+  const { report, tables, version, schedule } = await getDailyReport(client, reportQuery);
   return <main className="site-container">
     <PageTitle title="Daily Intelligence" subtitle="Platform activity" action={<Link href="/owner" className="button button-secondary">Platform overview</Link>} />
     <ReportFilters path={path} day={day} latest={latest} scope="platform" />
-    <DailyReportView report={report} />
+    <DailyReportView report={report} tables={tables} />
     <DailyReportOptions query={reportQuery} version={version} schedule={schedule} result={result} />
   </main>;
 }

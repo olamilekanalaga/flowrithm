@@ -37,10 +37,12 @@ export default async function VisitorsPage({ params, searchParams }: {
     : query.saved === "departure" ? "Visitor departure recorded" : "";
 
   return <div className="stack">
-    <PageTitle title="Visitor register" subtitle={project.name} />
+    <PageTitle title="Visitor register" subtitle={project.name}
+      action={writable ? <a className="button button-secondary" href="#visitor-arrival">Log visitor</a> : undefined} />
     {error && <Notice title={error} tone="negative" />}
     {saved && <Notice title={saved} tone="positive" />}
-    {writable && <Card title="Record visitor arrival">
+    <VisitorRecords current={open.data} completed={completed.data} projectId={projectId} writable={writable} />
+    {writable && <section id="visitor-arrival"><Card title="Record visitor arrival">
       <form action={saveVisitor.bind(null, projectId, "arrival")} className="stack">
         <input type="hidden" name="visit_id" value={randomUUID()} />
         <div className="form-grid">
@@ -52,7 +54,6 @@ export default async function VisitorsPage({ params, searchParams }: {
         </div>
         <div className="actions"><VisitorSubmit label="Record arrival" /></div>
       </form>
-    </Card>}
-    <VisitorRecords current={open.data} completed={completed.data} projectId={projectId} writable={writable} />
+    </Card></section>}
   </div>;
 }

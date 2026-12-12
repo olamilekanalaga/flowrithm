@@ -5,6 +5,7 @@ import {
   allocationGroups, allocationLocations, formatAllocationQuantity, getAllocationTotals, parseAllocationQuantity,
   stageAllocationProposal, useAllocationReview,
 } from "./bulk-allocation-data";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import styles from "./ask-review.module.css";
 
 type Line = { id: number; groupId: string; locationId: string; quantity: string };
@@ -68,29 +69,27 @@ export function AskAllocationProposal({ prompt, onStage }: { prompt: string; onS
   if (staged) return <p className={styles.status} role="status">Proposal staged for Site Management.</p>;
   return <form className={styles.draft} onSubmit={submit}>
     <h3>Review allocation proposal</h3>
-    <p>Proposed quantities and destinations can be edited before staging.</p>
+    <ReviewFactTable label="Allocation scope" rows={[{ label: "Scheduled date", value: requestedDate }]} />
     {error && <p className={styles.error} role="alert">{error}</p>}
-    {lines.map(line => {
-      const group = groups.find(candidate => candidate.id === line.groupId);
-      return <fieldset key={line.id} className={styles.draftRow}>
-        <legend>Allocation line</legend>
-        <div className={styles.formGrid}>
-          <label>Activity<select value={line.groupId} onChange={event => change(line.id, { groupId: event.target.value })} required>
+    <ReviewMatrix label="Proposed allocations" columns={["Activity", "Destination", "Proposed quantity", "Unallocated", "Action"]}
+      rows={lines.map(line => {
+        const group = groups.find(candidate => candidate.id === line.groupId);
+        return [
+          <select aria-label="Activity" value={line.groupId} key="activity" onChange={event => change(line.id, { groupId: event.target.value })} required>
             <option value="">Select activity</option>
             {groups.map(row => <option value={row.id} key={row.id}>{row.reference} · {row.material}</option>)}
-          </select></label>
-          <label>Destination<select value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })} required>
+          </select>,
+          <select aria-label="Destination" value={line.locationId} key="destination" onChange={event => change(line.id, { locationId: event.target.value })} required>
             <option value="">Select destination</option>
             {allocationLocations.map(location => <option value={location.id} key={location.id}>{location.name}</option>)}
-          </select></label>
-          <label>Proposed quantity{group ? " (" + group.unit + ")" : ""}<input inputMode="decimal" value={line.quantity}
-            onChange={event => change(line.id, { quantity: event.target.value })} required /></label>
-        </div>
-        {group && <p className={styles.meta}>{formatAllocationQuantity(getAllocationTotals(state, group).unallocated, group.unit)} unallocated</p>}
-        {lines.length > 1 && <button className={styles.secondary} type="button"
-          onClick={() => setLines(current => current.filter(row => row.id !== line.id))}>Remove line</button>}
-      </fieldset>;
-    })}
+          </select>,
+          <input aria-label={"Proposed quantity" + (group ? " (" + group.unit + ")" : "")} inputMode="decimal" value={line.quantity} key="quantity"
+            onChange={event => change(line.id, { quantity: event.target.value })} required />,
+          group ? formatAllocationQuantity(getAllocationTotals(state, group).unallocated, group.unit) : "—",
+          lines.length > 1 ? <button className={styles.secondary} type="button" key="remove"
+            onClick={() => setLines(current => current.filter(row => row.id !== line.id))}>Remove line</button> : "—",
+        ];
+      })} />
     <div className={styles.buttons}>
       <button className={styles.secondary} type="button" disabled={lines.length >= 12}
         onClick={() => setLines(current => [...current, { id: Math.max(...current.map(line => line.id)) + 1, groupId: named?.id ?? "", locationId: "", quantity: "" }])}>

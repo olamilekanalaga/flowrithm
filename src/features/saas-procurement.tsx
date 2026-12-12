@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { Records } from "@/app/owner/_ui";
 import { Badge, Button, Card, DetailList, EmptyState, Field, Metrics, Notice, PageTitle } from "@/components/ui";
 import { formatDate, gbp } from "@/lib/calculations";
 import { requireUser } from "@/lib/saas/access";
@@ -198,9 +199,9 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
 
     <Card title="Suppliers">
       <div className="stack">
-        {rows.suppliers.length > 0
-          ? <ul className="grid gap-2">{rows.suppliers.map(supplier => <li key={supplier.id}>{supplier.name}</li>)}</ul>
-          : <EmptyState title="No project suppliers" />}
+        <Records caption="Project suppliers" columns={["Supplier"]}
+          rows={rows.suppliers.map(supplier => ({ id: supplier.id, cells: [supplier.name] }))}
+          empty="No project suppliers" />
         {can(rows, "create_supplier") && <WorkForm {...scope} operation="create_supplier" submit="Save supplier">
           <Text name="name" label="Supplier name" />
         </WorkForm>}

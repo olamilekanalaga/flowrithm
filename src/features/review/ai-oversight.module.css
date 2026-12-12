@@ -43,35 +43,7 @@
 .table :is(th, td).nowrap { white-space: nowrap; }
 .table tbody th { text-align: left; }
 
-.rankList {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.rankHeader { display: flex; justify-content: space-between; gap: 10px; font-size: .87rem; }
-.rankHeader strong { flex: 0 0 auto; }
-.track {
-  display: block;
-  height: 6px;
-  margin-top: 5px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: #eaebed;
-}
-.track span { display: block; height: 100%; border-radius: inherit; background: #494a4e; }
-
 .caption { margin: 0; color: #555b64; font-size: .85rem; }
-.scope {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 12px;
-  margin: 0;
-}
-.scope dt { color: #555b64; font-size: .82rem; }
-.scope dd { margin: 0; overflow-wrap: anywhere; }
-
 .phase {
   border-top: 1px solid #e2e2e4;
   padding-top: 14px;
@@ -85,13 +57,6 @@
 }
 .check input { width: 18px; height: 18px; accent-color: #252525; }
 
-.message {
-  padding: 11px 13px;
-  border: 1px solid #e0e1e4;
-  border-radius: 11px;
-  background: #f6f7f8;
-}
-.message p { margin: 4px 0 0; }
 .anchor { scroll-margin-top: 90px; outline-offset: 5px; }
 
 @media (max-width: 900px) {

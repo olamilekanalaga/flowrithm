@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Card, DetailList, Field, Metrics } from "@/components/ui";
+import { Button, Card, Field } from "@/components/ui";
 import {
   countQuestions, oversightCompanies, oversightDate, oversightDay, oversightNumber, oversightProjects,
   oversightRate, oversightTimestamp, oversightUSD, questionEvents, useQuestionInteractions, type QuestionEvent,
 } from "./ai-oversight-data";
 import { OversightTable, RankedCounts } from "./ai-oversight-shared";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import styles from "./ai-oversight.module.css";
 
 const defaultFilters = { days: "7", company: "", project: "", department: "" };
@@ -73,15 +74,17 @@ export function AiQuestionIntelligence() {
         </select></Field>
       </div>
     </Card>
-    <Metrics items={[
-      { label: "Questions", value: formatCount(current.length), detail: "Period ending 14 Dec 2026" },
-      { label: "Completed tasks", value: formatCount(completed) },
-      { label: "Successful completion", value: formatRate(completed, current.length) },
-      { label: "Suggestion completion", value: formatRate(suggestedCompletion, suggestionUses.length), detail: formatCount(suggestionUses.length) + " uses" },
-    ]} />
+    <Card title="Question outcomes">
+      <ReviewMatrix label="Question outcomes" columns={["Metric", "Value", "Basis"]} rows={[
+        ["Questions", formatCount(current.length), "Period ending 14 Dec 2026"],
+        ["Completed tasks", formatCount(completed), "Selected period"],
+        ["Successful completion", formatRate(completed, current.length), "All questions in the selected period"],
+        ["Suggestion completion", formatRate(suggestedCompletion, suggestionUses.length), formatCount(suggestionUses.length) + " uses"],
+      ]} />
+    </Card>
     <div className={styles.twoColumn}>
-      <Card title="Frequently requested functions"><RankedCounts rows={functions.slice(0, 6)} /></Card>
-      <Card title="Question categories"><RankedCounts rows={countQuestions(current, "category").slice(0, 6)} /></Card>
+      <Card title="Frequently requested functions"><RankedCounts name="Frequently requested functions" column="Function" rows={functions.slice(0, 6)} /></Card>
+      <Card title="Question categories"><RankedCounts name="Question categories" column="Category" rows={countQuestions(current, "category").slice(0, 6)} /></Card>
     </div>
     <Card title="Usage by scope">
       <div className="stack">
@@ -103,9 +106,9 @@ export function AiQuestionIntelligence() {
           { label: "Function", style: "wide" }, { label: "Current" }, { label: "Prior" }, { label: "Change" },
         ]} rows={emerging.map(row => ({ key: row.label, cells: [row.label, formatCount(row.count), formatCount(row.prior), "+" + row.change] }))} />
       </Card>
-      <Card title="Common clarification needs"><RankedCounts rows={countQuestions(current, "missing")} /></Card>
-      <Card title="Frequently unsuccessful requests"><RankedCounts rows={unsuccessful.slice(0, 6)} /></Card>
-      <Card title="Unsupported feature requests"><RankedCounts rows={unsupported} /></Card>
+      <Card title="Common clarification needs"><RankedCounts name="Common clarification needs" column="Missing information" rows={countQuestions(current, "missing")} /></Card>
+      <Card title="Frequently unsuccessful requests"><RankedCounts name="Frequently unsuccessful requests" column="Function" rows={unsuccessful.slice(0, 6)} /></Card>
+      <Card title="Unsupported feature requests"><RankedCounts name="Unsupported feature requests" column="Function" rows={unsupported} /></Card>
     </div>
     <Card title="Suggested question effectiveness">
       <OversightTable name="Suggested question effectiveness" columns={[
@@ -131,8 +134,9 @@ export function AiQuestionIntelligence() {
           <span className={styles.caption}>{limit} of {formatCount(current.length)}</span>
         </div>}
         {focused && <div className={"stack " + styles.phase} aria-label="Selected question event">
-          <div className={styles.actions}><Badge>{focused.id}</Badge><Button variant="ghost" onClick={() => setFocused(undefined)}>Close details</Button></div>
-          <DetailList label="Selected question event" items={[
+          <div className={styles.actions}><Button variant="ghost" onClick={() => setFocused(undefined)}>Close details</Button></div>
+          <ReviewFactTable label="Selected question event" rows={[
+            { label: "Event", value: focused.id },
             { label: "Company", value: oversightCompanies[focused.companyId] },
             { label: "Project", value: oversightProjects[focused.projectId].name },
             { label: "Pseudonymous employee", value: focused.employee },

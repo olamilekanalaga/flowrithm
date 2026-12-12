@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, Card, Metrics } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
 import { readAskDemo } from "./ask-engine";
 import { ReviewConfirmedWork } from "./ask-work-draft";
 import { allocationGroups, useAllocationReview, getAllocationReviewReminders } from "./bulk-allocation-data";
@@ -9,7 +9,7 @@ import { useReviewVisitorSummaries } from "./review-visitor-data";
 import { ManualVisitorReview } from "./review-visitors";
 import { toAskGateVisit, useReviewGateVisits } from "./manual-gate-data";
 import { reviewHref, reviewRoles, type ReviewRole } from "./review-navigation";
-import styles from "./review.module.css";
+import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 
 const workflowMetrics = {
   gate: [],
@@ -49,14 +49,7 @@ const sources = [
 function csvCell(value: string) { return '"' + value.replaceAll('"', '""') + '"'; }
 
 export function ReviewTable({ label, headings, rows }: { label: string; headings: readonly string[]; rows: readonly string[][] }) {
-  return <div className={styles.tableRegion} role="region" aria-label={label} tabIndex={0}>
-    <table aria-label={label}>
-      <thead><tr>{headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.join("|")}>{row.map((cell, index) => index === 0
-        ? <th scope="row" key={headings[index]}>{cell}</th>
-        : <td key={headings[index]}>{cell}</td>)}</tr>)}</tbody>
-    </table>
-  </div>;
+  return <ReviewMatrix label={label} columns={headings} rows={rows} />;
 }
 
 function ExampleReconciliation() {
@@ -70,11 +63,14 @@ function ExampleReconciliation() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <div id="three-way-match"><Card title="December reconciliation" action={<button className="button button-secondary" type="button" onClick={exportExample}>Export CSV</button>}>
-    <div className="stack">
-      <ReviewTable label="Three-way match" headings={headings} rows={sources} />
-      <div className={styles.reconciliationFoot}><Badge tone="warning">£500 to investigate</Badge><span>20 t difference · Payment not recorded</span></div>
-    </div>
+  return <div id="three-way-match"><Card title="December reconciliation">
+    <ReviewTable label="Three-way match" headings={headings} rows={sources} />
+    <ReviewFactTable label="Reconciliation checks" rows={[
+      { label: "Invoice variance", value: <Badge tone="warning">£500 to investigate</Badge> },
+      { label: "Quantity variance", value: "20 t" },
+      { label: "Payment status", value: "Payment not recorded" },
+      { label: "Export reconciliation", value: <button className="button button-secondary" type="button" onClick={exportExample}>Export CSV</button> },
+    ]} />
   </Card></div>;
 }
 
@@ -96,8 +92,10 @@ export function ReviewRecords({ role, overview }: { role: Exclude<ReviewRole, "o
       : { label: "Groups requiring locations", value: String(awaiting) },
     ...(role === "gate" ? [{ label: "Visitors on site", value: String(visitorVisits.filter(row => !row.departedAt).length) }] : workflowMetrics[role]),
   ] : workflowMetrics[role];
+  const primaryAction = role === "gate" ? "Record a vehicle" : role === "site" ? "Assign locations"
+    : role === "finance" ? "Review reconciliation" : role === "company" ? "View projects" : "View orders";
   return <div className="stack">
-    <Metrics items={metrics} />
+    <ReviewFactTable label={reviewRoles[role].label + " summary"} rows={metrics} />
     {role === "finance" ? <ExampleReconciliation /> : role === "company" ? (
       <Card title="Projects">
         <ReviewTable label="Company project summary" headings={["Project", "Location", "Recorded invoices", "Open variances"]}
@@ -118,11 +116,9 @@ export function ReviewRecords({ role, overview }: { role: Exclude<ReviewRole, "o
     </Card></div>}
     {!overview && (role === "finance" || role === "procurement") && <ReviewConfirmedWork role={role} />}
     {overview && role === "gate" && <ManualVisitorReview actor={reviewRoles.gate.actor} />}
-    {overview && <Card title="Project actions">
-      <div className="actions">
-        <Link className="button button-primary" href={reviewHref(role, "work")}>{role === "gate" ? "Record a vehicle" : role === "site" ? "Assign locations" : role === "finance" ? "Review reconciliation" : role === "company" ? "View projects" : "View orders"}</Link>
-        <Link className="button button-secondary" href={reviewHref(role, "ask")}>Ask Flowgrithm</Link>
-      </div>
-    </Card>}
+    {overview && <ReviewFactTable label="Project actions" rows={[
+      { label: "Manual workspace", value: <Link href={reviewHref(role, "work")}>{primaryAction}</Link> },
+      { label: "Assistant", value: <Link href={reviewHref(role, "ask")}>Ask Flowgrithm</Link> },
+    ]} />}
   </div>;
 }

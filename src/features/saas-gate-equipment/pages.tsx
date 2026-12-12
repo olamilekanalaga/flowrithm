@@ -18,6 +18,7 @@ import {
   scheduledPurpose, type EquipmentAsset, type EquipmentEvent, type EquipmentOrderChoice, type GateBulkRoute, type GateLoad, type GateVisit,
 } from "./model";
 import { EquipmentRegister, ExpectedLoads, VisitHistory } from "./records";
+import { GateRecordTable } from "./record-table";
 
 export type GateEquipmentQuery = {
   record?: string; load?: string; arrival?: string; create?: string; saved?: string; error?: string; photo?: string;
@@ -64,15 +65,39 @@ function LoadDetails({ load, routes }: { load: GateLoad; routes?: GateBulkRoute[
     { label: "Published", value: gateDateTime(load.approved_at) },
   ]} />
     {routes === null && <Notice title="Bulk routing is temporarily unavailable" tone="warning" />}
-    {routes?.map(route => <DetailList key={route.portion_id} label={"Allocation " + route.reference} items={[
-      { label: "Allocation", value: route.reference },
-      { label: "Gate", value: route.gate || "—" },
-      { label: "Approved location", value: route.location },
-      { label: "Instructions for Traffic Marshal", value: route.instructions },
-      { label: "Site contact", value: route.site_contact || "—" },
-      { label: "Remaining", value: measuredQuantity(route.remaining_quantity, route.unit) },
-      { label: "Sequence", value: route.sequence_ready ? "Ready" : "Waiting for earlier allocation" },
-    ]} />)}
+    {!!routes?.length && <GateRecordTable label="Approved bulk allocations" columns={[
+      { label: "Allocation", minWidth: "8rem", nowrap: true },
+      { label: "Gate", minWidth: "6rem", nowrap: true },
+      { label: "Approved location", minWidth: "13rem" },
+      { label: "Remaining", minWidth: "8rem", nowrap: true },
+      { label: "Sequence", minWidth: "10rem" },
+      { label: "Site contact", minWidth: "10rem" },
+      { label: "Instructions for Traffic Marshal", minWidth: "18rem" },
+    ]} rows={routes.map(route => ({ id: route.portion_id, cells: [
+      route.reference, route.gate || "—", route.location, measuredQuantity(route.remaining_quantity, route.unit),
+      route.sequence_ready ? "Ready" : "Waiting for earlier allocation", route.site_contact || "—", route.instructions,
+    ] }))} />}
+  </Card>;
+}
+
+function LinkedLoadRouting({ projectId, loads }: { projectId: string; loads: GateLoad[] }) {
+  if (!loads.length) return null;
+  return <Card title="Linked loads and current routing">
+    <GateRecordTable label="Linked loads and current routing" columns={[
+      { label: "Load", minWidth: "7rem", nowrap: true }, { label: "Order", minWidth: "7rem", nowrap: true },
+      { label: "Purpose", minWidth: "9rem" }, { label: "Load detail", minWidth: "12rem" },
+      { label: "Expected supplier", minWidth: "12rem" }, { label: "Expected driver", minWidth: "10rem" },
+      { label: "Expected registration", minWidth: "8rem", nowrap: true }, { label: "Expected date", minWidth: "9rem", nowrap: true },
+      { label: "Expected quantity", minWidth: "9rem", nowrap: true }, { label: "Expected gate", minWidth: "8rem", nowrap: true },
+      { label: "Approved destination", minWidth: "14rem" }, { label: "Instructions for Traffic Marshal", minWidth: "18rem" },
+      { label: "Site contact", minWidth: "10rem" }, { label: "Published", minWidth: "10rem", nowrap: true },
+    ]} rows={loads.map(load => ({ id: load.id, cells: [
+      <a key="load" href={gatePath(projectId, "gate", { load: load.id })}>{load.reference}</a>, load.order_reference,
+      gatePurposeLabel(scheduledPurpose(load.activity_type)), load.material, load.supplier_name || "—",
+      load.driver_name || "—", load.vehicle_registration || "—", gateDateTime(load.scheduled_date), measuredQuantity(load.quantity, load.unit), load.gate,
+      load.unloading_location || (load.approved_at ? "—" : "Bulk allocation"), load.marshal_instructions,
+      load.site_contact || "—", gateDateTime(load.approved_at),
+    ] }))} />
   </Card>;
 }
 
@@ -131,8 +156,8 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
         { label: "Site contact", value: visit.published_site_contact || "—" }, { label: "Published", value: gateDateTime(visit.routing_approved_at) },
       ]} />
     </Card>}
-    {loads.filter(row => row.id !== load?.id || row.approved_at !== visit.routing_approved_at).map(row =>
-      <LoadDetails key={row.id} load={row} />)}
+    <LinkedLoadRouting projectId={projectId}
+      loads={loads.filter(row => row.id !== load?.id || row.approved_at !== visit.routing_approved_at)} />
     {writable && canAttach && matchable.length > 0 && <Card title="Link approved loads to this visit">
       <form className="stack" action={saveGateEquipment.bind(null, projectId, "match_visit_loads")}>
         <input type="hidden" name="visit_id" value={visit.id} />
@@ -380,8 +405,9 @@ async function EquipmentDetail({ projectId, asset, role, writable, photo }: {
   const canRequestOffHire = canWriteDetails && asset.hired && asset.delivered_at && !asset.off_hire_effective_at;
   const canViewGate = gateRoles.includes(role);
   return <>
-    <Card title="Equipment record" action={<Badge>{equipmentState(asset)}</Badge>}><DetailList label="Equipment lifecycle" items={[
+    <Card title="Equipment record"><DetailList label="Equipment lifecycle" items={[
       { label: "Equipment", value: asset.equipment_name }, { label: "Reference", value: asset.reference },
+      { label: "Status", value: <Badge>{equipmentState(asset)}</Badge> },
       { label: "Serial number", value: asset.serial_number || "—" }, { label: "Fleet number", value: asset.fleet_number || "—" },
       { label: "Hire reference", value: asset.hire_reference || "—" }, { label: "Delivery note reference", value: asset.delivery_note_reference || "—" },
       { label: "Site location", value: asset.site_location || "—" }, { label: "Order", value: asset.order_reference || "—" },
@@ -403,6 +429,11 @@ async function EquipmentDetail({ projectId, asset, role, writable, photo }: {
       { label: "Physical days on site", value: asset.physical_days ?? "—" },
       { label: "Notes", value: asset.notes || "—" },
     ]} /></Card>
+    {events && visits ? <EquipmentCondition projectId={projectId} assetId={asset.id} events={events} visits={visits}
+      editable={writable && equipmentEventRoles.includes(role)} linkableGate={canViewGate} /> : <Notice title="Condition history is unavailable" tone="warning" />}
+    <EvidencePanel projectId={projectId} recordType="equipment" recordId={asset.id} feedback={photo} />
+    {commercial && <HireDetails projectId={projectId} asset={asset} commercial={commercial} editable={writable && equipmentHireEditRoles.includes(role)}
+      showInvoices={showInvoices} linkInvoices={writable && equipmentInvoiceEditRoles.includes(role)} />}
     {canRequestOffHire && <Card title={asset.off_hired_at ? "Confirm effective off-hire" : "Record off-hire request"}>
       <form className="stack" action={saveGateEquipment.bind(null, projectId, asset.off_hired_at ? "confirm_off_hire_effective" : "off_hire_equipment")}>
         <input type="hidden" name="asset_id" value={asset.id} />
@@ -427,11 +458,6 @@ async function EquipmentDetail({ projectId, asset, role, writable, photo }: {
       </form>
     </Card>}
     {canWriteDetails && <EquipmentDetailsForm projectId={projectId} orders={[...orders]} asset={asset} />}
-    {events && visits ? <EquipmentCondition projectId={projectId} assetId={asset.id} events={events} visits={visits}
-      editable={writable && equipmentEventRoles.includes(role)} linkableGate={canViewGate} /> : <Notice title="Condition history is unavailable" tone="warning" />}
-    <EvidencePanel projectId={projectId} recordType="equipment" recordId={asset.id} feedback={photo} />
-    {commercial && <HireDetails projectId={projectId} asset={asset} commercial={commercial} editable={writable && equipmentHireEditRoles.includes(role)}
-      showInvoices={showInvoices} linkInvoices={writable && equipmentInvoiceEditRoles.includes(role)} />}
   </>;
 }
 
