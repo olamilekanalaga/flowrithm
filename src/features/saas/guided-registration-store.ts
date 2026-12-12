@@ -9,7 +9,7 @@ const subscribers = new Set<() => void>();
 let temporaryRegistration: string | undefined;
 
 type AccountDetails = Record<ReviewRegistrationField, string>;
-type GuidedRegistration = { details: AccountDetails; photo?: string };
+type GuidedRegistration = { id: string; details: AccountDetails; photo?: string };
 
 function readRegistration() {
   if (temporaryRegistration !== undefined) return temporaryRegistration;
@@ -43,18 +43,23 @@ function parseRegistration(value: string): GuidedRegistration | null {
   if (!value) return null;
   try {
     const record = JSON.parse(value);
+    const id = typeof record?.id === "string" ? record.id : "existing-registration";
     if (record?.details && typeof record.details === "object") {
       const photo = typeof record.photo === "string" && /^data:image\/(?:webp|png);base64,/.test(record.photo)
         ? record.photo : undefined;
-      return { details: detailsFrom(field => record.details[field]), photo };
+      return { id, details: detailsFrom(field => record.details[field]), photo };
     }
     if (typeof record?.name === "string") {
-      return { details: detailsFrom(field => field === "firstName" ? record.name : record[field]) };
+      return { id, details: detailsFrom(field => field === "firstName" ? record.name : record[field]) };
     }
   } catch {
     return null;
   }
   return null;
+}
+
+export function readGuidedRegistration() {
+  return parseRegistration(readRegistration());
 }
 
 export function useGuidedRegistration() {
@@ -67,7 +72,8 @@ export function useGuidedRegistration() {
 }
 
 export function saveGuidedRegistration(fields: FormData, photo?: string) {
-  const registration = JSON.stringify({ details: detailsFrom(field => fields.get(field)), photo });
+  const id = readGuidedRegistration()?.id ?? window.crypto.randomUUID();
+  const registration = JSON.stringify({ id, details: detailsFrom(field => fields.get(field)), photo });
   try {
     window.localStorage.setItem(storageKey, registration);
     temporaryRegistration = undefined;

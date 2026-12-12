@@ -3,10 +3,12 @@ import { MobileProjectNavigation, ProjectNavigation } from "@/features/saas/proj
 import { ConnectionNotice } from "@/features/saas/connection-notice";
 import { ProjectRealtime } from "@/features/saas/project-realtime";
 import { getProjectRevision } from "@/lib/saas/project-signals";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { requireProject } from "@/lib/saas/access";
 import { projectResources } from "@/lib/saas/project-nav";
 
 export default async function ProjectLayout({ children, params }: { children: ReactNode; params: Promise<{ projectId: string }> }) {
+  if (isRegistrationReview()) return <main className="site-container stack">{children}</main>;
   const { projectId } = await params;
   const { client, project, role, companyAdmin } = await requireProject(projectId);
   const revision = await getProjectRevision(client, projectId);

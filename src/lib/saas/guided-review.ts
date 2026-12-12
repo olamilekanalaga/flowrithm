@@ -6,6 +6,8 @@ export const registrationReviewWorkspacePath = "/app/projects";
 const registrationRoutes = new Set([
   "/register",
   "/app",
+  "/app/billing",
+  "/profile",
   "/manifest.webmanifest",
   registrationReviewWorkspacePath,
 ]);
@@ -18,5 +20,6 @@ export function isRegistrationReview() {
 }
 
 export function isRegistrationReviewRoute(pathname: string) {
-  return registrationRoutes.has(pathname);
+  return registrationRoutes.has(pathname)
+    || /^\/app\/projects\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/manage$/.test(pathname);
 }

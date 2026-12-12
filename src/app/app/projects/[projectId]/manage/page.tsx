@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { dateLabel, Details, Feedback, LinkButton, moneyLabel, Panel, Records, Status, titleLabel, Warning } from "@/app/owner/_ui";
 import { uuid } from "@/app/owner/_inputs";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { allowedEmployeeRoles, requireProjectManagement } from "../../_access";
 import { reviewEmployee, revokeInvitation, updateProjectAccess, updateProjectSubscription } from "../../actions";
+import { GuidedProjectManage } from "./guided-manage";
 import { InvitationForm } from "./invitation-form";
 
 type Application = {
@@ -76,6 +78,7 @@ export default async function ProjectManage({ params, searchParams }: {
   searchParams: Promise<{ application?: string | string[]; result?: string | string[] }>;
 }) {
   const { projectId } = await params;
+  if (isRegistrationReview()) return <GuidedProjectManage projectId={projectId} />;
   const { client, user, project, companyAdmin } = await requireProjectManagement(projectId);
   const query = await searchParams;
   const selectedId = typeof query.application === "string" ? uuid(query.application) : null;

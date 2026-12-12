@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { requireUser } from "@/lib/saas/access";
 import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { dateLabel, Feedback, LinkButton, Panel, Records, Status, Warning } from "@/app/owner/_ui";
 import { GuidedProjects } from "./_guided-projects";
-import { ProjectsWorkspace } from "./_projects-workspace";
+import { ProjectCreationForm, ProjectsWorkspace } from "./_projects-workspace";
 import { createProject } from "./actions";
 
 type Project = { id: string; company_id: string; name: string; location: string; status: string; created_at: string };
@@ -37,10 +36,6 @@ export default async function ProjectsPage({ searchParams }: {
   const companiesById = new Map(companies.map((company) => [company.id, company.name]));
   const managedCompanies = companies.filter((company) => company.status === "approved" && managedCompanyIds.has(company.id));
   const latestRegistration = registrationResponse.data;
-  const projectStatuses = new Map<string, number>();
-  for (const project of projects) projectStatuses.set(project.status, (projectStatuses.get(project.status) ?? 0) + 1);
-  const statusChart = [...projectStatuses].sort(([first], [second]) => first.localeCompare(second))
-    .map(([status, value]) => ({ label: status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " "), value }));
 
   return (
     <ProjectsWorkspace actions={managedCompanies.length > 0 && <>
@@ -49,34 +44,14 @@ export default async function ProjectsPage({ searchParams }: {
       <LinkButton href="/app/projects/reports">Company reports</LinkButton>
       <LinkButton href="/app/finance">Finance</LinkButton>
     </>} feedback={<Feedback value={result} messages={results} />}
-    rows={projects.map((project) => ({ id: project.id, cells: [
-      <Link key="project" href={`/app/projects/${project.id}`}>{project.name}</Link>,
-      companiesById.get(project.company_id) ?? "—",
-      project.location,
-      <Status key="status" value={project.status} />,
-      dateLabel(project.created_at),
-      managedCompanyIds.has(project.company_id) || managedProjectIds.has(project.id)
-        ? <Link key="manage" href={`/app/projects/${project.id}/manage`}>Manage project</Link>
-        : "—",
-    ] }))} loadError={Boolean(projectResponse.error)} activeProjectCount={projectStatuses.get("active") ?? 0}
-    managedCompanyCount={managedCompanies.length} statusChart={statusChart}>
+    projects={projects.map(project => ({
+      id: project.id, name: project.name, companyName: companiesById.get(project.company_id), location: project.location,
+      status: project.status, createdAt: project.created_at, href: `/app/projects/${project.id}`,
+      canManage: managedCompanyIds.has(project.company_id) || managedProjectIds.has(project.id),
+    }))} loadError={Boolean(projectResponse.error)} managedCompanyCount={managedCompanies.length}>
       {(companyRoles.error || projectRoles.error || companiesResponse.error) && <Warning message="Some project permissions or company names could not be loaded." />}
       {managedCompanies.length > 0 ? (
-        <Panel title="Create a project">
-          <form className="stack" action={createProject}>
-            <div className="form-grid">
-              <label className="field">Company
-                <select name="companyId" required defaultValue={managedCompanies.length === 1 ? managedCompanies[0].id : ""}>
-                  <option value="" disabled>Select company</option>
-                  {managedCompanies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
-                </select>
-              </label>
-              <label className="field">Project name<input name="name" minLength={2} maxLength={160} required /></label>
-              <label className="field">Location<input name="location" minLength={2} maxLength={160} required /></label>
-            </div>
-            <div className="actions"><button className="button button-primary">Create project</button></div>
-          </form>
-        </Panel>
+        <ProjectCreationForm companies={managedCompanies} action={createProject} />
       ) : !companyRoles.error && !companiesResponse.error && (
         latestRegistration ? (
           <Panel title="Company registration">

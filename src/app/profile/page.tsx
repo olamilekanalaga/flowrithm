@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ProfileAvatar } from "@/components/profile-avatar";
 import { Badge, Card, DetailList, Field, Notice } from "@/components/ui";
 import { SiteHeader } from "@/features/saas/shell";
 import { requireUser } from "@/lib/saas/access";
 import { signOut } from "@/lib/saas/auth-actions";
 import { authPath, formText, roleLabel } from "@/lib/saas/forms";
 import { profileAvatarChangesConfigured, profileAvatarUrl } from "@/lib/saas/profile-avatar";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
+import { GuidedProfile } from "./_guided-profile";
+import { ProfileIdentity } from "./profile-identity";
 import { ProfilePhotoEditor } from "./profile-photo";
 import styles from "./profile.module.css";
 
@@ -64,6 +66,8 @@ async function saveProfile(projectId: string | null, form: FormData) {
 }
 
 export default async function Profile({ searchParams }: { searchParams: Promise<ProfileQuery> }) {
+  if (isRegistrationReview()) return <GuidedProfile />;
+
   const [{ client, user }, values] = await Promise.all([requireUser(), searchParams]);
   const view = profileRows.find(row => row.view === values.view)?.view;
   const [profile, owner, companyMemberships, projectMemberships] = await Promise.all([
@@ -138,14 +142,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
 
   return <><SiteHeader signedIn profile={{ name: displayName, photo: avatarUrl }} /><main className={styles.page}>
     <section className={styles.profileCard} aria-label="Profile">
-      <div className={styles.identity}>
-        <ProfileAvatar name={displayName} src={avatarUrl} size={96} className={styles.avatar} />
-        <div className={styles.identityText}>
-          <h1>{displayName}</h1>
-          <p className={styles.role}>{displayRole}</p>
-          {assignment && <p className={styles.assignment}>{assignment}</p>}
-        </div>
-      </div>
+      <ProfileIdentity name={displayName} photo={avatarUrl} role={displayRole} assignment={assignment} />
       <nav className={styles.menu} aria-label="Profile settings">
         {profileRows.map(row => <Link key={row.view} className={styles.row} aria-current={row.view === view ? "page" : undefined}
           href={authPath("/profile", { view: row.view, ...(scopedProject ? { project: scopedProject } : {}) })}>

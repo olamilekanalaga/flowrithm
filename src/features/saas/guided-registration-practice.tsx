@@ -6,7 +6,7 @@ import { prepareAvatarPhoto } from "@/lib/saas/prepare-avatar-photo";
 import { saveGuidedRegistration, useGuidedRegistration } from "./guided-registration-store";
 import { ReviewRegistrationFields } from "./review-registration-fields";
 
-export function GuidedRegistrationPractice({ editing }: { editing: boolean }) {
+export function GuidedRegistrationPractice({ editing, returnToProfile }: { editing: boolean; returnToProfile: boolean }) {
   const router = useRouter();
   const { ready, registration } = useGuidedRegistration();
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>();
@@ -50,7 +50,7 @@ export function GuidedRegistrationPractice({ editing }: { editing: boolean }) {
     event.preventDefault();
     if (readingPhoto) return;
     saveGuidedRegistration(new FormData(event.currentTarget), photo);
-    if (editing) router.replace("/app/projects");
+    if (editing) router.replace(returnToProfile ? "/profile" : "/app/projects");
   }
 
   if (shouldContinue || (editing && !ready)) return <p className="subtle" role="status">Loading…</p>;

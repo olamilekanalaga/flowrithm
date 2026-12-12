@@ -8,7 +8,7 @@ export async function proxy(request: NextRequest) {
   if (isRegistrationReview()) {
     const headers = { "Cache-Control": "private, no-store" };
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return new NextResponse("This step is locked.", { status: 403, headers });
+      return new NextResponse("This action is unavailable here.", { status: 403, headers });
     }
     if (!isRegistrationReviewRoute(pathname)) {
       const destination = pathname === "/" || pathname === "/login" ? "/register" : registrationReviewWorkspacePath;

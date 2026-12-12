@@ -105,6 +105,8 @@ td a,.text-link { text-decoration: underline; text-underline-offset: 3px; }
 .top-utilities { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 .top-utilities a { text-decoration: none; padding: 5px 0; }
 .top-utilities a:hover { text-decoration: underline; }
+.guided-company-nav a:not(.account-link) { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
+.guided-company-nav a[aria-current="page"]:not(.account-link) { font-weight: 600; }
 .workspace-shell { width: 100%; max-width: 1500px; margin-inline: auto; display: grid; grid-template-columns: 176px minmax(0,1fr); min-height: calc(100vh - 55px); }
 .workspace-sidebar { background: var(--paper); border-right: 1px solid #ededed; padding: 14px; display: grid; align-content: start; gap: 12px; min-width: 0; }
 .workspace-navigation { display: grid; gap: 3px; }

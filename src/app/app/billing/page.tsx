@@ -2,7 +2,9 @@ import { uuid } from "@/app/owner/_inputs";
 import { dateLabel, Feedback, LinkButton, moneyLabel, Panel, Records, Status, Warning } from "@/app/owner/_ui";
 import { Metrics } from "@/components/ui";
 import { authPath } from "@/lib/saas/forms";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { stripeTestBillingConfigured } from "@/lib/saas/stripe-test";
+import { GuidedBilling } from "./_guided-billing";
 import { requestBillingReview } from "./actions";
 import { TestCheckout } from "./checkout";
 import { companyBillingScope } from "./scope";
@@ -64,6 +66,8 @@ function History({ title, records, projects, payment, error }: {
 }
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<BillingQuery> }) {
+  if (isRegistrationReview()) return <GuidedBilling />;
+
   const query = await searchParams;
   const { client, company, companies } = await companyBillingScope(query.company);
   const testBilling = stripeTestBillingConfigured();
