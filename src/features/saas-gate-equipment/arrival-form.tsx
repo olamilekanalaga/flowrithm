@@ -90,7 +90,7 @@ export function GateArrivalForm({ projectId, load, assets, expected }: { project
       <Field label="Actual supplier or carrier"><input name="loaded_supplier" maxLength={150} /></Field>
       <Field label="Actual driver name"><input name="driver_name" maxLength={150} /></Field>
       <Field label="Vehicle type or description"><input name="vehicle_description" maxLength={150} /></Field>
-      <Field label="Evidence or ticket reference"><input name="evidence_reference" maxLength={250} /></Field>
+      <Field label="Delivery note or ticket number"><input name="evidence_reference" maxLength={250} /></Field>
       <Field label="Observed quantity"><input type="number" min="0" max="9999999.999" step="0.001" name="observed_quantity" /></Field>
       <Field label="Observed unit"><input name="observed_unit" maxLength={30} defaultValue={load?.unit ?? ""} /></Field>
     </div>

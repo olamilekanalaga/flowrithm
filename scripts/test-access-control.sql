@@ -492,14 +492,14 @@ insert into siteflow_access_test.operation_records values ('delegated_receipt', 
   'ac300000-0000-4000-8000-000000000001', 'record_receipt', jsonb_build_object(
     'visit_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_visit'),
     'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'),
-    'reference', 'ACL-GR-0292', 'delivered_quantity', 20, 'accepted_quantity', 20, 'rejected_quantity', 0
+    'reference', 'ACL-GR-0292', 'evidence_reference', 'WB-8791', 'delivered_quantity', 20, 'accepted_quantity', 20, 'rejected_quantity', 0
   )
 ));
 insert into siteflow_access_test.operation_records values ('supplemental_receipt', public.record_project_operation(
   'ac300000-0000-4000-8000-000000000001', 'record_receipt', jsonb_build_object(
     'visit_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_visit'),
     'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_load'),
-    'reference', 'ACL-GR-0293', 'delivered_quantity', 8, 'accepted_quantity', 7, 'rejected_quantity', 1,
+    'reference', 'ACL-GR-0293', 'evidence_reference', 'WB-8791', 'delivered_quantity', 8, 'accepted_quantity', 7, 'rejected_quantity', 1,
     'exception_note', 'Fictional quality rejection.'
   )
 ));
@@ -509,6 +509,11 @@ select siteflow_access_test.check_access('One physical visit can record independ
   select 1 from public.op_receipts where id = (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_receipt')
     and scheduled_quantity = 8 and accepted_quantity = 7 and rejected_quantity = 1
 ));
+select siteflow_access_test.check_access('One supplier ticket can support several approved purchase lines', (
+  select count(*) from public.op_receipts
+    where visit_id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_visit')
+      and evidence_reference = 'WB-8791'
+) = 2);
 select siteflow_access_test.check_access('Delegated receipt authority records the actual Site Management author', exists (
   select 1 from public.op_receipts where id = (select record_id from siteflow_access_test.operation_records where kind = 'delegated_receipt')
     and approved_by = 'ac100000-0000-4000-8000-000000000007'

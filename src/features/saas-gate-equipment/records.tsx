@@ -87,7 +87,6 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
         {gateEvidenceLabel(row.departure_evidence_status)}</Badge> : "—" },
     { key: "destination", label: "Destination", minWidth: "13rem", wrap: "words" },
     { key: "notes", label: "Arrival notes", minWidth: "min(68vw, 22rem)", wrap: "words" },
-    { key: "reference", label: "Visit reference", minWidth: "8rem", wrap: "nowrap" },
     { key: "loadReference", label: "Order and load references", minWidth: "12rem", wrap: "words", sortValue: row => row.batch[0]?.reference ?? "",
       render: row => row.batch.length ? row.batch.map(load => load.order_reference + " · " + load.reference).join(", ") : "—" },
     { key: "action", label: "Action", render: row => <a className="button button-secondary" href={gatePath(projectId, "gate", { record: row.id })}>

@@ -57,7 +57,6 @@ function PlantMovements({ visits, showDetails }: {
     { key: "supplier", label: "Supplier / operator", minWidth: 182, wrap: "words" },
     { key: "equipment", label: "Equipment identifier", minWidth: 142, wrap: "nowrap", sortValue: equipmentId,
       render: visit => equipmentId(visit) },
-    { key: "reference", label: "Visit reference", minWidth: 108, wrap: "nowrap" },
     { key: "arrivedAt", label: "Vehicle arrival", minWidth: 178, wrap: "nowrap", sortValue: visit => visit.arrivedAt,
       render: visit => recordedAt(visit.arrivedAt) },
     { key: "departedAt", label: "Vehicle departure", minWidth: 178, wrap: "nowrap", sortValue: visit => visit.departedAt ?? "",
@@ -121,7 +120,6 @@ function GateHistory({
       sortValue: row => photoSummary(row),
       render: evidenceBadge,
     },
-    { key: "reference", label: "Visit reference", minWidth: 112, wrap: "nowrap" },
     {
       key: "action", label: "Action", minWidth: 170, wrap: "nowrap",
       render: row => row.departedAt
@@ -134,7 +132,7 @@ function GateHistory({
     <Card title="Gate visit history" className={styles.history}
       action={<a className="button button-secondary" href="#manual-entry">Log arrival</a>}>
       <DataTable label="Gate visit history" columns={columns} rows={[...visits]} rowKey={row => row.id}
-        placeholder="Search registration, activity, supplier or reference" empty="No matching gate visits" />
+        placeholder="Search registration, activity or supplier" empty="No matching gate visits" />
     </Card>
     {departing && <Card title="Review vehicle departure">
       <ReviewGateDepartureForm key={departing.id} visit={departing} actor={actor} onCancel={() => setDepartingId(undefined)}
@@ -159,7 +157,6 @@ function GateHistory({
           { label: "Departure", value: selected.departedAt ? recordedAt(selected.departedAt) : undefined },
           { label: "Departure recorded by", value: selected.departureActor },
           { label: "Turnaround", value: visitDuration(selected) },
-          { label: "Visit reference", value: selected.reference },
           { label: "Arrival notes", value: selected.note },
           { label: "Departure notes", value: selected.departureNote },
         ]} />
@@ -168,7 +165,6 @@ function GateHistory({
           { label: "Order reference", value: selected.expectedReference },
           { label: "Activity source", value: selected.allocation ? "Approved allocation" : selected.expectedReference ? "Expected vehicle" : "Unallocated operational vehicle" },
           ...(selected.allocation ? [
-            { label: "Allocation record", value: selected.allocation.reference },
             { label: "Allocated arrival", value: formatAllocationQuantity(selected.allocation.quantity, selected.allocation.unit) },
             { label: "Unloading location", value: selected.allocation.location },
             { label: "Instructions for traffic marshal", value: selected.allocation.instructions },
@@ -273,8 +269,8 @@ export function ManualGateReview({
     setException(false);
     showDetails(result.visit.id);
     setFeedback({ tone: "positive", text: reason
-      ? `Arrival ${result.visit.reference} recorded with an evidence exception.`
-      : `Arrival ${result.visit.reference} recorded.` });
+      ? `Arrival recorded for ${result.visit.plate} with an evidence exception.`
+      : `Arrival recorded for ${result.visit.plate}.` });
   }
 
   return <div className="stack">

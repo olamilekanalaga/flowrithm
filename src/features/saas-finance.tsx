@@ -10,7 +10,7 @@ import { reportChartValue } from "@/lib/saas/report-tables";
 import { isOperationId, operationsPath } from "./saas-operations-data";
 import { reportMoney, reportQuantity } from "./saas-project-report-data";
 import {
-  financeAmounts, financeFigures, financeInvoiceMaterials, financeInvoices, financeLabels, financeProjects,
+  financeAmounts, financeFigures, financeInvoiceDisplay, financeInvoices, financeLabels, financeProjects,
   invoicePayments, selectedInvoice, totalFinance, type FinanceCosts, type FinanceOrderBalance, type InvoiceBalance, type Totals,
 } from "./saas-finance-data";
 import { saveInvoicePayment } from "./saas-finance-actions";
@@ -131,8 +131,9 @@ function InvoiceStatus({ invoice }: { invoice: InvoiceBalance }) {
   return <Badge>Unpaid</Badge>;
 }
 
-async function InvoiceDetail({ projectId, invoice, material, writable, saved }: {
-  projectId: string; invoice: InvoiceBalance; material?: string; writable: boolean; saved: boolean;
+async function InvoiceDetail({ projectId, invoice, material, supplierReference, receiptLabel, writable, saved }: {
+  projectId: string; invoice: InvoiceBalance; material?: string; supplierReference?: string | null; receiptLabel?: string;
+  writable: boolean; saved: boolean;
 }) {
   const { client } = await requireUser();
   const payments = await invoicePayments(client, projectId, invoice.id);
@@ -143,8 +144,9 @@ async function InvoiceDetail({ projectId, invoice, material, writable, saved }: 
       action={<LinkButton href={reconcilePath}>View matching records</LinkButton>}>
       {saved && <p className="notice notice-positive" role="status">Payment recorded.</p>}
       <DetailList label="Invoice balance" items={[
-        { label: "Invoice reference", value: invoice.reference },
+        { label: "Invoice reference", value: supplierReference },
         { label: "Purchase order reference", value: invoice.order_reference },
+        { label: "Delivery note or receipt", value: receiptLabel },
         { label: "Invoice date", value: dateLabel(invoice.invoice_date) },
         { label: "Status", value: <InvoiceStatus invoice={invoice} /> },
         { label: "Invoiced", value: pounds(invoice.subtotal_pence) },
@@ -183,7 +185,7 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
   const financeProject = directory.data?.find(row => row.project_id === projectId);
   const tablePage = (n: number) => path + "?page=" + n + "#invoice-register";
   const invoiceRows = invoices.data ?? [];
-  const materials = await financeInvoiceMaterials(client, projectId, [
+  const display = await financeInvoiceDisplay(client, projectId, [
     ...invoiceRows.slice(0, pageSize).map(invoice => invoice.id),
     ...(selection?.data ? [selection.data.id] : []),
   ]);
@@ -200,7 +202,7 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
     {directory.error && <Warning message="Payment access could not be confirmed." />}
     {selection?.error ? <Warning message="The selected invoice could not be loaded." /> :
       selectedId && !selection?.data && <Notice title="Invoice unavailable in this project" tone="warning" />}
-    {selection?.data && <InvoiceDetail projectId={projectId} invoice={selection.data} material={materials.get(selection.data.id)}
+    {selection?.data && <InvoiceDetail projectId={projectId} invoice={selection.data} {...display.get(selection.data.id)}
       writable={financeProject?.can_record_payment === true} saved={query.saved === "payment"} />}
     <SupplierInvoiceDocuments projectId={projectId} path={path} page={documentsPage} documentId={documentId}
       openForm={query.create === "invoice"} canCreate={role === "finance" && financeProject?.can_record_payment === true}
@@ -212,7 +214,7 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
             rows={invoiceRows.slice(0, pageSize).map(invoice => ({
               id: invoice.id,
               cells: [
-                <Link key="invoice" href={invoiceLink(path, invoice.id)}>{materials.get(invoice.id) ?? invoice.supplier}</Link>,
+                <Link key="invoice" href={invoiceLink(path, invoice.id)}>{display.get(invoice.id)?.material ?? invoice.supplier}</Link>,
                 invoice.supplier, invoice.reference, dateLabel(invoice.invoice_date), pounds(invoice.subtotal_pence), pounds(invoice.paid_pence),
                 pounds(invoice.outstanding_pence), <InvoiceStatus key="status" invoice={invoice} />,
               ],

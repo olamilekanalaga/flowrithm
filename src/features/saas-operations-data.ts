@@ -58,7 +58,7 @@ export type Load = RecordId & {
 };
 export type Visit = RecordId & {
   reference: string; load_id: string | null; vehicle_plate: string; purpose: string; gate: string; notes: string;
-  arrived_at: string; departed_at: string | null;
+  arrived_at: string; departed_at: string | null; evidence_reference?: string;
 };
 export type VisitLoad = { visit_id: string; load_id: string };
 export type Receipt = RecordId & {
@@ -66,15 +66,35 @@ export type Receipt = RecordId & {
   delivered_quantity: number; accepted_quantity: number; rejected_quantity: number; shortage_quantity: number;
   damage: string; evidence_reference: string; exception_note: string; approved_at: string; approved_by: string | null;
 };
+export function goodsReceiptNumber(receipt: Pick<Receipt, "reference">): string | undefined {
+  return /^FG-GR-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i.test(receipt.reference) ? undefined : receipt.reference;
+}
+
+export function goodsReceiptLabel(receipt: Pick<Receipt, "reference"> & { evidence_reference?: string }): string {
+  return receipt.evidence_reference || goodsReceiptNumber(receipt) || "Approved receipt";
+}
+
 export type OperationAuthor = { user_id: string; full_name: string };
 export type RoutingVersion = RecordId & {
   load_id: string; version: number; gate: string; unloading_location: string; marshal_instructions: string;
   site_contact: string; published_at: string; published_by: string | null;
 };
+type InvoiceDocumentReference = { op_invoice_documents: { reference: string } | null };
+
+export function supplierInvoiceReference(invoice: {
+  reference: string;
+  op_invoice_document_lines?: InvoiceDocumentReference | InvoiceDocumentReference[] | null;
+}): string | null {
+  const matchingLine = Array.isArray(invoice.op_invoice_document_lines)
+    ? invoice.op_invoice_document_lines[0] : invoice.op_invoice_document_lines;
+  return matchingLine ? matchingLine.op_invoice_documents?.reference ?? null : invoice.reference;
+}
+
 export type Invoice = RecordId & {
   order_id: string; item_id: string; receipt_id: string; reference: string; invoice_date: string; quantity: number;
   unit_rate_pence: number; accepted_quantity: number; ordered_unit_rate_pence: number; subtotal_pence: number;
   accepted_value_pence: number; variance_pence: number; matched: boolean;
+  op_invoice_document_lines?: InvoiceDocumentReference | InvoiceDocumentReference[] | null;
 };
 export type Resolution = RecordId & {
   invoice_id: string; decision: "supplier_credit" | "accepted_variance"; credit_pence: number; details: string; resolved_at: string;
@@ -151,6 +171,8 @@ async function readProjectRecords(
   const finance = resource === "reconciliation" || resource === "invoices" || (resource === "report" && includeInvoices);
   const orders = finance || resource === "orders" || resource === "report";
   const visits = finance || resource === "gate" || resource === "receipts" || resource === "site-management" || resource === "report";
+  const receiving = resource === "site-management" || resource === "receipts";
+  const visitColumns = "id,reference,load_id,vehicle_plate,purpose,gate,notes,arrived_at,departed_at" + (receiving ? ",evidence_reference" : "");
   const [supplierRows, orderRows, items, loads, visitRows, receipts, invoices, resolutions, authors, routeVersions, visitLoads] = await Promise.all([
     orders && permissions.orders
       ? projectRows<Supplier>(client, projectId, "op_suppliers", "id,name") : [],
@@ -162,13 +184,14 @@ async function readProjectRecords(
       "id,order_id,item_id,reference,order_reference,supplier_name,material,unit,quantity,activity_type,scheduled_date,scheduled_for,driver_name,vehicle_registration,gate,unloading_location,marshal_instructions,site_contact,created_at,created_by,approved_at,approved_by",
       "scheduled_date") : [],
     visits && permissions.gate
-      ? projectRows<Visit>(client, projectId, "op_visits", "id,reference,load_id,vehicle_plate,purpose,gate,notes,arrived_at,departed_at", "arrived_at") : [],
+      ? projectRows<Visit>(client, projectId, "op_visits", visitColumns, "arrived_at") : [],
     resource !== "gate" && permissions.receipts
       ? projectRows<Receipt>(client, projectId, "op_receipts",
         "id,order_id,item_id,load_id,visit_id,reference,scheduled_quantity,delivered_quantity,accepted_quantity,rejected_quantity,shortage_quantity,damage,evidence_reference,exception_note,approved_at,approved_by", "approved_at") : [],
     finance && permissions.invoices
       ? projectRows<Invoice>(client, projectId, "op_invoices",
-        "id,order_id,item_id,receipt_id,reference,invoice_date,quantity,unit_rate_pence,accepted_quantity,ordered_unit_rate_pence,subtotal_pence,accepted_value_pence,variance_pence,matched",
+        "id,order_id,item_id,receipt_id,reference,invoice_date,quantity,unit_rate_pence,accepted_quantity,ordered_unit_rate_pence,subtotal_pence,accepted_value_pence,variance_pence,matched"
+          + (resource === "report" ? "" : ",op_invoice_document_lines(op_invoice_documents(reference))"),
         "invoice_date") : [],
     finance && permissions.invoices
       ? projectRows<Resolution>(client, projectId, "op_invoice_resolutions", "id,invoice_id,decision,credit_pence,details,resolved_at", "resolved_at") : [],
@@ -243,18 +266,19 @@ export function operationalCsv(rows: OperationalRecords, resource: OperationalRe
       }));
   }
   if (resource === "gate") {
-    return csv(["Visit ID", "Vehicle", "Purpose", "Order", "Load", "Gate", "Unloading location", "Arrived at", "Departed at", "Turnaround (minutes)", "Notes"],
+    return csv(["Vehicle", "Purpose", "Order", "Load", "Gate", "Unloading location", "Arrived at", "Departed at", "Turnaround (minutes)", "Notes"],
       rows.visits.map(visit => {
         const load = rows.loads.find(row => row.id === visit.load_id);
-        return [visit.id, visit.vehicle_plate, visit.purpose, load?.order_reference, load?.reference, visit.gate,
+        return [visit.vehicle_plate, visit.purpose, load?.order_reference, load?.reference, visit.gate,
           load?.unloading_location, visit.arrived_at, visit.departed_at, turnaroundMinutes(visit), visit.notes];
       }));
   }
   if (resource === "receipts" || resource === "site-management") {
-    return csv(["Receipt", "Order", "Load", "Visit ID", "Scheduled", "Delivered", "Accepted", "Rejected", "Shortage", "Unit", "Damage", "Evidence reference", "Exception", "Approved at"],
+    return csv(["Receipt", "Order", "Load", "Vehicle registration", "Scheduled", "Delivered", "Accepted", "Rejected", "Shortage", "Unit", "Damage", "Evidence reference", "Exception", "Approved at"],
       rows.receipts.map(receipt => {
         const load = rows.loads.find(row => row.id === receipt.load_id);
-        return [receipt.reference, load?.order_reference, load?.reference, receipt.visit_id, receipt.scheduled_quantity,
+        const vehicle = rows.visits.find(visit => visit.id === receipt.visit_id)?.vehicle_plate;
+        return [goodsReceiptNumber(receipt), load?.order_reference, load?.reference, vehicle, receipt.scheduled_quantity,
           receipt.delivered_quantity, receipt.accepted_quantity, receipt.rejected_quantity, receipt.shortage_quantity,
           load?.unit, receipt.damage, receipt.evidence_reference, receipt.exception_note, receipt.approved_at];
       }));
@@ -263,8 +287,10 @@ export function operationalCsv(rows: OperationalRecords, resource: OperationalRe
   return csv(["Invoice", "Date", "Supplier", "Order", "Load", "Visit ID", "Receipt", "Invoiced quantity", "Invoiced rate (pence)", "Accepted quantity",
     "Order rate (pence)", "Subtotal (pence)", "Accepted value (pence)", "Variance (pence)", "Status", "Decision", "Credit (pence)", "Resolution note"],
     rows.invoices.map(invoice => {
-      const { order, load, visit, receipt, supplier, resolution } = invoiceSource(rows, invoice);
-      return [invoice.reference, invoice.invoice_date, supplier?.name, order?.reference, load?.reference, visit?.id, receipt?.reference,
+      const { order, load, receipt, supplier, resolution } = invoiceSource(rows, invoice);
+      const deliveryReference = receipt ? receipt.evidence_reference || goodsReceiptNumber(receipt) : undefined;
+      return [supplierInvoiceReference(invoice), invoice.invoice_date, supplier?.name, order?.reference,
+        load?.reference, null, deliveryReference,
         invoice.quantity, invoice.unit_rate_pence, invoice.accepted_quantity, invoice.ordered_unit_rate_pence, invoice.subtotal_pence,
         invoice.accepted_value_pence, invoice.variance_pence, invoice.matched ? "Matched" : resolution ? "Resolved" : "Open discrepancy",
         resolution?.decision, resolution?.credit_pence, resolution?.details];

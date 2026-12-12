@@ -1,6 +1,7 @@
 import "server-only";
 
 import { requireUser } from "@/lib/saas/access";
+import { goodsReceiptLabel, supplierInvoiceReference } from "./saas-operations-data";
 
 type Client = Awaited<ReturnType<typeof requireUser>>["client"];
 type QueryResult = { data: unknown; error: { code: string } | null };
@@ -74,35 +75,57 @@ export function selectedInvoice(client: Client, projectId: string, invoiceId: st
     .maybeSingle().overrideTypes<InvoiceBalance, { merge: false }>();
 }
 
-export async function financeInvoiceMaterials(client: Client, projectId: string, invoiceIds: string[]) {
-  const materials = new Map<string, string>();
-  if (!invoiceIds.length) return materials;
-  const result = await readRows<{
-    id: string;
-    op_receipts: { op_loads: { material: string } | null } | null;
-  }>(client.from("op_invoices").select("id,op_receipts(op_loads(material))")
-    .eq("project_id", projectId).in("id", [...new Set(invoiceIds)]));
-  for (const row of result.data ?? []) {
-    const material = row.op_receipts?.op_loads?.material.trim();
-    if (material) materials.set(row.id, material);
-  }
-  return materials;
+type ReceiptDisplay = { id: string; reference: string; evidence_reference: string; op_loads: { material: string } | null };
+type InvoiceDisplay = {
+  material?: string;
+  receiptLabel?: string;
+  supplierReference: string | null;
+  equipment?: InvoiceSourceAsset | null;
+};
+
+function receiptDisplay(row: ReceiptDisplay) {
+  return { material: row.op_loads?.material.trim() || undefined, receiptLabel: goodsReceiptLabel(row) };
 }
 
-export async function financeReceiptMaterials(client: Client, projectId: string, receiptIds: string[]) {
-  const materials = new Map<string, string>();
+type InvoiceLineDisplay = {
+  op_invoice_documents: { reference: string } | null;
+  op_equipment_assets: InvoiceSourceAsset | null;
+};
+
+export async function financeInvoiceDisplay(client: Client, projectId: string, invoiceIds: string[]) {
+  const display = new Map<string, InvoiceDisplay>();
+  if (!invoiceIds.length) return display;
+  const result = await readRows<{
+    id: string;
+    reference: string;
+    op_receipts: ReceiptDisplay | null;
+    op_invoice_document_lines: InvoiceLineDisplay | InvoiceLineDisplay[] | null;
+  }>(client.from("op_invoices")
+    .select("id,reference,op_receipts(id,reference,evidence_reference,op_loads(material)),op_invoice_document_lines(op_invoice_documents(reference),op_equipment_assets(id,reference,equipment_name,fleet_number,serial_number))")
+    .eq("project_id", projectId).in("id", [...new Set(invoiceIds)]));
+  for (const row of result.data ?? []) {
+    const matchingLine = Array.isArray(row.op_invoice_document_lines)
+      ? row.op_invoice_document_lines[0] : row.op_invoice_document_lines;
+    display.set(row.id, {
+      ...(row.op_receipts ? receiptDisplay(row.op_receipts) : {}),
+      supplierReference: supplierInvoiceReference(row),
+      equipment: matchingLine?.op_equipment_assets,
+    });
+  }
+  return display;
+}
+
+export async function financeReceiptDisplay(client: Client, projectId: string, receiptIds: string[]) {
+  const display = new Map<string, ReturnType<typeof receiptDisplay>>();
   const batchSize = 100;
   for (let offset = 0; offset < receiptIds.length; offset += batchSize) {
-    const { data } = await readRows<{ id: string; op_loads: { material: string } | null }>(
-      client.from("op_receipts").select("id,op_loads(material)").eq("project_id", projectId)
+    const { data } = await readRows<ReceiptDisplay>(
+      client.from("op_receipts").select("id,reference,evidence_reference,op_loads(material)").eq("project_id", projectId)
         .in("id", receiptIds.slice(offset, offset + batchSize)),
     );
-    for (const row of data ?? []) {
-      const material = row.op_loads?.material.trim();
-      if (material) materials.set(row.id, material);
-    }
+    for (const row of data ?? []) display.set(row.id, receiptDisplay(row));
   }
-  return materials;
+  return display;
 }
 
 export function invoicePayments(client: Client, projectId: string, invoiceId: string) {
@@ -141,9 +164,9 @@ export function totalFinance(costs: FinanceCosts[], hire: HireEstimate[] = []): 
 
 export type InvoiceSourceReceipt = {
   id: string; receipt_reference: string; order_reference: string; supplier_id: string; supplier: string;
-  quantity: string; unit: string; unit_rate_pence: string; activity_type: string; material?: string;
+  quantity: string; unit: string; unit_rate_pence: string; activity_type: string; material?: string; receiptLabel?: string;
 };
-export type InvoiceSourceAsset = { id: string; reference: string; equipment_name: string };
+export type InvoiceSourceAsset = { id: string; reference: string; equipment_name: string; fleet_number: string; serial_number: string };
 export type InvoiceSourceRepair = { id: string; asset_id: string; description: string };
 export type InvoiceDocument = {
   id: string; reference: string; invoice_date: string; op_suppliers: { name: string } | null;
@@ -177,8 +200,8 @@ export function invoiceDocumentSources(client: Client, projectId: string) {
   return Promise.all([
     allRows<InvoiceSourceReceipt>((from, to) => client.rpc("finance_invoice_source_receipts", { p_project_id: projectId })
       .order("id").range(from, to)),
-    allRows<InvoiceSourceAsset>((from, to) => client.from("op_equipment_assets").select("id,reference,equipment_name")
-      .eq("project_id", projectId).order("reference").order("id").range(from, to)),
+    allRows<InvoiceSourceAsset>((from, to) => client.from("op_equipment_assets").select("id,reference,equipment_name,fleet_number,serial_number")
+      .eq("project_id", projectId).order("equipment_name").order("id").range(from, to)),
     allRows<InvoiceSourceRepair>((from, to) => client.from("op_equipment_events")
       .select("id,asset_id,description").eq("project_id", projectId).eq("event_type", "repair")
       .order("occurred_at", { ascending: false }).order("id").range(from, to)),

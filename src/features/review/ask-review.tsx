@@ -21,6 +21,7 @@ import { allocationGroups, formatAllocationQuantity, getAllocationRoutes, getAll
 import { getReviewGateVisits, reviewGateClock, toAskGateVisit } from "./manual-gate-data";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
 import { reviewHref, reviewRoles } from "./review-navigation";
+import { isGeneratedReviewReference } from "./review-reference";
 import { ReviewConversationTable, ReviewFactTable, ReviewMatrix } from "./review-tables";
 import { defaultAiProject } from "./ai-commercial-data";
 import {
@@ -104,13 +105,11 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
   const latest = messages.at(-1);
   const showComposerAttachments = attach && !(role === "gate" && latest?.reply?.draft);
 
-  function say(text: string) {
+  function say(text: string, visit?: { reference: string; registration: string }) {
     setVisitorPrefill(undefined);
     if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId, reportScope);
-    const visit = gateContext ? text.match(/\bG-\d+\b/)?.[0] : undefined;
     const visitor = gateContext ? text.match(/\bVIS-[A-Z0-9-]+\b/)?.[0] : undefined;
-    const recordedVisit = visit ? getReviewGateVisits().find(row => row.reference === visit) : undefined;
-    const sourceLinks = visit ? [{ label: recordedVisit ? recordedVisit.purpose + " · " + recordedVisit.plate : "Vehicle visit", href: reviewHref("gate", "work") + "#" + visit }]
+    const sourceLinks = visit && gateContext ? [{ label: visit.registration, href: reviewHref("gate", "work") + "#" + visit.reference }]
       : visitor ? [{ label: "Visitor register", href: reviewHref("gate", "overview") + "#visitor-report-sources" }] : undefined;
     session.append([{ id: crypto.randomUUID(), kind: "answer", text, ...(sourceLinks ? { reply: { text, sourceLinks } } : {}) }]);
   }
@@ -188,6 +187,7 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
   function answer(reply: AskReply, message: AskMessage) {
     const isCurrent = access.available && latest?.id === message.id;
     const canExport = role === "finance" || role === "company";
+    const hasReferences = reply.sources?.some(source => !isGeneratedReviewReference(source));
     return <div className={styles.answer}>
       <p>{reply.text}</p>
       {reply.range && <ReviewFactTable label="Reporting period" rows={[{ label: "Period", value: reply.range }]} />}
@@ -195,8 +195,11 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       {!!reply.sourceLinks?.length && <ReviewMatrix label="Report records" columns={["Source record"]} rows={
         reply.sourceLinks.map(source => [<Link key={source.href + ":" + source.label} href={source.href}>{source.label}</Link>])
       } />}
-      {!!reply.sources?.length && <ReviewMatrix label="Source records" columns={["Record", "Reference"]} rows={
-        reply.sources.map(source => [<Link key={source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{reply.sourceLabels?.[source] ?? "Open source record"}</Link>, source])
+      {!!reply.sources?.length && <ReviewMatrix label="Source records" columns={hasReferences ? ["Record", "Reference"] : ["Record"]} rows={
+        reply.sources.map(source => [
+          <Link key={source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{reply.sourceLabels?.[source] ?? "Open source record"}</Link>,
+          ...(hasReferences ? [isGeneratedReviewReference(source) ? "—" : source] : []),
+        ])
       } />}
       {isCurrent && gateContext && reply.action && reply.action !== "bulk" && <>
         {Boolean(reply.choices?.length) && <ReviewMatrix label="Matching records" columns={["Record", "Details", "Action"]} rows={

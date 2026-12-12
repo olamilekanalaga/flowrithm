@@ -43,8 +43,8 @@ export function ReviewGateDepartureForm({ visit, actor, onSaved, onCancel }: {
 
   return <form className="stack" onSubmit={submit}>
     <ReviewFactTable label="Vehicle departure details" rows={[
-      { label: "Gate visit", value: visit.reference },
       { label: "Vehicle registration", value: visit.plate },
+      { label: "Activity", value: visit.purpose },
       { label: "Arrival time", value: timeOfGateVisit(visit.arrivedAt) },
       ...(collection ? [{ label: "Equipment on arrival", value: visit.assetId }] : []),
     ]} />

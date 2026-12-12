@@ -6,7 +6,7 @@ import { formatDate, gbp, purposeLabels } from "@/lib/calculations";
 import { requireUser } from "@/lib/saas/access";
 import { saveOperation } from "./saas-operations-actions";
 import {
-  invoiceSource, operationalResource, operationsPath, readOperationalRecords, resourceTitles, turnaroundMinutes,
+  goodsReceiptLabel, invoiceSource, operationalResource, operationsPath, readOperationalRecords, resourceTitles, supplierInvoiceReference, turnaroundMinutes,
   type Invoice, type OperationalRecords, type OperationalResource, type Operation,
 } from "./saas-operations-data";
 
@@ -260,13 +260,12 @@ function Receipts(panel: PanelProps) {
       <Select name="visit_id" label="Arrived load" items={visits.map(visit => ({
         id: visit.id, label: (loadById.get(visit.load_id ?? "")?.reference ?? "Load") + " · " + visit.vehicle_plate,
       }))} />
-      <Text name="reference" label="Receipt reference" max={70} />
       <Text name="delivered_quantity" label="Delivered quantity" type="number" step="0.001" min="0" />
       <Text name="accepted_quantity" label="Accepted quantity" type="number" step="0.001" min="0" />
       <Text name="rejected_quantity" label="Rejected quantity" type="number" step="0.001" min="0" />
       <Notes name="damage" label="Damage" />
       <Notes name="exception_note" label="Exception reason" />
-      <Text name="evidence_reference" label="Evidence reference" required={false} max={250} hint="Delivery ticket or evidence record reference" />
+      <Text name="evidence_reference" label="Delivery note or ticket number" required={false} max={250} />
     </Form>}
     <Card title="Approved receipts">
       {!rows.receipts.length ? <EmptyState title="No approved receipts" /> : <div className="stack">
@@ -274,8 +273,8 @@ function Receipts(panel: PanelProps) {
           const load = loadById.get(receipt.load_id);
           const visit = visitById.get(receipt.visit_id);
           return <details key={receipt.id}>
-            <summary>{receipt.reference} · {load?.reference} · {quantity(receipt.accepted_quantity, load?.unit)} accepted</summary>
-            <DetailList label={"Goods receipt " + receipt.reference} items={[
+            <summary>{load?.material ?? "Approved receipt"} · {load?.supplier_name} · {quantity(receipt.accepted_quantity, load?.unit)} accepted</summary>
+            <DetailList label={"Approved receipt for " + (load?.material ?? "delivery")} items={[
               { label: "Purchase order", value: load?.order_reference },
               { label: "Load", value: load?.reference }, { label: "Vehicle", value: visit?.vehicle_plate },
               { label: "Gate arrival", value: time(visit?.arrived_at ?? null) },
@@ -285,7 +284,7 @@ function Receipts(panel: PanelProps) {
               { label: "Rejected", value: quantity(receipt.rejected_quantity, load?.unit) },
               { label: "Shortage", value: quantity(receipt.shortage_quantity, load?.unit) },
               { label: "Damage", value: receipt.damage || "—" },
-              { label: "Evidence reference", value: receipt.evidence_reference || "—" },
+              { label: "Delivery note or ticket number", value: receipt.evidence_reference || "—" },
               { label: "Exception reason", value: receipt.exception_note || "—" },
             ]} />
           </details>;
@@ -302,14 +301,15 @@ function Invoices(panel: PanelProps) {
   return <>
     <Card title="Invoice register">
       <RecordTable label="Supplier invoice register" empty="No supplier invoices"
-        headings={["Ordered item", "Supplier", "Invoice reference", "Date", "Order reference", "Receipt reference", "Subtotal", "Status"]}
+        headings={["Ordered item", "Supplier", "Invoice reference", "Date", "Order reference", "Delivery note or receipt", "Subtotal", "Status"]}
         entries={rows.invoices.map(invoice => {
           const source = invoiceSource(rows, invoice);
           return { id: invoice.id, cells: [
             <Link key="reference" href={operationsPath(projectId, "reconciliation") + "?record=" + invoice.id}>
               {source.item?.material || source.load?.material || source.supplier?.name || "Supplier invoice"}
             </Link>,
-            source.supplier?.name, invoice.reference, formatDate(invoice.invoice_date), source.order?.reference, source.receipt?.reference,
+            source.supplier?.name, supplierInvoiceReference(invoice), formatDate(invoice.invoice_date), source.order?.reference,
+            source.receipt ? goodsReceiptLabel(source.receipt) : undefined,
             money(invoice.subtotal_pence), <Badge key="status" tone={invoiceStatus(rows, invoice) === "Open discrepancy" ? "warning" : "positive"}>{invoiceStatus(rows, invoice)}</Badge>,
           ] };
         })} />
@@ -321,7 +321,7 @@ function Invoices(panel: PanelProps) {
         return {
           id: receipt.id,
           label: [item?.material || load?.material || "Approved receipt", load?.supplier_name,
-            receipt.reference, load?.order_reference].filter(Boolean).join(" · "),
+            goodsReceiptLabel(receipt), load?.order_reference].filter(Boolean).join(" · "),
         };
       })} />
       <Text name="reference" label="Supplier invoice reference" max={70} />
@@ -347,6 +347,7 @@ function Reconciliation({ panel, record }: { panel: PanelProps; record?: string 
       const unit = item?.unit;
       const status = invoiceStatus(rows, invoice);
       const material = item?.material || load?.material;
+      const supplierReference = supplierInvoiceReference(invoice);
       return <Card key={invoice.id} title={material || supplier?.name || "Supplier invoice"} subtitle={material ? supplier?.name : undefined}
         action={<Badge tone={status === "Open discrepancy" ? "warning" : "positive"}>{status}</Badge>}>
         <div className="stack">
@@ -355,20 +356,19 @@ function Reconciliation({ panel, record }: { panel: PanelProps; record?: string 
             { label: "Invoiced subtotal", value: money(invoice.subtotal_pence) },
             { label: "Variance", value: money(invoice.variance_pence) },
           ]} />
-          <DetailList label={"Source records for " + invoice.reference} items={[
+          <DetailList label={supplierReference ? "Source records for " + supplierReference : "Source records"} items={[
             { label: "Ordered item", value: material },
             { label: "Purchase order reference", value: order?.reference },
             { label: "Ordered quantity", value: item && quantity(item.quantity, unit) },
-            { label: "Load reference", value: load?.reference },
+            { label: "Schedule reference", value: load?.reference },
             { label: "Scheduled quantity", value: load && quantity(load.quantity, unit) },
             { label: "Gate visit", value: visit && visit.vehicle_plate + " · " + time(visit.arrived_at) },
-            { label: "Approved receipt reference", value: receipt?.reference },
+            { label: "Delivery note or receipt", value: receipt ? goodsReceiptLabel(receipt) : undefined },
             { label: "Accepted quantity", value: quantity(invoice.accepted_quantity, unit) },
             { label: "Ordered unit rate", value: money(invoice.ordered_unit_rate_pence) },
-            { label: "Supplier invoice reference", value: invoice.reference },
+            { label: "Supplier invoice reference", value: supplierReference },
             { label: "Invoiced quantity", value: quantity(invoice.quantity, unit) },
             { label: "Invoiced unit rate", value: money(invoice.unit_rate_pence) },
-            { label: "Evidence reference", value: receipt?.evidence_reference || "—" },
           ]} />
           {resolution && <Notice title={resolution.decision === "supplier_credit" ? "Supplier credit recorded" : "Variance accepted"} tone="positive">
             <p>{resolution.details}</p>

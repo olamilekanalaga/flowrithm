@@ -36,8 +36,10 @@ try {
   await expect(page.getByText("6F5 recorded in this review.").first()).toBeVisible();
   await ask("Schedule a delivery for PO-R-001 on 16 December 2026");
   await expect(field("Purchase order")).toHaveValue("PO-R-001");
+  await expect(field("Purchase order").locator("option:checked")).toHaveText("6F5 · Example Aggregates · 20 tonnes · 2026-12-15");
   await field("Scheduled quantity").fill("10");
   await review();
+  await expect(page.getByRole("table", { name: "Proposed delivery schedule" })).not.toContainText("PO-R-001");
   await confirm();
   await expect(page.getByText("Delivery schedule recorded in this review.").first()).toBeVisible();
   await ask("Prepare an off-hire request CP-011 on 16 December 2026");
@@ -47,6 +49,11 @@ try {
   await expect(page.getByText("Off-hire request recorded in this review.").first()).toBeVisible();
   await open("procurement", "work");
   await expect(page.getByText("Compacting plate · Off-hire request")).toBeVisible();
+  const savedWork = page.getByRole("table", { name: "Confirmed review records" });
+  await expect(savedWork.locator("#PO-R-001")).toBeVisible();
+  const scheduleDetails = savedWork.locator('summary[aria-label="View 6F5 · Example Aggregates · Delivery schedule"]');
+  await scheduleDetails.click();
+  await expect(savedWork).not.toContainText(/\b(?:PO-R|SCHED-R|OFF-R)-\d+\b/);
   await open("site", "ask");
   await ask("Report an operational exception for G-0462");
   await expect(field("Record reference")).toHaveValue("G-0462");
@@ -62,6 +69,14 @@ try {
   await confirm();
   await open("site","work");
   await expect(page.getByText("Evidence missing · Operational exception")).toBeVisible();
+  await open("site", "ask");
+  await ask("Report an operational exception for PO-R-001");
+  await expect(field("Saved review record")).toHaveValue("PO-R-001");
+  await expect(field("Saved review record").locator("option:checked")).toContainText("6F5 · Example Aggregates");
+  await expect(field("Saved review record").locator("option:checked")).not.toContainText("PO-R-001");
+  await expect(field("Record reference")).toBeDisabled();
+  await field("Saved review record").selectOption("");
+  await expect(field("Record reference")).toBeEnabled();
   await open("finance","ask");
   await ask("Record a supplier payment of £100 for INV-2118 on 14 December 2026");
   await expect(field("Amount (£)")).toHaveValue("100");

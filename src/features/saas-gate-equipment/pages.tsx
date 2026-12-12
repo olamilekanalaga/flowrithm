@@ -67,7 +67,7 @@ function LoadDetails({ load, routes }: { load: GateLoad; routes?: GateBulkRoute[
   ]} />
     {routes === null && <Notice title="Bulk routing is temporarily unavailable" tone="warning" />}
     {!!routes?.length && <GateRecordTable label="Approved bulk allocations" columns={[
-      { label: "Allocation", minWidth: "8rem", nowrap: true },
+      { label: "Load reference", minWidth: "8rem", nowrap: true },
       { label: "Gate", minWidth: "6rem", nowrap: true },
       { label: "Approved location", minWidth: "13rem" },
       { label: "Remaining", minWidth: "8rem", nowrap: true },
@@ -127,7 +127,7 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
       { label: "Actual supplier or carrier", value: visit.loaded_supplier || "—" },
       { label: "Actual driver", value: visit.driver_name || "—" },
       { label: "Observed quantity", value: measuredQuantity(visit.observed_quantity, visit.observed_unit) },
-      { label: "Evidence or ticket reference", value: visit.evidence_reference || "—" },
+      { label: "Delivery note or ticket number", value: visit.evidence_reference || "—" },
       { label: "Arrival evidence", value: gateEvidenceLabel(visit.arrival_evidence_status) },
       ...(visit.arrival_evidence_exception ? [{ label: "Arrival evidence exception", value: visit.arrival_evidence_exception }] : []),
       { label: "Departure evidence", value: gateEvidenceLabel(visit.departure_evidence_status) },
@@ -140,7 +140,6 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
       { label: "Turnaround", value: duration === null ? "—" : duration + " min" },
       { label: "Arrival notes", value: visit.notes || "—" },
       { label: "Departure notes", value: visit.departure_notes || "—" },
-      { label: "Visit reference", value: visit.reference },
       { label: "Order and load references", value: loads.map(row => row.order_reference + " · " + row.reference).join(", ") || "—" },
     ]} /></Card>
     {(visit.arrival_evidence_status === "exception" || visit.departure_evidence_status === "exception") &&
@@ -266,21 +265,25 @@ export async function GatePage({ projectId, query }: { projectId: string; query:
   </div>;
 }
 
+function vehicleVisitLabel(visit: GateVisit) {
+  return [visit.vehicle_plate, gatePurposeLabel(visit.purpose), gateDateTime(visit.arrived_at)].join(" · ");
+}
+
 function EquipmentCondition({ projectId, assetId, events, visits, editable, linkableGate }: {
   projectId: string; assetId: string; events: EquipmentEvent[]; visits: GateVisit[]; editable: boolean; linkableGate: boolean;
 }) {
-  const references = new Map(visits.map(visit => [visit.id, visit.reference]));
+  const labels = new Map(visits.map(visit => [visit.id, vehicleVisitLabel(visit)]));
   return <Card title="Damage, repair and service history">
     <div className="table-scroll" role="region" aria-label="Equipment condition history table" tabIndex={0}>
       <table aria-label="Equipment condition history">
-        <thead><tr><th scope="col">Event</th><th scope="col">Outcome</th><th scope="col">Recorded time</th><th scope="col">Linked visit</th><th scope="col">Notes</th></tr></thead>
+        <thead><tr><th scope="col">Event</th><th scope="col">Outcome</th><th scope="col">Recorded time</th><th scope="col">Linked vehicle visit</th><th scope="col">Notes</th></tr></thead>
         <tbody>{events.length ? events.map(event => <tr key={event.id}>
           <td style={{ minWidth: "7rem", textTransform: "capitalize" }}>{event.event_type}</td>
           <td style={{ minWidth: "7rem" }}>{{ recorded: "Recorded", attended: "Attended", completed: "Completed", follow_up: "Follow-up required" }[event.outcome]}</td>
           <td style={{ minWidth: "10rem" }}>{gateDateTime(event.occurred_at)}</td>
-          <td style={{ minWidth: "7rem" }}>{event.visit_id
-            ? linkableGate ? <a href={gatePath(projectId, "gate", { record: event.visit_id })}>{references.get(event.visit_id) ?? "Visit record"}</a>
-              : references.get(event.visit_id) ?? "Visit record"
+          <td style={{ minWidth: "12rem" }}>{event.visit_id
+            ? linkableGate ? <a href={gatePath(projectId, "gate", { record: event.visit_id })}>{labels.get(event.visit_id) ?? "Visit record"}</a>
+              : labels.get(event.visit_id) ?? "Visit record"
             : "—"}</td>
           <td style={{ minWidth: "min(64vw, 18rem)" }}>{event.description}</td>
         </tr>) : <tr><td className="table-empty" colSpan={5}>No damage, repair or service events recorded.</td></tr>}</tbody>
@@ -293,7 +296,7 @@ function EquipmentCondition({ projectId, assetId, events, visits, editable, link
         <Field label="Outcome"><select name="outcome"><option value="recorded">Recorded</option><option value="attended">Attended</option><option value="completed">Completed</option><option value="follow_up">Follow-up required</option></select></Field>
         <Field label="Event time (UK)" hint="Leave blank to use the current time."><input name="occurred_at" type="datetime-local" /></Field>
         <Field label="Related visit"><select name="visit_id" defaultValue=""><option value="">No linked visit</option>
-          {visits.map(visit => <option key={visit.id} value={visit.id}>{visit.vehicle_plate} · {gatePurposeLabel(visit.purpose)} ({visit.reference})</option>)}
+          {visits.map(visit => <option key={visit.id} value={visit.id}>{vehicleVisitLabel(visit)}</option>)}
         </select></Field>
       </div>
       <Field label="Condition and work recorded"><textarea name="description" rows={3} maxLength={2000} required /></Field>
@@ -405,6 +408,8 @@ async function EquipmentDetail({ projectId, asset, role, writable, photo }: {
   ]).catch(() => [null, null, null, [], []] as const);
   const canRequestOffHire = canWriteDetails && asset.hired && asset.delivered_at && !asset.off_hire_effective_at;
   const canViewGate = gateRoles.includes(role);
+  const deliveryVisit = visits?.find(visit => visit.id === asset.delivery_visit_id);
+  const collectionVisit = visits?.find(visit => visit.id === asset.collection_visit_id);
   return <>
     <Card title="Equipment record"><DetailList label="Equipment lifecycle" items={[
       { label: "Equipment", value: asset.equipment_name }, { label: "Reference", value: asset.reference },
@@ -415,14 +420,18 @@ async function EquipmentDetail({ projectId, asset, role, writable, photo }: {
       { label: "Supplier", value: asset.supplier_name || "—" },
       { label: "Ownership", value: asset.hired ? "Hired" : "Owned" },
       { label: "Delivery vehicle visit", value: asset.delivery_visit_id && canViewGate
-        ? <a href={gatePath(projectId, "gate", { record: asset.delivery_visit_id })}>{asset.delivery_reference}</a> : asset.delivery_reference },
+        ? <a href={gatePath(projectId, "gate", { record: asset.delivery_visit_id })}>
+          {deliveryVisit ? vehicleVisitLabel(deliveryVisit) : "View delivery vehicle visit"}
+        </a> : asset.delivery_visit_id ? "Delivery vehicle visit recorded" : "—" },
       { label: "Delivered", value: gateDateTime(asset.delivered_at) },
       ...(asset.hired ? [
         { label: "Off-hire requested", value: gateDateTime(asset.off_hired_at) },
         { label: "Off-hire effective", value: gateDateTime(asset.off_hire_effective_at) },
       ] : []),
       { label: "Collection vehicle visit", value: asset.collection_visit_id && canViewGate
-        ? <a href={gatePath(projectId, "gate", { record: asset.collection_visit_id })}>{asset.collection_reference}</a> : asset.collection_reference },
+        ? <a href={gatePath(projectId, "gate", { record: asset.collection_visit_id })}>
+          {collectionVisit ? vehicleVisitLabel(collectionVisit) : "View collection vehicle visit"}
+        </a> : asset.collection_visit_id ? "Collection vehicle visit recorded" : "—" },
       { label: "Expected collection date", value: gateDateTime(asset.collection_expected_date) },
       { label: "Collection vehicle arrived", value: gateDateTime(asset.collection_arrived_at) },
       { label: "Collected", value: gateDateTime(asset.collected_at) },

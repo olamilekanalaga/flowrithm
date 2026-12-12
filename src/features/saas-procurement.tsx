@@ -9,7 +9,7 @@ import type { AllocationWorkspace } from "./saas-bulk-allocation/model";
 import { saveOperation } from "./saas-operations-actions";
 import { latestPublishedRouting, orderLineFulfilment, rankedRoutingSuggestions } from "./saas-procurement-data";
 import {
-  operationsPath, readOperationalRecords, type Load, type OperationalRecords, type OperationalResource, type Operation,
+  goodsReceiptNumber, operationsPath, readOperationalRecords, type Load, type OperationalRecords, type OperationalResource, type Operation,
 } from "./saas-operations-data";
 import { RoutingApprovalForm, type RoutingDraft } from "./saas-routing-approval";
 
@@ -53,10 +53,10 @@ function Feedback({ records, query }: { records: OperationalRecords; query?: Que
   </>;
 }
 
-function Text({ name, label, optional, max = 150, type = "text" }: {
-  name: string; label: string; optional?: boolean; max?: number; type?: string;
+function Text({ name, label, optional, max = 150, type = "text", defaultValue }: {
+  name: string; label: string; optional?: boolean; max?: number; type?: string; defaultValue?: string;
 }) {
-  return <Field label={label}><input name={name} type={type} required={!optional} maxLength={max} /></Field>;
+  return <Field label={label}><input name={name} type={type} required={!optional} maxLength={max} defaultValue={defaultValue} /></Field>;
 }
 
 function Pick({ name, label, items }: { name: string; label: string; items: { id: string; label: string }[] }) {
@@ -141,7 +141,7 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
           return <details key={order.id}>
             <summary>{orderTitle(order)}</summary>
             <div className="stack pt-3">
-              <DetailList label="Purchase order details" items={[{ label: "Order reference", value: order.reference }]} />
+              <DetailList label="Purchase order details" items={[{ label: "Purchase order number", value: order.reference }]} />
               {items.map(item => {
                 const progress = lineFulfilment.get(item.id);
                 return <DetailList key={item.id} label={item.material} items={[
@@ -178,7 +178,7 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
 
     {can(rows, "create_order") && rows.suppliers.length > 0 && <Card title="Create purchase order">
       <WorkForm {...scope} operation="create_order" submit="Save purchase order">
-        <Text name="reference" label="Order reference" max={70} />
+        <Text name="reference" label="Purchase order number" max={70} />
         <Pick name="supplier_id" label="Supplier" items={rows.suppliers.map(supplier => ({ id: supplier.id, label: supplier.name }))} />
         <Pick name="activity_type" label="Order activity" items={Object.entries(orderActivityLabels).map(([id, label]) => ({ id, label }))} />
         <OrderLineFields />
@@ -291,7 +291,7 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
               { label: "Expected driver", value: load.driver_name },
               { label: "Expected vehicle", value: load.vehicle_registration },
               { label: "Scheduled by", value: author(load.created_by) },
-              { label: "Order reference", value: load.order_reference },
+              { label: "Purchase order number", value: load.order_reference },
               { label: "Schedule reference", value: load.reference },
             ]} />
             {routingEditor(load, "approve_load")}
@@ -311,7 +311,7 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
               { label: "Site contact", value: load.site_contact || "—" },
               { label: "Published by", value: author(load.approved_by) },
               { label: "Published at", value: dateAndTime(load.approved_at) },
-              { label: "Order reference", value: load.order_reference },
+              { label: "Purchase order number", value: load.order_reference },
               { label: "Schedule reference", value: load.reference },
             ]} />
             {rows.routeVersions.filter(version => version.load_id === load.id && version.version !== approvedRouting.get(load.id)?.version).map(version => <details key={version.id}>
@@ -338,24 +338,23 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
         {pendingReceipt.map(({ visit, load }) => <details key={load.id}>
           <summary>{displayLine(load.material, load.supplier_name, visit.vehicle_plate)}</summary>
           <div className="stack pt-3">
-            <DetailList label={"Arrival for " + load.reference} items={[
+            <DetailList label={"Arrival for " + visit.vehicle_plate} items={[
               { label: "Scheduled quantity", value: amount(load.quantity, load.unit) },
               { label: "Arrival recorded", value: dateAndTime(visit.arrived_at) },
               { label: "Location", value: load.unloading_location },
-              { label: "Gate visit", value: visit.reference },
-              { label: "Order reference", value: load.order_reference },
+              { label: "Vehicle registration", value: visit.vehicle_plate },
+              { label: "Purchase order number", value: load.order_reference },
               { label: "Schedule reference", value: load.reference },
             ]} />
             {can(rows, "record_receipt") && <WorkForm {...scope} operation="record_receipt" submit="Approve receipt">
               <input type="hidden" name="visit_id" value={visit.id} />
               <input type="hidden" name="load_id" value={load.id} />
-              <Text name="reference" label="Receipt reference" max={70} />
               <Quantity name="delivered_quantity" label="Delivered or completed quantity" />
               <Quantity name="accepted_quantity" label="Accepted quantity" />
               <Quantity name="rejected_quantity" label="Rejected quantity" />
               <Notes name="damage" label="Damage or quality issue" />
               <Notes name="exception_note" label="Shortage or exception reason" />
-              <Text name="evidence_reference" label="Evidence reference (optional)" max={250} optional />
+              <Text name="evidence_reference" label="Delivery note or ticket number" max={250} optional defaultValue={visit.evidence_reference} />
             </WorkForm>}
           </div>
         </details>)}
@@ -366,22 +365,23 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
       {!rows.receipts.length ? <EmptyState title="No receipts approved" /> : <div className="stack">
         {rows.receipts.map(receipt => {
           const load = loadById.get(receipt.load_id);
+          const receiptNumber = goodsReceiptNumber(receipt);
           return <details key={receipt.id}>
             <summary>{displayLine(load?.material || "Approved receipt", load?.supplier_name, amount(receipt.accepted_quantity, load?.unit) + " accepted")}</summary>
-            <DetailList label={"Approved receipt " + receipt.reference} items={[
+            <DetailList label={"Approved receipt for " + (load?.material || "delivery")} items={[
               { label: "Delivered or completed", value: amount(receipt.delivered_quantity, load?.unit) },
               { label: "Accepted", value: amount(receipt.accepted_quantity, load?.unit) },
               { label: "Rejected", value: amount(receipt.rejected_quantity, load?.unit) },
               { label: "Shortage", value: amount(receipt.shortage_quantity, load?.unit) },
               { label: "Damage or quality issue", value: receipt.damage || "—" },
               { label: "Exception reason", value: receipt.exception_note || "—" },
-              { label: "Evidence reference", value: receipt.evidence_reference || "—" },
+              { label: "Delivery note or ticket number", value: receipt.evidence_reference || "—" },
               { label: "Approved by", value: author(receipt.approved_by) },
               { label: "Approved at", value: dateAndTime(receipt.approved_at) },
-              { label: "Gate visit", value: visitById.get(receipt.visit_id)?.reference },
+              { label: "Vehicle registration", value: visitById.get(receipt.visit_id)?.vehicle_plate },
               { label: "Schedule reference", value: load?.reference },
-              { label: "Order reference", value: load?.order_reference },
-              { label: "Receipt reference", value: receipt.reference },
+              { label: "Purchase order number", value: load?.order_reference },
+              ...(receiptNumber ? [{ label: "Goods receipt number", value: receiptNumber }] : []),
             ]} />
           </details>;
         })}

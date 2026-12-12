@@ -121,11 +121,16 @@ function assetDescription(option: string) {
 
 export function workDraftOptionLabel(input: WorkField, option: string, snapshot: ReviewWorkSnapshot) {
   if (input.source === "assets") {
+    const [reference] = option.split(" · ");
+    const saved = snapshot.find(row => row.id === reference && row.mode === "hire-draft");
+    if (saved) return [saved.values.equipment, saved.values.supplier, saved.values.start, saved.values.supplierRef].filter(Boolean).join(" · ");
     const description = assetDescription(option);
-    return description ? `${description} · ${option.split(" · ")[0]}` : option;
+    return description ? `${description} · ${reference}` : option;
   }
   if (input.source === "orders") {
     const description = orderDescription(option, snapshot);
+    const saved = snapshot.find(row => row.id === option && row.mode === "order-draft");
+    if (saved) return [description, saved.values.spec, `${saved.values.quantity} ${saved.values.unit.toLowerCase()}`, saved.values.expected].filter(Boolean).join(" · ");
     return description ? `${description} · ${option}` : option;
   }
   if (input.source === "invoices") {
@@ -144,6 +149,18 @@ export function workRecordDescription(record: ReviewWorkRecord, snapshot: Review
   if (mode === "offhire-draft") parts.unshift(assetDescription(values.asset));
   if (mode === "exception-draft") parts.unshift(values.category);
   return parts.filter(Boolean).join(" · ");
+}
+
+function workFields(definition: DraftDefinition, values: WorkDraftValues, snapshot: ReviewWorkSnapshot) {
+  return definition.fields.flatMap(input => {
+    const value = values[input.key];
+    if (!value) return [];
+    if (input.key === "reference" && definition.role === "site") {
+      const source = snapshot.find(row => row.id === value && row.role === "procurement");
+      if (source) return [["Related record", workRecordDescription(source, snapshot)]];
+    }
+    return [[input.label, workDraftOptionLabel(input, value, snapshot)]];
+  });
 }
 
 function validDate(value: string) {
@@ -237,7 +254,7 @@ export function prepareWorkDraft(role: WorkDraftRole, mode: AskWorkDraftMode, da
   }
 
   const table = { title: definition.title, columns: ["Field", "Review value"],
-    rows: [...definition.fields.flatMap(input => values[input.key] ? [[input.label, values[input.key]]] : []), ...extra] };
+    rows: [...workFields(definition, values, snapshot), ...extra] };
   return { ok: true, values, table };
 }
 
@@ -252,21 +269,19 @@ export function confirmWorkDraft(role: WorkDraftRole, mode: AskWorkDraftMode, re
     if (previous.role !== role || previous.mode !== mode || !matches) {
       return { ok: false, error: "This confirmation was already used. Start a new action." };
     }
-    return { ok: true, record: previous, table: workRecordTable(previous) };
+    return { ok: true, record: previous, table: workRecordTable(previous, snapshot) };
   }
   const verified = prepareWorkDraft(role, mode, data, snapshot);
   if (!verified.ok) return verified;
   const definition = workDraftDefinitions[mode];
   const record = { id: definition.prefix + "-" + String(snapshot.length + 1).padStart(3, "0"), mode, role, requestId, date: reviewDate, values: verified.values };
   save([...snapshot, record]);
-  return { ok: true, record, table: { ...verified.table, title: definition.record, rows: [["Record reference", record.id], ...verified.table.rows] } };
+  return { ok: true, record, table: { ...verified.table, title: definition.record } };
 }
 
-export function workRecordTable(record: ReviewWorkRecord): AskTable {
+export function workRecordTable(record: ReviewWorkRecord, snapshot: ReviewWorkSnapshot): AskTable {
   const definition = workDraftDefinitions[record.mode];
-  return { title: definition.record, columns: ["Field", "Recorded value"], rows: [
-    ["Record reference", record.id], ...definition.fields.flatMap(input => record.values[input.key] ? [[input.label, record.values[input.key]]] : []),
-  ] };
+  return { title: definition.record, columns: ["Field", "Recorded value"], rows: workFields(definition, record.values, snapshot) };
 }
 
 export function readConfirmedWork(role: ReviewRole) {
@@ -276,7 +291,8 @@ export function readConfirmedWork(role: ReviewRole) {
   const procurementVisible = role === "procurement";
   const gateVisits = collectionsVisible ? getReviewGateVisits() : [];
   return {
-    orders: snapshot.filter(row => procurementVisible && row.mode === "order-draft").map(row => ({ id: row.id, quantity: row.values.quantity + " " + row.values.unit })),
+    orders: snapshot.filter(row => procurementVisible && row.mode === "order-draft")
+      .map(row => ({ id: row.id, material: row.values.material, quantity: row.values.quantity + " " + row.values.unit })),
     schedules: snapshot.filter(row => procurementVisible && row.mode === "schedule-draft").map(row => {
       const order = snapshot.find(item => item.id === row.values.order && item.mode === "order-draft");
       return [row.id, row.values.order, row.values.expected, row.values.quantity + " " + (order?.values.unit ?? "Tonnes")];

@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/saas/access";
@@ -43,6 +44,9 @@ function buildPayload(operation: Operation, formData: FormData) {
     } else {
       payload[field] = trimmed;
     }
+  }
+  if (operation === "record_receipt" && !payload.reference) {
+    payload.reference = "FG-GR-" + randomUUID().toUpperCase();
   }
   return payload;
 }

@@ -20,14 +20,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pro
       loadsByVisit.set(link.visit_id, batch);
     }
     return recordCsv("gate-visit-history", [
-      "Visit", "Arrival type", "Registration", "Registration source", "Direction", "Purpose", "Vehicle", "Order references",
+      "Arrival type", "Registration", "Registration source", "Direction", "Purpose", "Vehicle", "Order references",
       "Load references", "Expected dates", "Actual supplier", "Actual driver", "Observed quantity", "Unit", "Entry gate",
       "Arrived at ISO UTC", "Departure at ISO UTC", "Exit gate", "Turnaround minutes", "Arrival notes", "Departure notes",
-      "Evidence reference", "Arrival evidence", "Arrival evidence exception", "Departure evidence", "Departure evidence exception", "Approved destination", "Published instructions", "Site contact", "Routing published at ISO UTC",
+      "Delivery note or ticket number", "Arrival evidence", "Arrival evidence exception", "Departure evidence", "Departure evidence exception", "Approved destination", "Published instructions", "Site contact", "Routing published at ISO UTC",
     ], visits.sort((a, b) => b.arrived_at.localeCompare(a.arrived_at)).map(visit => {
       const batch = loadsByVisit.get(visit.id) ?? [];
       return [
-        visit.reference, visit.load_id ? "Scheduled" : "Unexpected", visit.vehicle_plate, visit.registration_source, visit.direction,
+        visit.load_id ? "Scheduled" : "Unexpected", visit.vehicle_plate, visit.registration_source, visit.direction,
         gatePurposeLabel(visit.purpose), visit.vehicle_description, batch.map(load => load.order_reference).join(" / "),
         batch.map(load => load.reference).join(" / "), [...new Set(batch.map(load => load.scheduled_date))].sort().join(" / "),
         visit.loaded_supplier, visit.driver_name, visit.observed_quantity, visit.observed_unit, visit.gate, visit.arrived_at, visit.departed_at, visit.departure_gate,

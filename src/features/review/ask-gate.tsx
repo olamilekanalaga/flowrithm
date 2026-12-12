@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { allocationGroups, getAllocationRoutes, parseAllocationQuantity, type AllocationReviewState } from "./bulk-allocation-data";
 import { type AskGateDraftDetails, type PlannedLoad } from "./ask-engine";
-import { isEquipmentActivity, recordReviewGateArrival, reviewGateActivities, reviewGateClock,
+import { isEquipmentActivity, recordReviewGateArrival, reviewGateActivities, reviewGateClock, timeOfGateVisit,
   useReviewGateVisits, type ReviewGateActivity } from "./manual-gate-data";
 import { ReviewGateDepartureForm } from "./review-gate-departure";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
@@ -22,10 +22,11 @@ export function getAskGateLoads(state: AllocationReviewState): PlannedLoad[] {
 }
 
 type Photos = ReturnType<typeof usePhotoAttachments>;
+type OnGateSaved = (text: string, visit: { reference: string; registration: string }) => void;
 
 export function AskGateDraft(props: {
   draft: AskGateDraftDetails; loads: PlannedLoad[]; photos: Photos; actor: string;
-  onSaved: (text: string) => void; onCancel: () => void;
+  onSaved: OnGateSaved; onCancel: () => void;
 }) {
   return props.draft.mode === "departure"
     ? <AskGateDeparture draft={props.draft} actor={props.actor} onSaved={props.onSaved} onCancel={props.onCancel} />
@@ -33,7 +34,7 @@ export function AskGateDraft(props: {
 }
 
 function AskGateDeparture({ draft, actor, onSaved, onCancel }: {
-  draft: AskGateDraftDetails; actor: string; onSaved: (text: string) => void; onCancel: () => void;
+  draft: AskGateDraftDetails; actor: string; onSaved: OnGateSaved; onCancel: () => void;
 }) {
   const visits = useReviewGateVisits().filter(visit => !visit.departedAt);
   const [selected, setSelected] = useState(draft.reference ?? "");
@@ -43,13 +44,14 @@ function AskGateDeparture({ draft, actor, onSaved, onCancel }: {
     <ReviewFactTable label="Departure selection" rows={[{ label: "Open vehicle visit", value:
       <select aria-label="Open vehicle visit" value={selected} onChange={event => setSelected(event.currentTarget.value)}>
         <option value="">Choose vehicle</option>
-        {visits.map(row => <option key={row.id} value={row.id}>{row.plate} · {row.purpose} ({row.reference})</option>)}
+        {visits.map(row => <option key={row.id} value={row.id}>{row.plate} · {row.purpose} · {timeOfGateVisit(row.arrivedAt)}</option>)}
       </select>,
     }]} />
     {visit ? <ReviewGateDepartureForm key={visit.id} visit={visit} actor={actor} onCancel={onCancel}
       onSaved={saved => onSaved(saved.departureException
-        ? "Departure recorded with an evidence exception for " + saved.reference + "."
-        : "Departure recorded for " + saved.reference + ".")} />
+        ? "Departure recorded with an evidence exception for " + saved.plate + "."
+        : "Departure recorded for " + saved.plate + ".",
+      { reference: saved.reference, registration: saved.plate })} />
       : <button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button>}
   </section>;
 }
@@ -60,7 +62,7 @@ function loadActivity(load: PlannedLoad | undefined): ReviewGateActivity {
 
 function AskGateArrival({ draft, loads, photos, actor, onSaved, onCancel }: {
   draft: AskGateDraftDetails; loads: PlannedLoad[]; photos: Photos; actor: string;
-  onSaved: (text: string) => void; onCancel: () => void;
+  onSaved: OnGateSaved; onCancel: () => void;
 }) {
   const [selected, setSelected] = useState(draft.reference ?? "");
   const initialLoad = loads.find(load => load.id === draft.reference);
@@ -115,8 +117,9 @@ function AskGateArrival({ draft, loads, photos, actor, onSaved, onCancel }: {
     if (!result.ok) { submitted.current = false; setError(result.error); return; }
     photos.reset();
     equipmentPhotos.reset();
-    onSaved(exception ? "Arrival recorded as an evidence exception for " + result.visit.reference + "."
-        : "Arrival and photo evidence recorded for " + result.visit.reference + " in this review session.");
+    onSaved(exception ? "Arrival recorded as an evidence exception for " + result.visit.plate + "."
+      : "Arrival and photo evidence recorded for " + result.visit.plate + " in this review session.",
+    { reference: result.visit.reference, registration: result.visit.plate });
   }
 
   return <form className={styles.draft} onSubmit={submit}>

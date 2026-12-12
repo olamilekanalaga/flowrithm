@@ -39,12 +39,15 @@ try {
   await latest().getByRole("region", { name: "Arrival photo evidence" }).locator("input[type=file]").last().setInputFiles(image);
   await expect(latest().getByRole("button", { name: "Confirm arrival" })).toBeEnabled();
   await latest().getByRole("button", { name: "Confirm arrival" }).click();
-  await expect(latest()).toContainText("Arrival and photo evidence recorded");
+  await expect(latest()).toContainText("Arrival and photo evidence recorded for ZZ26 AAA");
+  await expect(latest()).not.toContainText(/\bG-\d+\b/);
+  await expect(latest().getByRole("link", { name: /ZZ26 AAA/ })).toHaveAttribute("href", /view=work#G-/);
   await ask("Find Gate history for ZZ26AAA today");
   await expect(latest().getByRole("table", { name: "Gate visit history" })).toContainText("ZZ26 AAA");
   await expect(latest().getByRole("link", { name: /ZZ26 AAA/ })).toHaveAttribute("href", /view=work#G-/);
   await ask("Show Gate history for vehicles departed on 13 December 2026");
-  await expect(latest().getByRole("table", { name: "Gate visit history" })).toContainText("G-0455");
+  await expect(latest().getByRole("table", { name: "Gate visit history" })).toContainText("AB26 FGH");
+  await expect(latest()).not.toContainText(/\bG-\d+\b/);
   await expect(latest().getByRole("heading", { name: "Review departure" })).toHaveCount(0);
 
   await ask("Record equipment collection EL-120 for vehicle YY26 TOP");

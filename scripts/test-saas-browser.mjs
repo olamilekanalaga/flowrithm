@@ -283,6 +283,7 @@ try {
   const arrival = panel(employee, "Arrival details");
   await arrival.locator('input[name="vehicle_plate"]').fill("AB12 CDE");
   await arrival.locator('input[name="observed_quantity"]').fill("18");
+  await arrival.getByLabel("Delivery note or ticket number").fill("WB-8791");
   await arrival.locator('input[name="gate"]').fill("Gate 1");
   await expect(arrival.getByRole("button", { name: "Record arrival", exact: true })).toBeDisabled();
   const fictionalPhoto = {
@@ -316,12 +317,18 @@ try {
   await employee.goto(base + "/app");
   const receiving = panel(employee, "Receipt approvals").locator("details").filter({ hasText: "LOAD-1042A" });
   await receiving.locator("summary").click();
-  await receiving.locator('input[name="reference"]').fill("GR-1042");
+  await expect(receiving.getByText("PO-1042", { exact: true })).toBeVisible();
+  await expect(receiving.getByLabel("Delivery note or ticket number")).toHaveValue("WB-8791");
+  await expect(receiving.locator('input[name="reference"]')).toHaveCount(0);
   await receiving.locator('input[name="delivered_quantity"]').fill("18");
   await receiving.locator('input[name="accepted_quantity"]').fill("18");
   await receiving.locator('input[name="rejected_quantity"]').fill("0");
   await receiving.locator('textarea[name="exception_note"]').fill("Short by 2 tonnes on delivery ticket.");
   await submit(employee, receiving, "Approve receipt", "record_receipt");
+  const approvedReceipt = panel(employee, "Approved receipts").locator("details").filter({ hasText: "MOT Type 1" });
+  await approvedReceipt.locator("summary").click();
+  await expect(approvedReceipt).toContainText("WB-8791");
+  await expect(approvedReceipt).not.toContainText("FG-GR-");
   if (capture) await employee.screenshot({ path: capture + "/mobile-receiving.png", fullPage: true });
 
   await changeRole("finance", "Finance");
@@ -338,6 +345,9 @@ try {
   await employee.goto(base + projectPath + "/reconciliation");
   const matchingInvoice = panel(employee, "MOT Type 1");
   await expect(matchingInvoice).toContainText("INV-1042");
+  await expect(matchingInvoice).toContainText("PO-1042");
+  await expect(matchingInvoice).toContainText("WB-8791");
+  await expect(matchingInvoice).not.toContainText("FG-GR-");
   await expect(matchingInvoice).toContainText("£50.00");
   if (capture) await employee.screenshot({ path: capture + "/mobile-reconciliation.png", fullPage: true });
   console.log("PASS date-only scheduling, routing by Space, live Gate refresh, arrival, photo upload, visitor attendance, partial receipt and £50 invoice discrepancy");

@@ -47,7 +47,7 @@ export function DocumentForm({ action, receipts, assets, repairs }: {
             onChange={event => update(line.id, { receipt: event.currentTarget.value, asset: "", repair: "" })} required>
             <option value="">Select receipt</option>
             {eligible(line.receipt).map(receipt => <option value={receipt.id} key={receipt.id}>
-              {receipt.material ?? orderActivityLabels[receipt.activity_type as OrderActivityType] ?? "Ordered item"} · {receipt.supplier} · {receipt.receipt_reference} · {receipt.order_reference}
+              {receipt.material ?? orderActivityLabels[receipt.activity_type as OrderActivityType] ?? "Ordered item"} · {receipt.supplier} · {receipt.receiptLabel ?? "Approved receipt"} · {receipt.order_reference}
             </option>)}
           </select></Field>
           <Field label="Invoiced quantity"><input name="quantity" type="number" min="0.001" max="9999999.999" step="0.001"
@@ -57,7 +57,7 @@ export function DocumentForm({ action, receipts, assets, repairs }: {
           <Field label="Equipment asset (optional)"><select name="asset" value={line.asset}
             onChange={event => update(line.id, { asset: event.currentTarget.value, repair: "" })}>
             <option value="">Select asset</option>
-            {assets.map(asset => <option key={asset.id} value={asset.id}>{asset.equipment_name} · {asset.reference}</option>)}
+            {assets.map(asset => <option key={asset.id} value={asset.id}>{[asset.equipment_name, asset.fleet_number || asset.serial_number || asset.reference].filter(Boolean).join(" · ")}</option>)}
           </select></Field>
           {repairOptions.length ? <Field label="Repair event (optional)"><select name="repair" value={line.repair}
             onChange={event => update(line.id, { repair: event.currentTarget.value })}>

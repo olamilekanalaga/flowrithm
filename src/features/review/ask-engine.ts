@@ -4,6 +4,7 @@ import type { ReviewGateActivity } from "./manual-gate-data";
 import type { ReviewVisitorSummary } from "./review-visitor-data";
 import type { VisitorDraft } from "./review-visitors";
 import { reviewHref } from "./review-navigation.ts";
+import { isGeneratedReviewReference } from "./review-reference.ts";
 
 import type { readConfirmedWork } from "./ask-work-data";
 
@@ -229,10 +230,10 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
       (!reference || row.id === reference || row.order === reference)
       && (!material || row.material.toLowerCase().includes(material))
       && (!supplier || row.supplier.toLowerCase().includes(supplier)));
-    const sourceLabels = Object.fromEntries(match.flatMap(row => [[row.id, row.material + " · " + row.supplier], [row.order, row.material + " · " + row.supplier]]));
+    const sourceLabels = Object.fromEntries(match.map(row => [row.order, row.material + " · " + row.supplier]));
     if (intent === "arrival") {
       if (match.length === 1 && (reference || material || supplier)) return {
-        text: "Review the arrival details and attach evidence.", draft: { mode: "arrival", reference: match[0].id, plate, material: cargo }, sources: [match[0].id, match[0].order], sourceLabels,
+        text: "Review the arrival details and attach evidence.", draft: { mode: "arrival", reference: match[0].id, plate, material: cargo }, sources: [match[0].order], sourceLabels,
       };
       if (match.length === 0) return {
         text: "No approved load matches. Confirm the material and registration, then attach a vehicle photo for an unexpected arrival.",
@@ -248,7 +249,7 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
     if (intent === "directions") return {
       text: reference ? "These are the approved directions for matching loads." : "Choose the correct load before directing the vehicle.",
       tables: [datum("Approved routing", ["Material", "Unloading location", "Instructions for traffic marshal", "Order"],
-        match.map(row => [row.material, row.location, row.directions, row.order]))], sources: match.map(row => row.id), sourceLabels,
+        match.map(row => [row.material, row.location, row.directions, row.order]))], sources: [...new Set(match.map(row => row.order))], sourceLabels,
     };
     const next = /\bnext\b/.test(value);
     const timed = match.filter(row => /^\d{2}:\d{2}$/.test(row.time)).sort((a, b) => a.time.localeCompare(b.time));
@@ -258,7 +259,7 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
         : "The matching loads are shown below. A scheduled time is missing, so the next load cannot be confirmed."
         : "Approved loads expected on " + reviewDay + ".",
       tables: [datum("Expected loads", ["Material", "Supplier", "Unloading location", "Expected date", "Order"],
-        rows.map(row => [row.material, row.supplier, row.location, reviewDay, row.order]))], sources: rows.map(row => row.id), sourceLabels,
+        rows.map(row => [row.material, row.supplier, row.location, reviewDay, row.order]))], sources: [...new Set(rows.map(row => row.order))], sourceLabels,
     };
   }
   if (intent === "unexpected") {
@@ -279,14 +280,14 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
       if (matching.length === 1) return { text: "Review the departure details before saving the review record.",
         draft: { mode: "departure", reference: matching[0].id, plate: matching[0].plate }, sources: [matching[0].id], sourceLabels: { [matching[0].id]: matching[0].purpose + " · " + matching[0].plate } };
       return matching.length ? { text: "Which vehicle is leaving?", action: "chooseDeparture",
-        choices: matching.map(visit => ({ id: visit.id, label: visit.plate, detail: visit.purpose + " · " + visit.reference })) }
+        choices: matching.map(visit => ({ id: visit.id, label: visit.plate, detail: visit.purpose + " · " + visit.arrival })) }
         : { text: "There is no matching open vehicle visit in this project’s review records." };
     }
     if (intent === "gate-history") return answerGateHistory(value, [...visits.values()]);
     if (intent === "gate-exceptions") return answerGateExceptions([...visits.values()]);
     return { text: open.length === 1 ? "1 vehicle is currently on site." : open.length + " vehicles are currently on site.",
-      tables: open.length ? [datum("Vehicles on site", ["Registration", "Purpose", "Arrival", "Visit reference"],
-        open.map(visit => [visit.plate, visit.purpose, visit.arrival, visit.reference]))] : undefined,
+      tables: open.length ? [datum("Vehicles on site", ["Registration", "Purpose", "Arrival"],
+        open.map(visit => [visit.plate, visit.purpose, visit.arrival]))] : undefined,
       sources: open.map(visit => visit.reference),
       sourceLabels: Object.fromEntries(open.map(visit => [visit.reference, visit.purpose + " · " + visit.plate])) };
   }
@@ -350,7 +351,7 @@ export function answerAsk(
   if (intent === "site-exceptions") {
     const rows = read.work?.exceptions ?? [];
     return { text: rows.length ? "Here are the operational exceptions recorded in this workspace." : "No operational exception records have been confirmed in this workspace.",
-      tables: rows.length ? [datum("Operational exceptions", ["Exception", "Source record", "Type", "Observed issue"], rows)] : undefined,
+      tables: rows.length ? [datum("Operational exceptions", ["Type", "Observed issue", "Source record"], rows.map(([, source, type, detail]) => [type, detail, isGeneratedReviewReference(source) ? "View record" : source]))] : undefined,
       sources: rows.map(row => row[0]) };
   }
   if (role === "site" && intent === "onsite") {
@@ -367,7 +368,7 @@ export function answerAsk(
         : "Scheduled work and destination assignments for " + reviewDay + ".",
       tables: [datum("Site programme", ["Activity", "Scheduled", "Assigned location", "Order"],
         programme.map(row => [row.activity, row.quantity, row.location, row.order])),
-        ...(role === "procurement" && read.work?.schedules.length ? [datum("Confirmed delivery schedules", ["Schedule", "Order", "Expected date", "Quantity"], read.work.schedules)] : [])],
+        ...(role === "procurement" && read.work?.schedules.length ? [datum("Confirmed delivery schedules", ["Order", "Expected date", "Quantity"], read.work.schedules.map(([, order, date, quantity]) => [read.work?.orders.find(row => row.id === order)?.material ?? (isGeneratedReviewReference(order) ? "Purchase order" : order), date, quantity]))] : [])],
       sources: [...programme.map(row => row.order), ...(role === "procurement" ? read.work?.schedules.map(row => row[0]) ?? [] : [])],
       sourceLabels: Object.fromEntries(programme.map(row => [row.order, row.activity])),
     };
@@ -390,13 +391,16 @@ export function answerAsk(
     if (!orders.length) return { text: "No authorised purchase order matched that reference." };
     return { text: "Outstanding quantities are available for orders with approved receipts. Orders awaiting a receipt review remain unconfirmed.",
       tables: [datum("Order fulfilment", ["Order", "Ordered", "Received", "Outstanding"],
-        orders.map(row => row.slice(0, 4)))],
+        orders.map(([order, ...balance]) => [
+          read.work?.orders.find(row => row.id === order)?.material ?? (isGeneratedReviewReference(order) ? "Purchase order" : order),
+          ...balance.slice(0, 3),
+        ]))],
       sources: [...new Set(orders.flatMap(row => row[4] === "—" ? [row[0]] : [row[0], row[4]]))] };
   }
   if (intent === "supplier-late") {
     if (read.work?.collections.length) return {
       text: "These collection timings compare the recorded supplier window with Gate OUT. Check the source records to investigate delays.",
-      tables: [datum("Supplier collection performance", ["Supplier", "Asset", "Gate record", "Date", "Window ends", "Gate OUT", "Variance"], read.work.collections)],
+      tables: [datum("Supplier collection performance", ["Supplier", "Asset", "Date", "Window ends", "Gate OUT", "Variance"], read.work.collections.map(([supplier, asset, , date, window, departure, variance]) => [supplier, asset, date, window, departure, variance]))],
       sources: read.work.collections.map(row => row[2]),
     };
     return { text: role === "company" ? "Alderbank Works has one recorded late collection. Supplier timing is unrecorded for Capstone Vistry."
@@ -423,7 +427,7 @@ export function answerAsk(
   if (intent === "hire-cost") {
     return { text: "Hire status and physical status can differ. Charges cannot be calculated without the applicable hire terms.",
       tables: [datum("Hire and physical status", ["Asset", "Hire status", "Physical status", "Note", "Hire reference"], read.hire()),
-        ...(read.work?.hires.length ? [datum("Hire agreements recorded in review", ["Hire record", "Equipment", "Start", "Agreed rate", "Status"], read.work.hires)] : [])],
+        ...(read.work?.hires.length ? [datum("Hire agreements recorded in review", ["Equipment", "Start", "Agreed rate", "Status"], read.work.hires.map(row => row.slice(1)))] : [])],
       sources: ["H-014", "PL-014", "CP-011", ...(read.work?.hires.map(row => row[0]) ?? [])] };
   }
   if (intent === "repair-cost") {

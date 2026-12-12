@@ -45,10 +45,10 @@ values
 select set_config('request.jwt.claim.sub','',true);
 select set_config('flowgrithm.gate_evidence_reason','',true);
 insert into public.op_receipts(id,project_id,order_id,item_id,load_id,visit_id,reference,scheduled_quantity,delivered_quantity,
- accepted_quantity,rejected_quantity,exception_note)
+ accepted_quantity,rejected_quantity,exception_note,evidence_reference)
 values
- ('fd000000-0000-4000-8000-000000000008','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000002','fd000000-0000-4000-8000-000000000003','fd000000-0000-4000-8000-000000000004','fd000000-0000-4000-8000-000000000006','GR-0291',20,18,18,0,'Two tonnes short'),
- ('fd000000-0000-4000-8000-000000000009','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000002','fd000000-0000-4000-8000-000000000003','fd000000-0000-4000-8000-000000000005','fd000000-0000-4000-8000-000000000007','GR-0292',5,5,5,0,'');
+ ('fd000000-0000-4000-8000-000000000008','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000002','fd000000-0000-4000-8000-000000000003','fd000000-0000-4000-8000-000000000004','fd000000-0000-4000-8000-000000000006','GR-0291',20,18,18,0,'Two tonnes short','DN-4826'),
+ ('fd000000-0000-4000-8000-000000000009','fc000000-0000-4000-8000-000000000001','fd000000-0000-4000-8000-000000000002','fd000000-0000-4000-8000-000000000003','fd000000-0000-4000-8000-000000000005','fd000000-0000-4000-8000-000000000007','GR-0292',5,5,5,0,'','DN-4827');
 
 insert into public.op_equipment_assets(id,project_id,reference,equipment_name,hired,order_id)
 values ('fd000000-0000-4000-8000-000000000011','fc000000-0000-4000-8000-000000000001','PL-002','Roller',true,'fd000000-0000-4000-8000-000000000002');
@@ -75,6 +75,16 @@ begin
   doc := public.record_invoice_document(target,key,'Combined-100',current_date-2,lines);
   assert doc = public.record_invoice_document(target,key,'Combined-100',current_date-2,lines), 'document retry idempotency';
   assert (select count(*) from public.finance_document_lines(target,doc)) = 2, 'both receipt lines grouped';
+  assert (
+    select supplier_invoice.reference='COMBINED-100' and invoice.reference<>supplier_invoice.reference
+      and receipt.evidence_reference='DN-4826' and purchase_order.reference='PO-1042'
+    from public.op_invoice_document_lines line
+    join public.op_invoice_documents supplier_invoice on (supplier_invoice.project_id,supplier_invoice.id)=(line.project_id,line.document_id)
+    join public.op_invoices invoice on (invoice.project_id,invoice.id)=(line.project_id,line.invoice_id)
+    join public.op_receipts receipt on (receipt.project_id,receipt.id)=(invoice.project_id,invoice.receipt_id)
+    join public.op_orders purchase_order on (purchase_order.project_id,purchase_order.id)=(receipt.project_id,receipt.order_id)
+    where line.project_id=target and line.document_id=doc and line.line_number=1
+  ), 'the supplier invoice, supplier delivery note and purchase order are distinct source references';
   assert (select count(*) from public.finance_legacy_invoice_balances(target)) = 0, 'document lines not duplicated in legacy balance list';
   assert (select count(*) from public.finance_invoice_source_receipts(target)) = 0, 'invoiced receipts removed from source queue';
   assert (select asset_reference from public.finance_document_lines(target,doc) where line_number = 2) = 'PL-002', 'asset source trace';

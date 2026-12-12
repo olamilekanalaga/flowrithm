@@ -98,10 +98,10 @@ export function answerGateHistory(prompt: string, visits: AskVisit[]): AskReply 
       : matches.length + (matches.length === 1 ? " Gate visit matches your request." : " Gate visits match your request."),
     range: period.label || undefined,
     tables: [{
-      title: "Gate visit history", columns: ["Registration", "Activity", "Entry gate", "Arrival", "Exit gate", "Departure", "Turnaround", "Evidence", "Visit reference"],
+      title: "Gate visit history", columns: ["Registration", "Activity", "Entry gate", "Arrival", "Exit gate", "Departure", "Turnaround", "Evidence"],
       rows: rows.map(visit => [visit.plate, visit.purpose, visit.gate || "—",
         eventLabel(visit.arrivedAt, visit.arrival, visit.date), visit.exitGate || "—",
-        eventLabel(visit.departedAt, visit.departure, visit.date), turnaround(visit), evidenceLabel(visit), visit.reference]),
+        eventLabel(visit.departedAt, visit.departure, visit.date), turnaround(visit), evidenceLabel(visit)]),
     }],
     sourceLinks: rows.map(recordLink),
   };
@@ -114,9 +114,9 @@ export function answerGateExceptions(visits: AskVisit[]): AskReply {
   return {
     text: "These Gate visits have an evidence exception.",
     tables: [{
-      title: "Gate evidence exceptions", columns: ["Registration", "Activity", "Arrival evidence exception", "Departure evidence exception", "Visit reference"],
+      title: "Gate evidence exceptions", columns: ["Registration", "Activity", "Arrival evidence exception", "Departure evidence exception"],
       rows: rows.map(visit => [visit.plate, visit.purpose,
-        redactAiCredentials(visit.exception ?? "—"), redactAiCredentials(visit.departureException ?? "—"), visit.reference]),
+        redactAiCredentials(visit.exception ?? "—"), redactAiCredentials(visit.departureException ?? "—")]),
     }],
     sourceLinks: rows.map(recordLink),
   };
@@ -162,8 +162,8 @@ export function answerOperationalEquipment(prompt: string, visits: AskVisit[], g
   return {
     text: "Equipment status comes from the recorded arrival, collection and departure.",
     range: period.label || undefined,
-    tables: [{ title: "Equipment activity", columns: ["Equipment", "Physical status", "Collection status", "Equipment ID", "Gate visit"],
-      rows: rows.map(row => [row.label, row.physical, row.collection, row.id, row.reference ?? "—"]) }],
+    tables: [{ title: "Equipment activity", columns: ["Equipment", "Physical status", "Collection status", "Equipment ID"],
+      rows: rows.map(row => [row.label, row.physical, row.collection, row.id]) }],
     ...(gate ? { sourceLinks: relevant.filter(visit => rows.some(row => row.reference === visit.reference)).map(recordLink) }
       : { sources: rows.map(row => row.id), sourceLabels: Object.fromEntries(rows.map(row => [row.id, row.label])) }),
   };

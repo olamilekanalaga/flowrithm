@@ -62,8 +62,8 @@ export default async function BulkAllocationPage({ params, searchParams }: {
     <Card title="Gate observations">
       {!workspace.observations.length ? <EmptyState title="No allocation observations recorded" /> : <div className="stack">
         {workspace.observations.map(event => <details key={event.id}>
-          <summary>{event.visit_reference} · {allocationResult[event.result] ?? event.result}</summary>
-          <DetailList label={event.visit_reference + " gate observation"} items={[
+          <summary>{[event.actual_location || event.planned_location, allocationResult[event.result] ?? event.result].filter(Boolean).join(" · ")}</summary>
+          <DetailList label="Gate observation" items={[
             { label: "Actual quantity", value: event.observed_quantity === null ? "—" : `${event.observed_quantity} ${event.observed_unit}` },
             { label: "Approved location", value: event.planned_location },
             { label: "Actual location", value: event.actual_location },

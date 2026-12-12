@@ -43,13 +43,18 @@ export function AskWorkDraft({ mode, role, requestId, prompt, onStage, onCancel 
   const [preview, setPreview] = useState<{ table: AskTable; values: WorkDraftValues } | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [edit, setEdit] = useState<WorkDraftValues>({});
-  const refMatch = prompt.match(/\b(?:po-r|sched-r|hire-r|po|inv|pl|cp|g|ar)-\d+\b/i)?.[0]?.toUpperCase();
+  const [relatedRecord, setRelatedRecord] = useState<string>();
+  const refMatch = prompt.match(/\b(?:po-r|sched-r|hire-r|off-r|po|inv|pl|cp|g|ar)-\d+\b/i)?.[0]?.toUpperCase();
+  const relatedOptions = mode === "exception-draft" ? workRecordsForRole(records, "procurement") : [];
+  const matchedRecord = relatedOptions.find(record => record.id === refMatch);
+  const selectedRecord = relatedRecord ?? matchedRecord?.id ?? "";
   const hints = explicitHints(prompt, mode);
 
   function makePreview(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const values = Object.fromEntries(definition.fields.map(row => [row.key, String(data.get(row.key) ?? "")]));
+    if (mode === "exception-draft" && selectedRecord) values.reference = selectedRecord;
     const result = prepareWorkDraft(role, mode, values);
     setEdit(values);
     if (!result.ok) {
@@ -92,10 +97,17 @@ export function AskWorkDraft({ mode, role, requestId, prompt, onStage, onCancel 
     {error && <p className={styles.error} role="alert">{error}</p>}
     <ReviewFactTable label={definition.title + " fields"} rows={[
       ...(mode === "payment-draft" ? [{ label: "Payment requirement", value: "Verified matching balance" }] : []),
+      ...(relatedOptions.length ? [{ label: "Saved review record", value: <select aria-label="Saved review record" value={selectedRecord}
+        onChange={event => setRelatedRecord(event.target.value)}>
+        <option value="">Enter a reference instead</option>
+        {relatedOptions.map(record => <option key={record.id} value={record.id}>{workRecordDescription(record, records)}</option>)}
+      </select> }] : []),
       ...definition.fields.map(input => {
         const allowed = workDraftOptions(input, records);
         const reference = allowed?.find(option => option === refMatch || option.startsWith(refMatch + " · ")) ?? "";
-        const initial = edit[input.key] ?? hints[input.key] ?? (input.key === "reference" ? refMatch ?? "" : reference);
+        const manualReference = input.key === "reference" && mode === "exception-draft";
+        const remembered = edit[input.key] ?? hints[input.key] ?? (manualReference ? refMatch ?? "" : reference);
+        const initial = manualReference && relatedOptions.some(record => record.id === remembered) ? "" : remembered;
         const inputId = formId + "-" + input.key;
         return { label: input.label, value: <>
           <label className="sr-only" htmlFor={inputId}>{input.label}</label>
@@ -103,7 +115,7 @@ export function AskWorkDraft({ mode, role, requestId, prompt, onStage, onCancel 
             <option value="">Select an option</option>
             {allowed.map(option => <option key={option} value={option}>{workDraftOptionLabel(input, option, records)}</option>)}
           </select> : <input id={inputId} name={input.key} type={input.type ?? "text"} min={input.min} step={input.step}
-            maxLength={150} required={!input.optional} defaultValue={initial} />}
+            maxLength={150} required={!input.optional} disabled={manualReference && Boolean(selectedRecord)} defaultValue={initial} />}
         </> };
       }),
       { label: "Actions", value: <div className={styles.buttons}>
@@ -125,10 +137,10 @@ export function ReviewConfirmedWork({ role }: { role: WorkDraftRole }) {
     </Card>}
     {!!work.length && <Card title="Confirmed review records">
       <ReviewMatrix label="Confirmed review records" columns={["Record", "Details"]} rows={work.map(record => {
-        const summary = workRecordTable(record);
+        const summary = workRecordTable(record, snapshot);
         const description = workRecordDescription(record, snapshot);
         return [<span key={record.id} id={record.id}>{description}</span>, <details key={record.id + "-details"}>
-          <summary aria-label={`View ${description} (${record.id})`}>View record</summary>
+          <summary aria-label={`View ${description}`}>View record</summary>
           <ReviewFactTable label={description + " fields"} rows={summary.rows.map(([label, value]) => ({ label, value }))} />
         </details>];
       })} />

@@ -4,10 +4,10 @@ import { dateLabel, LinkButton, Records, Warning } from "@/app/owner/_ui";
 import { Badge, Card, DetailList, Notice } from "@/components/ui";
 import { requireUser } from "@/lib/saas/access";
 import { saveInvoiceDocument, saveInvoicePayment } from "./saas-finance-actions";
-import { financeDocument, financeDocuments, financeInvoiceMaterials, financeReceiptMaterials, invoiceDocumentSources } from "./saas-finance-data";
+import { financeDocument, financeDocuments, financeInvoiceDisplay, financeReceiptDisplay, invoiceDocumentSources } from "./saas-finance-data";
 import { DocumentForm } from "./saas-finance-document-form";
 import { PaymentForm } from "./saas-finance-form";
-import { operationsPath } from "./saas-operations-data";
+import { goodsReceiptLabel, operationsPath } from "./saas-operations-data";
 import { reportMoney } from "./saas-project-report-data";
 
 const zero = BigInt(0);
@@ -26,9 +26,9 @@ export async function SupplierInvoiceDocuments({ projectId, path, page, document
   const document = selected?.[0].data;
   const lines = selected?.[1].data ?? [];
   const approvedReceipts = sources?.[0].data ?? [];
-  const [materials, receiptMaterials] = await Promise.all([
-    financeInvoiceMaterials(client, projectId, lines.map(line => line.invoice_id)),
-    financeReceiptMaterials(client, projectId, approvedReceipts.map(receipt => receipt.id)),
+  const [display, receiptDetails] = await Promise.all([
+    financeInvoiceDisplay(client, projectId, lines.map(line => line.invoice_id)),
+    financeReceiptDisplay(client, projectId, approvedReceipts.map(receipt => receipt.id)),
   ]);
   const total = lines.reduce((sum, line) => sum + BigInt(line.subtotal_pence), zero);
   const paid = lines.reduce((sum, line) => sum + BigInt(line.paid_pence), zero);
@@ -58,7 +58,9 @@ export async function SupplierInvoiceDocuments({ projectId, path, page, document
         {sources.some(result => result.error) ? <Warning message="Invoice sources could not be loaded." /> :
           !sources[0].data?.length ? <Notice title="No approved receipts awaiting an invoice" /> :
             <DocumentForm action={saveInvoiceDocument.bind(null, projectId, randomUUID())}
-              receipts={approvedReceipts.map(receipt => ({ ...receipt, material: receiptMaterials.get(receipt.id) }))}
+              receipts={approvedReceipts.map(receipt => ({
+                ...receipt, receiptLabel: goodsReceiptLabel({ reference: receipt.receipt_reference }), ...receiptDetails.get(receipt.id),
+              }))}
               assets={sources[1].data ?? []} repairs={sources[2].data ?? []} />}
       </Card>}
     </div>
@@ -78,17 +80,22 @@ export async function SupplierInvoiceDocuments({ projectId, path, page, document
               { label: "Outstanding", value: pounds(outstanding) },
             ]} />
             <Records caption="Invoice lines and matching records"
-              columns={["Ordered item", "Line", "Order reference", "Receipt reference", "Equipment reference", "Repair event", "Invoiced quantity", "Unit price", "Invoiced", "Balance", "Matching"]}
-              rows={lines.map(line => ({
-                id: line.invoice_id, cells: [
-                  materials.get(line.invoice_id) ?? "Invoice item", String(line.line_number), line.order_reference, line.receipt_reference, line.asset_reference ?? "—",
+              columns={["Ordered item", "Line", "Order reference", "Delivery note or receipt", "Equipment", "Repair event", "Invoiced quantity", "Unit price", "Invoiced", "Balance", "Matching"]}
+              rows={lines.map(line => {
+                const item = display.get(line.invoice_id);
+                const equipment = item?.equipment;
+                return { id: line.invoice_id, cells: [
+                  item?.material ?? "Invoice item", String(line.line_number), line.order_reference,
+                  item?.receiptLabel ?? goodsReceiptLabel({ reference: line.receipt_reference }),
+                  equipment ? [equipment.equipment_name, equipment.fleet_number || equipment.serial_number || equipment.reference].filter(Boolean).join(" · ")
+                    : line.asset_reference ?? "—",
                   line.repair_description ?? "—", Number(line.quantity).toLocaleString("en-GB", { maximumFractionDigits: 3 }) + " " + line.unit,
                   pounds(line.unit_rate_pence), pounds(line.subtotal_pence), pounds(line.outstanding_pence),
                   <Link key="match" href={operationsPath(projectId, "reconciliation") + "?record=" + line.invoice_id}>
                     <Badge tone={line.has_discrepancy ? "warning" : "positive"}>{line.has_discrepancy ? "Review discrepancy" : "View match"}</Badge>
                   </Link>,
-                ],
-              }))} />
+                ] };
+              })} />
           </Card>
           {canPay && !discrepancy && outstanding > zero && <Card title="Record an existing payment">
             <PaymentForm key={document.id} action={saveInvoicePayment.bind(null, projectId, document.id, randomUUID(), true)} />
@@ -97,7 +104,7 @@ export async function SupplierInvoiceDocuments({ projectId, path, page, document
             <Records caption="Payment balances by invoice line" columns={["Ordered item", "Line", "Paid", "Outstanding"]}
               rows={lines.map(line => ({
                 id: line.invoice_id, cells: [
-                  <Link key="payments" href={path + "?invoice=" + line.invoice_id + "#invoice-balance"}>{materials.get(line.invoice_id) ?? "Invoice item"}</Link>,
+                  <Link key="payments" href={path + "?invoice=" + line.invoice_id + "#invoice-balance"}>{display.get(line.invoice_id)?.material ?? "Invoice item"}</Link>,
                   String(line.line_number), pounds(line.paid_pence), pounds(line.outstanding_pence),
                 ],
               }))} />

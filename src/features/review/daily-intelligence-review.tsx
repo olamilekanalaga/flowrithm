@@ -1,5 +1,6 @@
 "use client";
 
+import { isGeneratedReviewReference } from "./review-reference";
 import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { RecordsBarChart } from "@/components/records-charts";
@@ -79,10 +80,11 @@ function ReportMetrics({ metrics, role }: { metrics: Metric[]; role: ReviewRole 
 }
 
 function EvidenceTable({ rows, title }: { rows: Evidence[]; title: string }) {
-  return <ReviewMatrix label={title} columns={["Record", "Date", "Reference"]} rows={rows.map(record => [
+  const hasReferences = rows.some(record => !isGeneratedReviewReference(record.reference));
+  return <ReviewMatrix label={title} columns={hasReferences ? ["Record", "Date", "Reference"] : ["Record", "Date"]} rows={rows.map(record => [
     <div key="record"><Link href={record.href}>{record.label}</Link>{record.projectName && <p className={styles.caption}>{record.projectName}</p>}</div>,
     record.date ? <time key="date" dateTime={record.date}>{dateLabel(record.date)}</time> : "—",
-    record.reference,
+    ...(hasReferences ? [isGeneratedReviewReference(record.reference) ? "—" : record.reference] : []),
   ])} />;
 }
 
