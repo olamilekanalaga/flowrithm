@@ -7,6 +7,7 @@ export type AskReply = {
   text: string;
   tables?: AskTable[];
   sources?: string[];
+  sourceLinks?: { label: string; href: string }[];
   choices?: AskChoice[];
   action?: "chooseArrival" | "chooseDeparture" | "bulk";
   draft?: { mode: AskDraftMode; reference?: string; plate?: string };

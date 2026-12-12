@@ -19,8 +19,8 @@ const unavailableReasons = {
 
 type Availability = ReturnType<typeof aiAvailability>;
 
-export function useReviewAiAccess(role: ReviewRole) {
-  return aiAvailability(useAiCommercial(), role);
+export function useReviewAiAccess(role: ReviewRole, projectScope?: string) {
+  return aiAvailability(useAiCommercial(), role, projectScope);
 }
 
 export function ReviewAiUnavailable({ role, status }: { role: ReviewRole; status: Availability }) {
@@ -43,13 +43,13 @@ export function reviewAnswerOutcome(text: string) {
 }
 
 export function meterReviewReply({
-  role, requestId, prompt, response, outcome, selectedSuggestion, images, needsModel, elapsedMs,
+  role, scope, requestId, prompt, response, outcome, selectedSuggestion, images, needsModel, fromDaily, elapsedMs,
 }: {
-  role: ReviewRole; requestId: string; prompt: string; response: string;
+  role: ReviewRole; scope?: string; requestId: string; prompt: string; response: string;
   outcome: "answered" | "clarification" | "drafted" | "denied" | "unsupported";
-  selectedSuggestion?: boolean; images?: number; needsModel: boolean; elapsedMs?: number;
+  selectedSuggestion?: boolean; images?: number; needsModel: boolean; fromDaily?: boolean; elapsedMs?: number;
 }) {
-  const category = !needsModel ? "scope" : role === "gate" ? "gate" : role === "site" ? "allocation"
+  const category = fromDaily ? "reports" : !needsModel ? "scope" : role === "gate" ? "gate" : role === "site" ? "allocation"
     : role === "procurement" ? "procurement" : role === "finance" ? "finance" : role === "company" ? "administration" : "subscription";
   const diagnosticOutcome = outcome === "denied" ? "permission-denied" : outcome === "unsupported" && !needsModel
     ? "out-of-domain" : outcome === "answered" ? "completed" : outcome === "drafted" ? "draft" : outcome;
@@ -58,7 +58,7 @@ export function meterReviewReply({
   });
   const simulatedModel = needsModel && (outcome === "answered" || outcome === "clarification" || outcome === "drafted");
   recordReviewInteraction({
-    role, requestId, outcome, selectedSuggestion, imageCount: simulatedModel ? (images ?? 0) : 0,
+    role, scope, requestId, outcome, selectedSuggestion, imageCount: simulatedModel ? (images ?? 0) : 0,
     providerRequests: simulatedModel ? (outcome === "drafted" ? 2 : 1) : 0,
     inputTokens: simulatedModel ? Math.ceil(prompt.length / 4) : 0,
     outputTokens: simulatedModel ? Math.ceil(response.length / 4) : 0,
@@ -68,8 +68,8 @@ export function meterReviewReply({
   return interactionId;
 }
 
-export function meterReviewConfirmation(role: ReviewRole, requestId: string, interactionId?: string) {
-  recordReviewInteraction({ role, requestId: requestId + ":confirmed", outcome: "completed", completedActions: 1, userMessages: 0 });
+export function meterReviewConfirmation(role: ReviewRole, requestId: string, interactionId?: string, scope?: string) {
+  recordReviewInteraction({ role, scope, requestId: requestId + ":confirmed", outcome: "completed", completedActions: 1, userMessages: 0 });
   if (interactionId) completeQuestionInteraction(interactionId);
 }
 

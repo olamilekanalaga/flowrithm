@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card, EmptyState, Notice, PageTitle } from "@/components/ui";
 import type { AllocationWorkspace } from "@/features/saas-bulk-allocation/model";
+import { DailyEventAlerts } from "@/features/saas/daily-intelligence/event-alerts";
 import { ProjectNotificationClock } from "@/features/saas/project-realtime";
 import { requireProject } from "@/lib/saas/access";
 import { canOpenProjectResource } from "@/lib/saas/project-nav";
@@ -101,7 +102,8 @@ export default async function ProjectNotificationsPage({ params }: { params: Pro
 
   return <div className="stack">
     <ProjectNotificationClock />
-    <PageTitle title="Notifications" subtitle={project.name} />
+    <PageTitle title="Notifications" subtitle={project.name} action={<Link className="button button-secondary" href={base + "/daily-intelligence"}>Daily Intelligence</Link>} />
+    <DailyEventAlerts client={client} companyId={project.company_id} projectId={project.id} />
     <Card title="Reminders">
       {counts === null ? <Notice title="Reminders are unavailable" tone="negative" />
         : !reminders.length ? <EmptyState title="No reminders" />

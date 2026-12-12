@@ -41,6 +41,7 @@ export default async function ProjectsPage({ searchParams }: {
         {managedCompanies.length > 0 && (
           <div className="actions">
             <LinkButton href="/app/billing">Billing</LinkButton>
+            <LinkButton href="/app/projects/daily-intelligence">Daily Intelligence</LinkButton>
             <LinkButton href="/app/projects/reports">Company reports</LinkButton>
             <LinkButton href="/app/finance">Finance</LinkButton>
           </div>

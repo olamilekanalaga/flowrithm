@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { allocationGroups, allocationLocations, recordAllocationArrival } from "./bulk-allocation-data";
+import { reviewHistoricalGateVisits } from "./daily-intelligence-supplements";
 import type { ReviewPhotoAttachment } from "./photo-attachments";
 
 export const reviewGateActivities = [
@@ -79,6 +80,7 @@ const initialVisits: readonly ReviewGateVisit[] = [
     gate: "Gate 1", supplier: "Example Aggregates", expectedReference: "PO-1042", arrivedAt: "2026-12-14T08:26:00Z",
     arrivalActor: "Casey Reed", example: true, photos: [], equipmentPhotos: [], photoCount: 0, equipmentPhotoCount: 0,
   },
+  ...reviewHistoricalGateVisits,
 ];
 
 const storageKey = "flowgrithm-review-gate-metadata-v1";
@@ -97,7 +99,9 @@ export function getReviewGateVisits() {
       const saved = window.sessionStorage.getItem(storageKey);
       if (saved) {
         const records = JSON.parse(saved) as GateMetadata[];
-        visits = records.map(record => ({ ...record, photos: [], equipmentPhotos: [] }));
+        const recorded = new Set(records.map(record => record.id));
+        visits = [...records.map(record => ({ ...record, photos: [], equipmentPhotos: [] })),
+          ...reviewHistoricalGateVisits.filter(record => !recorded.has(record.id))];
       }
     } catch {
       // A restricted or older browser can still use the in-memory review.
@@ -151,6 +155,7 @@ export function toAskGateVisit(visit: ReviewGateVisit) {
     id: visit.id, reference: visit.reference, plate: visit.plate, purpose: visit.purpose,
     arrival: timeOfGateVisit(visit.arrivedAt),
     departure: visit.departedAt ? timeOfGateVisit(visit.departedAt) : undefined,
+    date: visit.arrivedAt.slice(0, 10),
     exception: visit.exception,
   };
 }

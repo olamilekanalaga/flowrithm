@@ -9,11 +9,13 @@ export const reviewRoles = {
 
 export type ReviewRole = keyof typeof reviewRoles;
 export type ReviewView = "overview" | "work" | "allocations" | "ask" | "notifications" | "plans" | "ai-usage"
+  | "daily-intelligence" | "my-activity"
   | "subscriptions" | "revenue" | "leads" | "question-intelligence" | "ai-infrastructure" | "security" | "settings";
 type ReviewNavItem = { view: ReviewView; label: string };
 
 const ownerNavigation: ReviewNavItem[] = [
   { view: "overview", label: "Overview" },
+  { view: "daily-intelligence", label: "Daily Intelligence" },
   { view: "work", label: "Companies" },
   { view: "subscriptions", label: "Subscriptions" },
   { view: "revenue", label: "Revenue" },
@@ -35,6 +37,8 @@ export function reviewNavigation(role: ReviewRole): ReviewNavItem[] {
   if (role === "owner") return ownerNavigation;
   return [
     { view: "overview", label: "Overview" },
+    { view: "daily-intelligence", label: "Daily Intelligence" },
+    { view: "my-activity", label: "My Activity" },
     { view: "work", label: reviewRoles[role].work },
     ...(role === "gate" ? [{ view: "allocations" as const, label: "Allocations" }] : []),
     { view: "ask", label: "Ask Flowgrithm" },
@@ -49,5 +53,5 @@ export function resolveReviewRole(value: string | string[] | undefined) {
 }
 
 export function resolveReviewView(role: ReviewRole, value: string | string[] | undefined): ReviewView {
-  return reviewNavigation(role).find(({ view }) => view === value)?.view ?? "overview";
+  return reviewNavigation(role).find(({ view }) => view === value)?.view ?? "daily-intelligence";
 }

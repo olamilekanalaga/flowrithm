@@ -15,13 +15,13 @@ type Workspace = "site" | "gate";
 type Mode = "all" | "split";
 
 function RecordTable({ name, columns, rows }: {
-  name: string; columns: { title: string; className?: string }[]; rows: { id: string; cells: ReactNode[] }[];
+  name: string; columns: { title: string; className?: string }[]; rows: { id: string; anchor?: string; cells: ReactNode[] }[];
 }) {
   return <div className={"table-scroll " + styles.records} role="region" aria-label={name} tabIndex={0}>
     <table>
       <caption className="sr-only">{name}</caption>
       <thead><tr>{columns.map(column => <th key={column.title} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>{row.cells.map((cell, index) =>
+      <tbody>{rows.map(row => <tr id={row.anchor} key={row.id}>{row.cells.map((cell, index) =>
         <td key={columns[index].title} className={columns[index].className}>{cell}</td>)}</tr>)}</tbody>
     </table>
   </div>;
@@ -235,7 +235,7 @@ function SiteAllocation({ state, date, setDate }: {
         { title: "Unallocated", className: styles.quantity }, { title: "Status" },
       ]} rows={visible.map(group => {
         const totals = getAllocationTotals(state, group);
-        return { id: group.id, cells: [
+        return { id: group.id, anchor: group.reference, cells: [
           <input key="select" type="checkbox" aria-label={"Select " + group.reference} checked={selected.includes(group.id)}
             onChange={event => updateSelection(event.target.checked ? [...selected, group.id] : selected.filter(id => id !== group.id))} />,
           group.reference, group.material, group.supplier, formatAllocationQuantity(group.quantity, group.unit),

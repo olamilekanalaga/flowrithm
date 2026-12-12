@@ -30,3 +30,20 @@
 @media (max-width: 520px) {
   .suggestion { text-align: start; }
 }
+
+.daily { display: grid; gap: 10px; min-width: 0; }
+.dailyList { display: grid; padding: 0; margin: 0; gap: 8px; list-style: none; }
+.dailyItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 13px;
+  padding: 12px;
+}
+.dailyQuestion { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.dailyQuestion span { font-size: 12px; color: #525252; }

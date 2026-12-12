@@ -10,6 +10,7 @@ const resources = {
   invoices: "Invoices",
   reconciliation: "Reconciliation",
   notifications: "Notifications",
+  "daily-intelligence": "Daily Intelligence",
   "ai-usage": "My AI usage",
 } as const;
 
@@ -27,7 +28,7 @@ const sections: Record<string, ProjectResource[]> = {
 
 export function projectResources(role: string) {
   const authorised = sections[role];
-  const destinations: ProjectResource[] = authorised ? [...authorised, "notifications", "ai-usage"] : [];
+  const destinations: ProjectResource[] = authorised ? [authorised[0], "daily-intelligence", ...authorised.slice(1), "notifications", "ai-usage"] : [];
   return destinations.map(id => ({ id, label: resources[id] }));
 }
 

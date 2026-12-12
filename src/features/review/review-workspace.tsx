@@ -10,6 +10,8 @@ import { AiQuestionIntelligence, AiSecurityDiagnostics } from "./ai-oversight";
 import { AiPlanComparison } from "./ai-plan-comparison";
 import { AdminAskReview, AdminReviewRecords } from "./admin-ask-review";
 import { AskReview } from "./ask-review";
+import type { DailyAskLink } from "./daily-suggestion-registry";
+import { DailyIntelligenceReview } from "./daily-intelligence-review";
 import { BulkAllocationReview } from "./bulk-allocation";
 import { ManualGateReview } from "./manual-gate";
 import { ReviewNotifications } from "./review-notifications";
@@ -21,6 +23,8 @@ const paths: Partial<Record<ReviewView, string>> = {
   overview: "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z",
   work: "M5 4h14v16H5zM8 9h8m-8 4h8m-8 4h5",
   allocations: "M4 6h7m2 0h7M4 12h11m2 0h3M4 18h4m2 0h10",
+  "daily-intelligence": "M4 4v16h16M8 15l4-5 3 2 5-7",
+  "my-activity": "M4 12h4l2-6 4 12 2-6h4",
   ask: "M3 4h18v13H9l-6 4zm5 5h8m-8 4h5",
   notifications: "M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3zm4 11h4",
 };
@@ -40,8 +44,8 @@ function ReviewNav({ role, view, close }: { role: ReviewRole; view: ReviewView; 
   </nav>;
 }
 
-export function ReviewWorkspace({ role, view, group, location }: {
-  role: ReviewRole; view: ReviewView; group?: string; location?: string;
+export function ReviewWorkspace({ role, view, group, location, dailySuggestion }: {
+  role: ReviewRole; view: ReviewView; group?: string; location?: string; dailySuggestion?: DailyAskLink;
 }) {
   const router = useRouter();
   const menu = useRef<HTMLDialogElement>(null);
@@ -105,7 +109,8 @@ export function ReviewWorkspace({ role, view, group, location }: {
           <span>{context}</span><span>14 Dec 2026</span><span>Fictional records</span>
         </div>
         {view !== "ask" && <PageTitle title={selected?.label ?? "Overview"} />}
-        {view === "ask" ? (admin ? <AdminAskReview key={role} role={role} /> : <AskReview key={role} role={role} projectName="Alderbank Works" />)
+        {view === "ask" ? (admin ? <AdminAskReview key={role} role={role} dailySuggestion={dailySuggestion} /> : <AskReview key={role} role={role} projectName="Alderbank Works" dailySuggestion={dailySuggestion} />)
+          : view === "daily-intelligence" || view === "my-activity" ? <DailyIntelligenceReview key={role + view} role={role} mode={view} />
           : view === "ai-usage" ? role === "owner" ? <PlatformAiUsage /> : role === "company" ? <CompanyAiUsage /> : <EmployeeAiUsage role={role} />
           : view === "plans" && role === "company" ? <AiPlanComparison />
           : view === "ai-infrastructure" && role === "owner" ? <AiInfrastructure />
@@ -116,7 +121,7 @@ export function ReviewWorkspace({ role, view, group, location }: {
             <Link href="/privacy" className="button button-secondary">Privacy draft</Link>
           </div></Card>
           : view === "notifications" ? <ReviewNotifications role={role} />
-          : view === "work" && role === "site" ? <BulkAllocationReview workspace="site" />
+          : view === "work" && role === "site" ? <BulkAllocationReview workspace="site" initialGroupId={group} />
           : view === "allocations" && role === "gate" ? <BulkAllocationReview workspace="gate" initialGroupId={group} />
           : view === "work" && role === "gate" ? <ManualGateReview initialGroupId={group} initialLocationId={location} actor={current.actor} />
           : admin ? <AdminReviewRecords role={role} section={role === "owner" && ["subscriptions", "revenue", "leads"].includes(view) ? view as "subscriptions" | "revenue" | "leads" : undefined} />

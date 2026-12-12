@@ -28,6 +28,8 @@ export type AiSuggestionCandidate = {
   fact?: FactName;
   requireFact?: boolean;
   shiftStart?: boolean;
+  /** A scoped context fact already calculated by the Daily Intelligence report. */
+  verifiedContext?: { label: string; count: number };
 };
 
 export type AiSuggestion = {
@@ -101,7 +103,8 @@ export function rankAiSuggestions({
   return candidates.flatMap((candidate, index) => {
     if (candidate.role !== role || seen.has(candidate.id)) return [];
     const definition = candidate.fact ? factsByRole[candidate.fact] : undefined;
-    const value = candidate.fact && definition?.roles.includes(role) ? facts[candidate.fact] : undefined;
+    const verified = candidate.verifiedContext;
+    const value = verified?.count ?? (candidate.fact && definition?.roles.includes(role) ? facts[candidate.fact] : undefined);
     const hasFact = typeof value === "number" && value > 0 && Number.isFinite(value);
     if (candidate.requireFact && !hasFact) return [];
     seen.add(candidate.id);
@@ -111,7 +114,7 @@ export function rankAiSuggestions({
     return [{
       id: candidate.id,
       prompt: candidate.prompt,
-      context: hasFact ? definition?.label(value) : undefined,
+      context: hasFact ? verified?.label ?? definition?.label(value) : undefined,
       score: (hasFact ? 38 + Math.min(value, 15) : 0) + historyBoost + shiftBoost,
       index,
     }];

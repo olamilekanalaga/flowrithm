@@ -9,7 +9,9 @@ import { AskAllocationProposal } from "./ask-allocation";
 import { answerAsk, askTableCsv, primaryProject, readAskDemo, type AskReply, type AskRole, type AskTable } from "./ask-engine";
 import { AskGateDraft, getAskGateLoads } from "./ask-gate";
 import { AskWorkDraft } from "./ask-work-draft";
-import { useAskDraft, useAskSession, type AskMessage } from "./ask-session";
+import { answerDailyReportQuestion, dailyContextLabel, dailyReportQuestionSelected, needsDatedAskSource, useDailyAskDraft } from "./daily-ask-context";
+import { dailyEntitlementScope, type DailyAskLink } from "./daily-suggestion-registry";
+import { useAskSession, type AskMessage } from "./ask-session";
 import { allocationGroups, formatAllocationQuantity, getAllocationRoutes, getAllocationTotals, type AllocationReviewState, useAllocationReview } from "./bulk-allocation-data";
 import { getReviewGateVisits, toAskGateVisit } from "./manual-gate-data";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
@@ -76,7 +78,7 @@ function ReconciliationBars({ table }: { table: AskTable }) {
   </fieldset>;
 }
 
-type AskReviewProps = { role: AskRole; projectName?: string };
+type AskReviewProps = { role: AskRole; projectName?: string; dailySuggestion?: DailyAskLink };
 
 function AllocationConversation(props: AskReviewProps) {
   const allocation = useAllocationReview();
@@ -87,10 +89,12 @@ export function AskReview(props: AskReviewProps) {
   return props.role === "finance" ? <AskConversation {...props} /> : <AllocationConversation {...props} />;
 }
 
-function AskConversation({ role, projectName = primaryProject, allocation }: AskReviewProps & { allocation?: AllocationReviewState }) {
-  const session = useAskSession(role, projectName);
-  const access = useReviewAiAccess(role);
-  const [question, setQuestion] = useAskDraft(role, projectName);
+function AskConversation({ role, projectName = primaryProject, allocation, dailySuggestion }: AskReviewProps & { allocation?: AllocationReviewState }) {
+  const reportScope = dailySuggestion ? dailyEntitlementScope(role, dailySuggestion.projectId) : undefined;
+  const scopedContext = dailySuggestion && reportScope !== "alderbank-works" ? reportScope ?? projectName : projectName;
+  const session = useAskSession(role, scopedContext);
+  const access = useReviewAiAccess(role, reportScope);
+  const [question, setQuestion] = useDailyAskDraft(role, scopedContext, dailySuggestion, access.available);
   const [attach, setAttach] = useState(false);
   const actor = reviewRoles[role].actor;
   const photos = usePhotoAttachments({ actor, maxFiles: 3 });
@@ -99,7 +103,7 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
   const showComposerAttachments = attach && !(role === "gate" && latest?.reply?.draft);
 
   function say(text: string) {
-    if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId);
+    if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId, reportScope);
     session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);
   }
   function ask(raw: string, selectedSuggestion = false) {
@@ -109,7 +113,11 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
     const assessed = assessAiPrompt(original, { allowFollowUp: Boolean(latest?.reply?.draft || latest?.reply?.choices?.length) });
     if (assessed.status === "empty") return;
     const text = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
-    const response = assessed.status === "domain" ? answerAsk(role, text, [], {
+    const fromDaily = dailyReportQuestionSelected(dailySuggestion, text);
+    const usesReport = Boolean(dailySuggestion && (fromDaily || needsDatedAskSource(role, dailySuggestion)));
+    const response = assessed.status === "domain" ? dailySuggestion && usesReport
+      ? answerDailyReportQuestion(role, dailySuggestion, fromDaily)
+      : answerAsk(role, text, [], {
       ...readAskDemo,
       loads: () => allocation ? getAskGateLoads(allocation) : [],
       visits: () => getReviewGateVisits().map(toAskGateVisit),
@@ -124,8 +132,8 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
     const requestId = crypto.randomUUID();
     const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported"
       : response.choices?.length ? "clarification" : response.draft || response.workDraft || response.action ? "drafted" : reviewAnswerOutcome(response.text);
-    const interactionId = meterReviewReply({ role, requestId, prompt: text, response: response.text, outcome, selectedSuggestion, images: photos.ready.length,
-      needsModel: assessed.status === "domain", elapsedMs: performance.now() - started });
+    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: text, response: response.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, images: photos.ready.length,
+      needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
     const attached = assessed.status === "domain" && photos.ready.length ? photos.ready.map((_, index) => "Photo " + (index + 1)) : undefined;
     const next: AskMessage[] = [
       { id: requestId, kind: "user", text, attachments: attached },
@@ -145,6 +153,9 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
       {reply.range && <p className={styles.meta}>Period · {reply.range}</p>}
       {reply.tables?.map(table => <ResultTable key={table.title} value={table} downloadable={canExport} />)}
       {canExport && reply.tables?.map(table => <ReconciliationBars key={table.title} table={table} />)}
+      {!!reply.sourceLinks?.length && <div className={styles.sources} aria-label="Report records">
+        {reply.sourceLinks.map(source => <Link key={source.label + source.href} className={styles.source} href={source.href}>{source.label}</Link>)}
+      </div>}
       {!!reply.sources?.length && <div className={styles.sources} aria-label="Source records">
         <span className={styles.meta}>Sources</span>
         {reply.sources.map(source => <Link key={source} className={styles.source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{source}</Link>)}
@@ -176,7 +187,7 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
 
   return <section className={styles.workspace} aria-labelledby="ask-review-title">
     <div className={styles.heading}>
-      <div><h1 id="ask-review-title">Ask Flowgrithm</h1><p className={styles.meta}>{reviewRoles[role].label} · {projectName}</p></div>
+      <div><h1 id="ask-review-title">Ask Flowgrithm</h1><p className={styles.meta}>{reviewRoles[role].label} · {dailySuggestion ? (dailySuggestion.scope === "personal" ? "My Activity · " : "Daily Intelligence · ") + dailyContextLabel(dailySuggestion) : projectName}</p></div>
       <div className={styles.buttons}>
         <span className={styles.connection}>Review session</span>
         <button className={styles.secondary} type="button" onClick={() => {

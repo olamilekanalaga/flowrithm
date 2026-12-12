@@ -12,7 +12,9 @@ import { assessAiPrompt } from "@/lib/saas/ai-runtime";
 import { meterReviewConfirmation, meterReviewReply, ReviewAiUnavailable, ReviewAnswerFeedback, reviewAnswerOutcome, useReviewAiAccess } from "./ai-review-access";
 import { AdaptiveAiSuggestions } from "./ai-suggestions";
 import { askTableCsv, type AskTable } from "./ask-engine";
-import { useAskDraft, useAskSession } from "./ask-session";
+import { answerDailyReportQuestion, dailyContextLabel, dailyReportQuestionSelected, needsDatedAskSource, useDailyAskDraft } from "./daily-ask-context";
+import { dailyEntitlementScope, type DailyAskLink } from "./daily-suggestion-registry";
+import { useAskSession } from "./ask-session";
 import { ReviewTable } from "./review-records";
 import { reviewHref } from "./review-navigation";
 import styles from "./ask-review.module.css";
@@ -103,12 +105,14 @@ async function tryCopy(text: string) {
   catch { return false; }
 }
 
-export function AdminAskReview({ role }: { role: AdminReviewRole }) {
+export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRole; dailySuggestion?: DailyAskLink }) {
   const state = useAdminReview();
   const context = role === "owner" ? "Flowgrithm SaaS" : reviewCompany;
-  const session = useAskSession(role, context);
-  const access = useReviewAiAccess(role);
-  const [question, setQuestion] = useAskDraft(role, context);
+  const reportScope = dailySuggestion ? dailyEntitlementScope(role, dailySuggestion.projectId) : undefined;
+  const scopedContext = reportScope && reportScope !== "company" && reportScope !== "platform" ? reportScope : context;
+  const session = useAskSession(role, scopedContext);
+  const access = useReviewAiAccess(role, reportScope);
+  const [question, setQuestion] = useDailyAskDraft(role, scopedContext, dailySuggestion, access.available);
   const [draft, setDraft] = useState<AdminDraft | null>(null);
   const [issued, setIssued] = useState<{ id: string; code: string }[]>([]);
   const [status, setStatus] = useState<string | null>(null);
@@ -125,12 +129,17 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
     const assessed = assessAiPrompt(original, { allowFollowUp: draft !== null || Boolean(session.thread?.messages.length) });
     if (assessed.status === "empty") return;
     const trimmed = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
-    const { draft: next, ...reply } = assessed.status === "domain" ? answerAdministration(role, trimmed, state, draft)
+    const fromDaily = dailyReportQuestionSelected(dailySuggestion, trimmed);
+    const usesReport = Boolean(dailySuggestion && (fromDaily || needsDatedAskSource(role, dailySuggestion)));
+    const { draft: next, ...reply } = assessed.status === "domain"
+      ? dailySuggestion && usesReport
+        ? { ...answerDailyReportQuestion(role, dailySuggestion, fromDaily), draft: undefined }
+        : answerAdministration(role, trimmed, state, draft)
       : { draft: undefined, text: assessed.message ?? "I can only assist with Flowgrithm operations and authorised company information." };
     const requestId = crypto.randomUUID();
     const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported" : next
       ? reply.text.endsWith("?") ? "clarification" : "drafted" : reviewAnswerOutcome(reply.text);
-    const interactionId = meterReviewReply({ role, requestId, prompt: trimmed, response: reply.text, outcome, selectedSuggestion, needsModel: assessed.status === "domain", elapsedMs: performance.now() - started });
+    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: trimmed, response: reply.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
     session.append([
       { id: requestId, kind: "user", text: trimmed },
       { id: crypto.randomUUID(), kind: "answer", text: reply.text, reply, interactionId, feedbackAvailable: outcome === "answered" },
@@ -151,7 +160,7 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
     setStatus(null);
     setIssued(result.codes ?? []);
     const latest = session.thread?.messages.at(-1);
-    if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId);
+    if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId, reportScope);
     append(result.message + " · Simulated");
   }
 
@@ -179,7 +188,7 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
   const messages = session.thread?.messages ?? [];
   return <section className={styles.workspace} aria-labelledby="admin-ask-title">
     <div className={styles.heading}>
-      <div><h1 id="admin-ask-title">Ask Flowgrithm</h1><p className={styles.meta}>{context} · Simulated</p></div>
+      <div><h1 id="admin-ask-title">Ask Flowgrithm</h1><p className={styles.meta}>{dailySuggestion ? context + " · Daily Intelligence · " + dailyContextLabel(dailySuggestion) : context + " · Simulated"}</p></div>
       <button type="button" className={styles.secondary} onClick={() => { session.start(); reset(); }}>New conversation</button>
     </div>
     <ReviewAiUnavailable role={role} status={access} />
@@ -214,6 +223,9 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
                   <button type="button" className={styles.secondary} onClick={() => exportAdminTable(value)}>Export CSV</button>
                 </div>
               </div>)}
+              {!!message.reply?.sourceLinks?.length && <div className={styles.sources} aria-label="Report records">
+                {message.reply.sourceLinks.map(source => <Link href={source.href} key={source.label + source.href} className={styles.source}>{source.label}</Link>)}
+              </div>}
               {!!message.reply?.sources?.length && <div className={styles.sources} aria-label="Source references">
                 {message.reply.sources.map(source => <Link href={reviewHref(role, "work")} key={source} className={styles.source}>{source}</Link>)}
               </div>}

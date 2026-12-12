@@ -20,7 +20,7 @@ type Invitation = { id: string; project: string; role: string; status: "Unused" 
 type Company = { id: string; name: string; status: "Approved" | "Pending"; verified: boolean };
 type Subscription = { id: string; company: string; project: string; state: "Active" | "Expiring" | "Cancelled" | "Payment failed"; monthly: number; date: string };
 type Lead = { id: string; company: string; type: "Demo" | "Contact"; stage: "New" | "Contacted" | "Demo scheduled"; date: string };
-type ReviewEvent = { id: string; summary: string; actor: string; at: string; resultRef?: string };
+type ReviewEvent = { id: string; summary: string; actor: string; at: string; resultRef?: string; reviewDate?: string; project?: string };
 export type AdminReviewState = {
   projects: Project[]; memberships: Membership[]; invitations: Invitation[];
   companies: Company[]; subscriptions: Subscription[]; leads: Lead[]; events: ReviewEvent[];
@@ -88,6 +88,8 @@ function snapshot() {
   return memory;
 }
 
+export const getAdminReviewSnapshot = snapshot;
+
 function save(state: AdminReviewState) {
   memory = state;
   lastRaw = JSON.stringify(state);
@@ -138,7 +140,10 @@ export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, con
   const actor = role === "company" ? "Robin Morgan" : "Alex Bennett";
 
   function complete(update: Partial<AdminReviewState>, message: string, resultRef: string, codes?: { id: string; code: string }[]): Result {
-    const event = { id: "AR-" + sequence, actor, at: new Date().toISOString(), summary: message, resultRef };
+    const target = operation === "create_project" ? resultRef : project?.id ?? member?.project
+      ?? state.invitations.find(invitation => invitation.id === fields.invitation)?.project;
+    const event = { id: "AR-" + sequence, actor, at: new Date().toISOString(), summary: message, resultRef,
+      reviewDate: new Date(demoDate).toISOString().slice(0, 10), project: target };
     save({ ...state, nextSequence: sequence + 1, ...update, events: [event, ...state.events].slice(0, 80) });
     return { ok: true, message, codes };
   }

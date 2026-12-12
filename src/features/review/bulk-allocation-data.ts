@@ -139,6 +139,8 @@ function readState() {
   return memory;
 }
 
+export const getReviewAllocationSnapshot = readState;
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   window.addEventListener("storage", listener);

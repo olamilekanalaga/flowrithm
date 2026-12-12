@@ -96,7 +96,9 @@ function writeSelection(key: string, event: AiSuggestionInteraction) {
 export function useDemoAiSuggestions(
   role: AiSuggestionRole,
   history: readonly AiSuggestionInteraction[] = noHistory,
-  { facts, limit = 24, scope = "Alderbank Works" }: { facts?: AiSuggestionFacts; limit?: number; scope?: string } = {},
+  { facts, limit = 24, scope = "Alderbank Works", candidates, now }: {
+    facts?: AiSuggestionFacts; limit?: number; scope?: string; candidates?: readonly AiSuggestionCandidate[]; now?: Date;
+  } = {},
 ) {
   const key = "flowgrithm-review-suggestions-v1-" + role + "-" + encodeURIComponent(scope);
   const subscribe = useCallback((listener: () => void) => {
@@ -106,7 +108,7 @@ export function useDemoAiSuggestions(
   const snapshot = useCallback(() => readHistory(key), [key]);
   const previous = useSyncExternalStore(subscribe, snapshot, () => noHistory);
   const suggestions = rankAiSuggestions({
-    role, candidates: candidatesFor(role), facts, limit, history: [...previous, ...history],
+    role, candidates: candidates ?? candidatesFor(role), facts, limit, now, history: [...previous, ...history],
   });
   return {
     suggestions,

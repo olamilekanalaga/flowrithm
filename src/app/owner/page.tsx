@@ -100,6 +100,7 @@ export default async function OwnerPage({ searchParams }: {
       <header className="page-heading">
         <div><p className="eyebrow">Private platform workspace</p><h1>Overview</h1></div>
         <nav className="actions" aria-label="Platform management">
+          <Link href="/owner/daily-intelligence">Daily Intelligence</Link>
           <Link href="/owner/leads">Leads</Link>
           <Link href="/owner/pricing">Settings</Link>
           <a href="#companies">Companies</a>

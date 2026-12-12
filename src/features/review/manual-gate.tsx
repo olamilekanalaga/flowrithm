@@ -49,6 +49,7 @@ function GateHistory({
 }) {
   const visits = useReviewGateVisits();
   const selected = visits.find(visit => visit.id === details);
+  const calendarDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
 
   function depart(id: string) {
     const result = recordReviewGateDeparture(id, actor);
@@ -63,11 +64,13 @@ function GateHistory({
   const columns: Column<ReviewGateVisit>[] = [
     {
       key: "plate", label: "Vehicle registration", minWidth: 135, wrap: "nowrap", sortValue: row => row.plate,
-      render: row => <button className={styles.recordLink} type="button" onClick={() => showDetails(row.id)}>
+      render: row => <button id={row.reference} className={styles.recordLink} type="button" onClick={() => showDetails(row.id)}>
         {row.plate}
       </button>,
     },
     { key: "reference", label: "Visit", minWidth: 112, wrap: "nowrap" },
+    { key: "date", label: "Date", minWidth: 118, wrap: "nowrap", sortValue: row => row.arrivedAt,
+      render: row => calendarDate.format(new Date(row.arrivedAt)) },
     { key: "purpose", label: "Activity", minWidth: 162, wrap: "words" },
     {
       key: "status", label: "Vehicle status", minWidth: 118, wrap: "nowrap",
