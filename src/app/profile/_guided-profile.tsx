@@ -122,7 +122,6 @@ function GuidedProfileEditor({ registration }: { registration: Registration }) {
         { label: "Email address", value: details.email || undefined },
         { label: "Company phone number", value: details.phone || undefined },
         { label: "Companies House registration number", value: details.registrationNumber || undefined },
-        { label: "Authorised representative", value: details.representative || undefined },
         { label: "Company address", value: details.address || undefined },
         { label: "Postcode", value: details.postcode || undefined },
       ]} />

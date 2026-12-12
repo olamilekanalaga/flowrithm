@@ -1,14 +1,14 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { representativeName, reviewRegistrationFieldLabels, type ReviewRegistrationField } from "./review-registration-fields";
+import { reviewRegistrationFieldLabels, type ReviewRegistrationField } from "./review-registration-fields";
 
 import { guidedRegistrationKey as storageKey } from "./guided-storage-keys";
 const detailFields = Object.keys(reviewRegistrationFieldLabels) as ReviewRegistrationField[];
 const subscribers = new Set<() => void>();
 let temporaryRegistration: string | undefined;
 
-type AccountDetails = Record<ReviewRegistrationField, string>;
+type AccountDetails = Record<ReviewRegistrationField, string> & { representative: string };
 type GuidedRegistration = { id: string; details: AccountDetails; photo?: string; logo?: string; signedOut?: boolean };
 
 function readRegistration() {
@@ -32,12 +32,14 @@ function subscribeToRegistration(callback: () => void) {
   };
 }
 
-function detailsFrom(read: (field: ReviewRegistrationField) => unknown): AccountDetails {
+function detailsFrom(read: (field: keyof AccountDetails) => unknown): AccountDetails {
   const details = Object.fromEntries(detailFields.map(field => {
     const value = read(field);
     return [field, typeof value === "string" ? value : ""];
-  })) as AccountDetails;
-  return { ...details, representative: details.representative.trim() || representativeName(details.firstName, details.lastName) };
+  })) as Record<ReviewRegistrationField, string>;
+  const savedRepresentative = read("representative");
+  const name = [details.firstName.trim(), details.lastName.trim()].filter(Boolean).join(" ");
+  return { ...details, representative: typeof savedRepresentative === "string" && savedRepresentative.trim() ? savedRepresentative.trim() : name };
 }
 
 function savedImage(value: unknown): string | undefined {

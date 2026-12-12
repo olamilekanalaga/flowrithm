@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ChangeEvent, type HTMLAttributes } from "react";
+import { useId, type ChangeEvent, type HTMLAttributes } from "react";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Field } from "@/components/ui";
 import styles from "./registration-fields.module.css";
@@ -12,16 +12,11 @@ export const reviewRegistrationFieldLabels = {
   email: "Email address",
   phone: "Company phone number",
   registrationNumber: "Companies House registration number",
-  representative: "Authorised representative",
   address: "Company address",
   postcode: "Postcode",
 };
 
 export type ReviewRegistrationField = keyof typeof reviewRegistrationFieldLabels;
-
-export function representativeName(firstName: string, lastName: string) {
-  return [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
-}
 
 type ReviewRegistrationFieldsProps = {
   logo?: string;
@@ -31,15 +26,14 @@ type ReviewRegistrationFieldsProps = {
   logoError?: string;
 };
 
-function RegistrationTextField({ field, value, inputMode, required, onChange }: {
+function RegistrationTextField({ field, value, inputMode, required }: {
   field: ReviewRegistrationField;
   value?: string;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
   required?: boolean;
-  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   return <Field label={reviewRegistrationFieldLabels[field]}>
-    <input name={field} type="text" inputMode={inputMode} defaultValue={value ?? ""} autoComplete="off" required={required} onChange={onChange} />
+    <input name={field} type="text" inputMode={inputMode} defaultValue={value ?? ""} autoComplete="off" required={required} />
   </Field>;
 }
 
@@ -47,8 +41,6 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
   const logoErrorId = useId();
   const logoLabel = logo ? "Change company logo" : "Add company logo";
   const name = values.companyName ?? "Company";
-  const [firstName, setFirstName] = useState(values.firstName ?? "");
-  const [lastName, setLastName] = useState(values.lastName ?? "");
 
   return <>
     <div className={styles.logoSection}>
@@ -65,8 +57,8 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
       {logoError && <p className="field-error" id={logoErrorId} role="alert">{logoError}</p>}
     </div>
     <div className={styles.paired}>
-      <RegistrationTextField field="firstName" value={values.firstName} required onChange={event => setFirstName(event.currentTarget.value)} />
-      <RegistrationTextField field="lastName" value={values.lastName} required onChange={event => setLastName(event.currentTarget.value)} />
+      <RegistrationTextField field="firstName" value={values.firstName} required />
+      <RegistrationTextField field="lastName" value={values.lastName} required />
     </div>
     <RegistrationTextField field="companyName" value={values.companyName} />
     <div className={styles.paired}>
@@ -75,14 +67,11 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
     </div>
     <div className={styles.paired}>
       <RegistrationTextField field="registrationNumber" value={values.registrationNumber} />
-      <Field label={reviewRegistrationFieldLabels.representative}>
-        <input name="representative" value={representativeName(firstName, lastName)} readOnly />
-      </Field>
+      <RegistrationTextField field="postcode" value={values.postcode} />
     </div>
     <Field label={reviewRegistrationFieldLabels.address}>
       <textarea name="address" defaultValue={values.address ?? ""} autoComplete="off" />
     </Field>
-    <RegistrationTextField field="postcode" value={values.postcode} />
     <div className={styles.paired}>
       <Field label="Password"><input type="password" autoComplete="off" /></Field>
       <Field label="Confirm password"><input type="password" autoComplete="off" /></Field>
