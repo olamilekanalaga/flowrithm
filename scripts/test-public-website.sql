@@ -74,7 +74,8 @@ begin
 end;
 $$;
 select set_config('siteflow.test.company_application', public.submit_company_registration(
-  'Website Test Builders', 'WEB90001', 'Test Member'
+  'Website Test Builders', 'WEB90001', 'Test Member',
+  '01632 960100', '1 Fictional Review Road, Chatham', 'ME4 4ZZ'
 )::text, true);
 reset role;
 

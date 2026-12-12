@@ -1,4 +1,4 @@
-# SiteFlow development verification
+# Flowgrithm development verification
 
 The review build runs on the isolated Cloud computer with fictional data. The database used for end-to-end checks was PostgreSQL 17.12 with Supabase Auth, PostgREST and Mailpit.
 
@@ -18,7 +18,7 @@ The SaaS review app and the original public demo are independently served. Verce
 
 ## Reproduction
 
-Use the commands in [Local SiteFlow development](local-supabase.md) to prepare the isolated database, email sandbox and application. Run the SQL suite and the browser suite against fictional test users.
+Use the commands in [Local Flowgrithm development](local-supabase.md) to prepare the isolated database, email sandbox and application. Run the SQL suite and the browser suite against fictional test users.
 
 - SQL suite: `scripts/test-access-control.sql`
 - Browser suite: `npm run test:browser` with fictional, verified owner credentials supplied through `SITEFLOW_TEST_OWNER_EMAIL` and `SITEFLOW_TEST_OWNER_PASSWORD`. Browser binaries can use the Playwright installation or a local Chromium path via `SITEFLOW_TEST_CHROMIUM`.

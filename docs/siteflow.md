@@ -1,6 +1,6 @@
-# SiteFlow Phase 1
+# Flowgrithm Phase 1 archive
 
-SiteFlow is an independent interactive frontend demonstration built with Next.js, TypeScript, Tailwind CSS and Recharts. The app uses synthetic construction and billing records. Role selection is a reviewer feature. The browser repository persists changes on the current device, and there is no production authentication, database, billing or email integration.
+The early Flowgrithm prototype was an independent interactive frontend demonstration built with Next.js, TypeScript, Tailwind CSS and Recharts. The app uses synthetic construction and billing records. Role selection is a reviewer feature. The browser repository persists changes on the current device, and there is no production authentication, database, billing or email integration.
 
 ## Run locally
 

@@ -22,7 +22,7 @@ Dashboard captions now use functional labels in both layouts. Invitation status 
 
 ## 00 — Design System
 
-The shared SiteFlow shell, Inter typography, action pills, panels, data tables, inputs and responsive layout are implemented in `src/components` and `src/app/globals.css`. This foundation is outside the 120 screen pairs.
+The shared Flowgrithm shell, Inter typography, action pills, panels, data tables, inputs and responsive layout are implemented in `src/components` and `src/app/globals.css`. This foundation is outside the 120 screen pairs.
 
 ## 01 — Authentication and Registration
 

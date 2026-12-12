@@ -1,10 +1,12 @@
 export const leadStages = [
   ["new", "New"],
+  ["contacted", "Contacted"],
+  ["demo_scheduled", "Demo scheduled"],
   ["demo_completed", "Demo completed"],
   ["company_registered", "Company registered"],
   ["company_approved", "Company approved"],
   ["subscription_activated", "Subscription activated"],
-  ["paying_customer", "Paying customer"],
+  ["paying_customer", "Customer converted"],
   ["closed", "Closed"],
 ] as const;
 

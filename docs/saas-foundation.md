@@ -1,6 +1,8 @@
-# SiteFlow SaaS foundation
+# Flowgrithm SaaS foundation
 
-The SaaS checkout uses Next.js, a separate Supabase database and Supabase Auth. The public demonstration can continue to use its original checkout and deployment. SiteFlow review data is fictional.
+This document records the original foundation. See the [architecture and implementation review](flowgrithm-architecture-review.md) for current routes, permissions and operational workflows.
+
+The SaaS checkout uses Next.js, a separate Supabase database and Supabase Auth. The public demonstration can continue to use its original checkout and deployment. Flowgrithm review data is fictional.
 
 ## Database architecture
 
@@ -30,7 +32,7 @@ The SaaS checkout uses Next.js, a separate Supabase database and Supabase Auth. 
 | Commercial | Assigned project | Authorised purchasing and reconciliation views | Permitted history and CSV exports |
 | Pending / rejected / revoked | Own application status and profile | No operational access | Membership revocation removes project access |
 
-RLS scopes authenticated reads to approved memberships and table categories. Operational write RPCs check the actor, project and live subscription entitlement before changing records. Direct table writes are restricted. The SiteFlow interface makes the same distinctions for navigation and controls.
+RLS scopes authenticated reads to approved memberships and table categories. Operational write RPCs check the actor, project and live subscription entitlement before changing records. Direct table writes are restricted. The Flowgrithm interface makes the same distinctions for navigation and controls.
 
 Project expiry retains records and disables new orders, deliveries, receipts, invoices and operational approvals. Employment review and access revocation remain administrative actions. The eventual retention schedule is a launch decision. The development foundation does not apply automatic deletion.
 
@@ -45,7 +47,7 @@ Automatic Vercel deployments from `main` are paused in `vercel.json` while hoste
 5. Deploy a separate review build. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SITEFLOW_URL` for that build. Keep the admin key outside the application environment. Verify sign-in and email redirect on the deployed origin.
 6. Run the access suite and the browser journey against fresh fictional tenants before making the build available to customers. Review retention, restricted document storage and a production email sender before enabling those services.
 
-Local startup and email testing are described in [Local SiteFlow development](local-supabase.md). The rollback-only SQL regression suite is [test-access-control.sql](../scripts/test-access-control.sql).
+Local startup and email testing are described in [Local Flowgrithm development](local-supabase.md). The rollback-only SQL regression suite is [test-access-control.sql](../scripts/test-access-control.sql).
 
 ### Backend contract
 

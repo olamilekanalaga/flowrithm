@@ -68,7 +68,7 @@ function receiptSummary(records: OperationalRecords) {
 
 function vehicleSummary(records: OperationalRecords) {
   const groups = new Map<string, { visits: number; completed: number; totalMinutes: number }>();
-  const linkedLoads = new Set<string>();
+  const linkedLoads = new Set(records.visitLoads.map(assignment => assignment.load_id));
   for (const visit of records.visits) {
     if (visit.load_id) linkedLoads.add(visit.load_id);
     const group = groups.get(visit.purpose) ?? { visits: 0, completed: 0, totalMinutes: 0 };

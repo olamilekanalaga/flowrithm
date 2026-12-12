@@ -10,7 +10,7 @@ type Application = {
   status: string; decision_note: string | null; reviewed_at: string | null; created_at: string;
 };
 type Person = { id: string; full_name: string | null; email: string | null };
-type Membership = { id: string; user_id: string; role: string; status: string; approved_at: string | null };
+type Membership = { id: string; user_id: string; role: string; status: string; approved_at: string | null; source_invitation_id: string | null };
 type Invitation = {
   id: string; invited_email: string | null; requested_role: string | null; expires_at: string;
   revoked_at: string | null; used_at: string | null; created_at: string;
@@ -28,15 +28,17 @@ const results = {
   "review-saved": { text: "Application decision saved." },
   "review-invalid": { text: "Choose an eligible role for approval or add a note for rejection or changes.", error: true },
   "review-failed": { text: "The decision was not saved. Check the current application and your review access.", error: true },
-  "invite-revoked": { text: "Invitation revoked." },
-  "invite-failed": { text: "The invitation could not be revoked. It may already have been used.", error: true },
+  "invite-revoked": { text: "Invitation and any project access it granted were revoked." },
+  "invite-failed": { text: "The invitation could not be revoked. Check your project permissions.", error: true },
   "access-saved": { text: "Project access updated." },
+  "access-new-invitation": { text: "Create a new invitation to restore this employee’s access.", error: true },
   "access-failed": { text: "Project access could not be updated. Check the current role and access state.", error: true },
 };
 
 function invitationStatus(invite: Invitation) {
   if (invite.revoked_at) return "revoked";
-  if (invite.used_at) return "used";
+  if (invite.used_at) return "redeemed";
+  if (!invite.requested_role) return "role required";
   return Date.parse(invite.expires_at) > Date.now() ? "active" : "expired";
 }
 
@@ -91,7 +93,7 @@ export default async function ProjectManage({ params, searchParams }: {
         .eq("project_id", project.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
       : { data: null, error: null },
     companyAdmin
-      ? client.from("project_memberships").select("id,user_id,role,status,approved_at")
+      ? client.from("project_memberships").select("id,user_id,role,status,approved_at,source_invitation_id")
         .eq("project_id", project.id).in("status", ["approved", "revoked"]).order("updated_at", { ascending: false }).limit(100)
       : { data: [], error: null },
   ]);
@@ -130,16 +132,16 @@ export default async function ProjectManage({ params, searchParams }: {
         {enabled && <InvitationForm projectId={project.id} roles={roles} />}
         {invitationResponse.error ? <Warning /> : <Records
           caption="Recent project invitations"
-          columns={["Work email", "Requested role", "Created", "Expires", "Status", "Action"]}
+          columns={["Email restriction", "Assigned role", "Created", "Expires", "Status", "Action"]}
           rows={invites.map((invite) => {
             const status = invitationStatus(invite);
             return { id: invite.id, cells: [
-              invite.invited_email ?? "Any verified applicant",
+              invite.invited_email ?? "Any verified employee",
               titleLabel(invite.requested_role),
               dateLabel(invite.created_at),
               dateLabel(invite.expires_at),
               <Status key="status" value={status} />,
-              enabled && status === "active" && (companyAdmin || invite.requested_role !== "site_manager") ? (
+              status !== "revoked" && (companyAdmin || invite.requested_role !== "site_manager") ? (
                 <form key="revoke" action={revokeInvitation.bind(null, project.id)}>
                   <input name="invitationId" type="hidden" value={invite.id} />
                   <button className="button button-ghost">Revoke invitation</button>
@@ -150,7 +152,7 @@ export default async function ProjectManage({ params, searchParams }: {
           empty="No project invitations"
         />}
       </Panel>
-      <Panel title="Employee applications" id="staff">
+      {(employeeResponse.error || applications.length > 0) && <Panel title="Previous employee applications" id="staff">
         {employeeResponse.error ? <Warning /> : <Records
           caption="Recent employee applications"
           columns={["Applicant", "Requested role", "Assigned role", "Submitted", "Status", "Review"]}
@@ -162,7 +164,7 @@ export default async function ProjectManage({ params, searchParams }: {
           empty="No employee applications"
         />}
         {directoryResponse.error && !employeeResponse.error && applications.length > 0 && <Warning message="Applicant names could not be loaded." />}
-      </Panel>
+      </Panel>}
       {selected && (
         <Panel title="Selected application" id="staff-review">
           <Details caption="Selected applicant details" items={[
@@ -200,13 +202,16 @@ export default async function ProjectManage({ params, searchParams }: {
             columns={["Person", "Work email", "Role", "Access", "Approved", "Action"]}
             rows={memberships.map((membership) => {
               const person = peopleById.get(membership.user_id);
+              const requiresInvitation = membership.status === "revoked" && membership.source_invitation_id
+                && invitationsById.get(membership.source_invitation_id)?.revoked_at;
               return { id: membership.id, cells: [
                 person?.full_name ?? "Project member",
                 person?.email ?? "—",
                 titleLabel(membership.role),
                 <Status key="status" value={membership.status} />,
                 dateLabel(membership.approved_at),
-                enabled && membership.user_id !== user.id ? (
+                requiresInvitation ? <Link key="invite" href="#invitations">Create new invitation</Link>
+                : enabled && membership.user_id !== user.id ? (
                   <details key="edit">
                     <summary className="text-link cursor-pointer">Edit access</summary>
                     <form className="stack py-2" action={updateProjectAccess.bind(null, project.id)}>

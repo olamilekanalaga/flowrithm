@@ -1,12 +1,14 @@
 import "server-only";
 
 import { serverClient } from "@/lib/saas/supabase";
+import type { OrderActivityType } from "@/lib/saas/order-activity";
+import { orderLineFulfilment } from "./saas-procurement-data";
 
-export const operationalResources = ["orders", "gate", "receipts", "invoices", "reconciliation"] as const;
+export const operationalResources = ["orders", "gate", "receipts", "invoices", "reconciliation", "site-management"] as const;
 export type OperationalResource = typeof operationalResources[number];
 
 export const operations = [
-  "create_supplier", "create_order", "add_order_item", "schedule_load", "approve_load", "record_arrival",
+  "create_supplier", "create_order", "add_order_item", "schedule_load", "approve_load", "revise_load_routing", "record_arrival",
   "record_departure", "record_receipt", "record_invoice", "resolve_invoice",
 ] as const;
 
@@ -16,6 +18,7 @@ export const resourceTitles: Record<OperationalResource, string> = {
   orders: "Purchase orders",
   gate: "Gate and logistics",
   receipts: "Goods receiving",
+  "site-management": "Site Management",
   invoices: "Supplier invoices",
   reconciliation: "Invoice reconciliation",
 };
@@ -40,22 +43,31 @@ export function isOperationId(value: unknown): value is string {
 
 type RecordId = { id: string };
 export type Supplier = RecordId & { name: string };
-export type PurchaseOrder = RecordId & { supplier_id: string; reference: string; created_at: string };
+export type PurchaseOrder = RecordId & { supplier_id: string; reference: string; created_at: string; activity_type: OrderActivityType };
 export type OrderItem = RecordId & {
   order_id: string; material: string; specification: string; quantity: number; unit: string; unit_rate_pence: number;
 };
 export type Load = RecordId & {
   order_id: string; item_id: string; reference: string; order_reference: string; supplier_name: string; material: string;
-  unit: string; quantity: number; scheduled_for: string; gate: string; unloading_location: string; marshal_instructions: string;
-  site_contact: string; approved_at: string | null;
+  unit: string; quantity: number; activity_type: OrderActivityType; scheduled_date: string; scheduled_for: string | null;
+  driver_name: string | null; vehicle_registration: string | null;
+  gate: string | null; unloading_location: string | null; marshal_instructions: string | null;
+  site_contact: string; created_at: string; created_by: string | null; approved_at: string | null; approved_by: string | null;
 };
 export type Visit = RecordId & {
-  load_id: string | null; vehicle_plate: string; purpose: string; gate: string; notes: string; arrived_at: string; departed_at: string | null;
+  reference: string; load_id: string | null; vehicle_plate: string; purpose: string; gate: string; notes: string;
+  arrived_at: string; departed_at: string | null;
 };
+export type VisitLoad = { visit_id: string; load_id: string };
 export type Receipt = RecordId & {
   order_id: string; item_id: string; load_id: string; visit_id: string; reference: string; scheduled_quantity: number;
   delivered_quantity: number; accepted_quantity: number; rejected_quantity: number; shortage_quantity: number;
-  damage: string; evidence_reference: string; exception_note: string; approved_at: string;
+  damage: string; evidence_reference: string; exception_note: string; approved_at: string; approved_by: string | null;
+};
+export type OperationAuthor = { user_id: string; full_name: string };
+export type RoutingVersion = RecordId & {
+  load_id: string; version: number; gate: string; unloading_location: string; marshal_instructions: string;
+  site_contact: string; published_at: string; published_by: string | null;
 };
 export type Invoice = RecordId & {
   order_id: string; item_id: string; receipt_id: string; reference: string; invoice_date: string; quantity: number;
@@ -73,6 +85,7 @@ export type OperationPermissions = {
   gate: boolean;
   receipts: boolean;
   invoices: boolean;
+  "site-management": boolean;
   actions: Operation[];
 };
 
@@ -83,9 +96,12 @@ export type OperationalRecords = {
   items: OrderItem[];
   loads: Load[];
   visits: Visit[];
+  visitLoads: VisitLoad[];
   receipts: Receipt[];
   invoices: Invoice[];
   resolutions: Resolution[];
+  authors: OperationAuthor[];
+  routeVersions: RoutingVersion[];
 };
 
 type Supabase = Awaited<ReturnType<typeof serverClient>>;
@@ -132,31 +148,57 @@ async function readProjectRecords(
 
   const finance = resource === "reconciliation" || resource === "invoices" || (resource === "report" && includeInvoices);
   const orders = finance || resource === "orders" || resource === "report";
-  const visits = finance || resource === "gate" || resource === "receipts" || resource === "report";
-  const [supplierRows, orderRows, items, loads, visitRows, receipts, invoices, resolutions] = await Promise.all([
+  const visits = finance || resource === "gate" || resource === "receipts" || resource === "site-management" || resource === "report";
+  const [supplierRows, orderRows, items, loads, visitRows, receipts, invoices, resolutions, authors, routeVersions, visitLoads] = await Promise.all([
     orders && permissions.orders
       ? projectRows<Supplier>(client, projectId, "op_suppliers", "id,name") : [],
     orders && permissions.orders
-      ? projectRows<PurchaseOrder>(client, projectId, "op_orders", "id,supplier_id,reference,created_at", "created_at") : [],
+      ? projectRows<PurchaseOrder>(client, projectId, "op_orders", "id,supplier_id,reference,created_at,activity_type", "created_at") : [],
     orders && permissions.orders
       ? projectRows<OrderItem>(client, projectId, "op_order_items", "id,order_id,material,specification,quantity,unit,unit_rate_pence") : [],
     permissions.gate ? projectRows<Load>(client, projectId, "op_loads",
-      "id,order_id,item_id,reference,order_reference,supplier_name,material,unit,quantity,scheduled_for,gate,unloading_location,marshal_instructions,site_contact,approved_at",
-      "scheduled_for") : [],
+      "id,order_id,item_id,reference,order_reference,supplier_name,material,unit,quantity,activity_type,scheduled_date,scheduled_for,driver_name,vehicle_registration,gate,unloading_location,marshal_instructions,site_contact,created_at,created_by,approved_at,approved_by",
+      "scheduled_date") : [],
     visits && permissions.gate
-      ? projectRows<Visit>(client, projectId, "op_visits", "id,load_id,vehicle_plate,purpose,gate,notes,arrived_at,departed_at", "arrived_at") : [],
+      ? projectRows<Visit>(client, projectId, "op_visits", "id,reference,load_id,vehicle_plate,purpose,gate,notes,arrived_at,departed_at", "arrived_at") : [],
     resource !== "gate" && permissions.receipts
       ? projectRows<Receipt>(client, projectId, "op_receipts",
-        "id,order_id,item_id,load_id,visit_id,reference,scheduled_quantity,delivered_quantity,accepted_quantity,rejected_quantity,shortage_quantity,damage,evidence_reference,exception_note,approved_at", "approved_at") : [],
+        "id,order_id,item_id,load_id,visit_id,reference,scheduled_quantity,delivered_quantity,accepted_quantity,rejected_quantity,shortage_quantity,damage,evidence_reference,exception_note,approved_at,approved_by", "approved_at") : [],
     finance && permissions.invoices
       ? projectRows<Invoice>(client, projectId, "op_invoices",
         "id,order_id,item_id,receipt_id,reference,invoice_date,quantity,unit_rate_pence,accepted_quantity,ordered_unit_rate_pence,subtotal_pence,accepted_value_pence,variance_pence,matched",
         "invoice_date") : [],
     finance && permissions.invoices
       ? projectRows<Resolution>(client, projectId, "op_invoice_resolutions", "id,invoice_id,decision,credit_pence,details,resolved_at", "resolved_at") : [],
+    resource === "site-management" ? readOperationAuthors(client, projectId) : [],
+    resource === "site-management"
+      ? projectRows<RoutingVersion>(client, projectId, "op_routing_versions",
+        "id,load_id,version,gate,unloading_location,marshal_instructions,site_contact,published_at,published_by", "published_at") : [],
+    (resource === "site-management" || resource === "report") && permissions.gate ? readVisitLoads(client, projectId) : [],
   ]);
 
-  return { permissions, suppliers: supplierRows, orders: orderRows, items, loads, visits: visitRows, receipts, invoices, resolutions };
+  return { permissions, suppliers: supplierRows, orders: orderRows, items, loads, visits: visitRows, visitLoads, receipts, invoices, resolutions, authors, routeVersions };
+}
+
+async function readVisitLoads(client: Supabase, projectId: string): Promise<VisitLoad[]> {
+  const rows: VisitLoad[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const query = client.from("op_visit_loads").select("visit_id,load_id").eq("project_id", projectId)
+      .order("load_id", { ascending: false }).limit(500);
+    const { data, error } = await (cursor ? query.lt("load_id", cursor) : query);
+    if (error) throw new Error("Project visit lines are unavailable.");
+    const batch = (data ?? []) as VisitLoad[];
+    rows.push(...batch);
+    if (batch.length < 500) return rows;
+    cursor = batch.at(-1)?.load_id;
+  }
+}
+
+async function readOperationAuthors(client: Supabase, projectId: string): Promise<OperationAuthor[]> {
+  const { data, error } = await client.rpc("project_operation_authors", { target_project_id: projectId });
+  if (error) throw new Error("Project operation authors are unavailable.");
+  return (data ?? []) as OperationAuthor[];
 }
 
 export function invoiceSource(records: OperationalRecords, invoice: Invoice) {
@@ -193,11 +235,15 @@ function csv(columns: string[], records: CsvCell[][]) {
 
 export function operationalCsv(rows: OperationalRecords, resource: OperationalResource) {
   if (resource === "orders") {
-    return csv(["Order", "Supplier", "Material", "Specification", "Ordered quantity", "Unit", "Unit rate (pence)"],
+    const fulfilment = orderLineFulfilment(rows.items, rows.loads, rows.receipts);
+    return csv(["Order", "Supplier", "Material", "Specification", "Ordered quantity", "Unit", "Unit rate (pence)",
+      "Accepted quantity", "Outstanding fulfilment", "Scheduled and awaiting receipt", "Available to schedule"],
       rows.items.map(item => {
         const order = rows.orders.find(row => row.id === item.order_id);
+        const line = fulfilment.get(item.id);
         return [order?.reference, rows.suppliers.find(supplier => supplier.id === order?.supplier_id)?.name,
-          item.material, item.specification, item.quantity, item.unit, item.unit_rate_pence];
+          item.material, item.specification, item.quantity, item.unit, item.unit_rate_pence,
+          line?.received, line?.remaining, line?.awaiting, line?.toSchedule];
       }));
   }
   if (resource === "gate") {
@@ -208,7 +254,7 @@ export function operationalCsv(rows: OperationalRecords, resource: OperationalRe
           load?.unloading_location, visit.arrived_at, visit.departed_at, turnaroundMinutes(visit), visit.notes];
       }));
   }
-  if (resource === "receipts") {
+  if (resource === "receipts" || resource === "site-management") {
     return csv(["Receipt", "Order", "Load", "Visit ID", "Scheduled", "Delivered", "Accepted", "Rejected", "Shortage", "Unit", "Damage", "Evidence reference", "Exception", "Approved at"],
       rows.receipts.map(receipt => {
         const load = rows.loads.find(row => row.id === receipt.load_id);

@@ -1,0 +1,24 @@
+.figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.preview {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--site-line);
+  border-radius: 18px;
+  background: var(--site-soft);
+}
+
+.preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.caption {
+  margin-top: 11px;
+  color: var(--site-quiet);
+  font-size: 14px;
+}

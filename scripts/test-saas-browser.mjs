@@ -33,10 +33,28 @@ async function verifyMail(page, address, subject) {
   const list = await response.json();
   const entry = list.messages.find(item => item.Subject.includes(subject) && item.To.some(recipient => recipient.Address === address));
   const contents = await (await fetch(mail + "/api/v1/message/" + entry.ID)).json();
-  const match = contents.HTML?.match(/href=["']([^"']+\/auth\/confirm\?[^"']+)["']/);
-  assert(match, "Message includes a confirmation link");
-  const confirmation = new URL(match[1].replaceAll("&amp;", "&"));
-  assert.equal(confirmation.origin, new URL(base).origin, "Mail uses the review origin");
+  const appOrigin = new URL(base).origin;
+  const localAuth = new URL(process.env.SITEFLOW_TEST_AUTH_ORIGIN ?? "http://127.0.0.1:55331");
+  assert(["localhost", "127.0.0.1"].includes(localAuth.hostname), "Mail verification stays on the isolated local Auth stack");
+  let confirmation;
+  for (const match of (contents.HTML ?? "").matchAll(/href=["']([^"']+)["']/g)) {
+    const link = new URL(match[1].replaceAll("&amp;", "&"), appOrigin);
+    if (link.origin === appOrigin && link.pathname === "/auth/confirm") {
+      confirmation = link;
+      break;
+    }
+    if (link.origin !== localAuth.origin || !["/verify", "/auth/v1/verify"].includes(link.pathname)) continue;
+    const redirectTo = new URL(link.searchParams.get("redirect_to") ?? "/", appOrigin);
+    const token = link.searchParams.get("token");
+    const type = link.searchParams.get("type");
+    if (redirectTo.origin !== appOrigin || redirectTo.pathname !== "/auth/confirm" || !token
+      || !["signup", "recovery", "invite", "email"].includes(type)) continue;
+    redirectTo.searchParams.set("token_hash", token);
+    redirectTo.searchParams.set("type", type);
+    confirmation = redirectTo;
+    break;
+  }
+  assert(confirmation, "Message includes a confirmation link for the isolated review app");
   await page.goto(confirmation.href);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
@@ -49,8 +67,7 @@ async function signIn(page, email, secret) {
 }
 
 async function denied(page, url) {
-  const response = await page.goto(base + url);
-  assert(response, "Denied route responded");
+  await page.goto(base + url, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Page unavailable", exact: true })).toBeVisible();
 }
 
@@ -60,7 +77,20 @@ function panel(page, title) {
 
 async function submit(page, section, button, operation) {
   await section.getByRole("button", { name: button, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp("saved=" + operation));
+  await expect(page).toHaveURL(new RegExp("saved=" + operation), { timeout: 12000 });
+}
+
+async function createEmployeeInvitation(manager, role) {
+  await manager.getByLabel("Employee email (optional)", { exact: true }).fill(employeeEmail);
+  await manager.getByLabel("Assigned role", { exact: true }).selectOption(role);
+  await manager.getByRole("button", { name: "Create invitation", exact: true }).click();
+  const link = manager.getByRole("textbox", { name: "Invitation link" });
+  await expect(link).toBeVisible();
+  const invitation = new URL(await link.inputValue());
+  assert.equal(invitation.origin, new URL(base).origin);
+  assert.equal(invitation.pathname, "/join");
+  assert.equal(invitation.hash.length, 65);
+  return invitation.href;
 }
 
 try {
@@ -72,11 +102,15 @@ try {
   await denied(employee, "/demo/finance/dashboard");
 
   await admin.goto(base + "/register");
-  await admin.getByLabel("Company name", { exact: true }).fill(companyName);
-  await admin.getByLabel("Company registration number").fill(stamp.toUpperCase());
-  await admin.getByLabel("Full name").fill("Alex Review");
+  await admin.getByLabel("Registered company name", { exact: true }).fill(companyName);
+  await admin.getByLabel("Companies House registration number").fill(stamp.toUpperCase());
+  await admin.getByLabel("Authorised representative").fill("Alex Review");
   await admin.getByLabel("Work email").fill(adminEmail);
+  await admin.getByLabel("Company phone number").fill("01632 960100");
+  await admin.getByLabel("Registered company address").fill("1 Fictional Review Road, Chatham");
+  await admin.getByLabel("Company postcode").fill("ME4 4ZZ");
   await admin.getByLabel(/^Password/).fill(password);
+  await admin.getByLabel("Confirm password", { exact: true }).fill(password);
   await admin.getByRole("button", { name: "Submit registration" }).click();
   await expect(admin.getByText("Check your email", { exact: true })).toBeVisible();
   await verifyMail(admin, adminEmail, "Confirm your ");
@@ -89,6 +123,7 @@ try {
   await expect(owner).toHaveURL(/\/owner$/);
   const companyQueue = owner.getByRole("row").filter({ hasText: companyName }).filter({ has: owner.getByRole("link", { name: "Review registration" }) });
   await companyQueue.getByRole("link", { name: "Review registration" }).click();
+  await expect(owner.getByRole("table", { name: "Company registration details" })).toContainText("1 Fictional Review Road, Chatham");
   await owner.getByRole("button", { name: "Approve registration" }).click();
   await expect(owner).toHaveURL(/\/owner\/registrations\/[^/?]+\?result=saved$/);
 
@@ -103,34 +138,26 @@ try {
   await expect(admin.getByRole("button", { name: "Renew development subscription" })).toBeVisible();
   console.log("PASS owner approval, company project creation and development billing");
 
-  await admin.getByLabel("Work email (optional)", { exact: true }).fill(employeeEmail);
-  await admin.getByRole("button", { name: "Create invitation", exact: true }).click();
-  const link = admin.getByRole("textbox", { name: "Invitation link" });
-  await expect(link).toBeVisible();
-  const inviteUrl = await link.inputValue();
-  assert.equal(new URL(inviteUrl).origin, new URL(base).origin);
-
+  const inviteUrl = await createEmployeeInvitation(admin, "traffic_marshal");
   await employee.goto(inviteUrl);
-  await employee.getByLabel("Full name").fill("Casey Review");
+  await expect(employee.getByRole("heading", { name: "Employee registration" })).toBeVisible();
+  assert.equal(new URL(employee.url()).hash, "");
+  await employee.getByLabel("First name", { exact: true }).fill("Casey");
+  await employee.getByLabel("Last name", { exact: true }).fill("Review");
   await employee.getByLabel("Email", { exact: true }).fill(employeeEmail);
-  await employee.getByLabel(/^Password/).fill(password);
-  await employee.getByLabel("Requested role").selectOption("supervisor");
+  await employee.getByLabel("Phone number", { exact: true }).fill("07700 900123");
+  await expect(employee.getByLabel(/address|postcode/i)).toHaveCount(0);
+  await employee.getByLabel("Password", { exact: true }).fill(password);
+  await employee.getByLabel("Confirm password", { exact: true }).fill(password);
   await employee.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(employee.getByText("Check your email", { exact: true })).toBeVisible();
+  await expect(employee.getByRole("status")).toContainText("Check your email");
   await verifyMail(employee, employeeEmail, "Confirm your ");
-  await expect(employee.getByText("Awaiting approval", { exact: true })).toBeVisible();
-  await denied(employee, projectPath + "/gate");
-  console.log("PASS verified, project-bound employee application remains pending");
-
-  await admin.goto(base + projectPath + "/manage");
-  await admin.getByRole("link", { name: "Review application" }).click();
-  await expect(admin.locator("#staff-review")).toBeVisible();
-  await admin.locator("#staff-review select[name=role]").selectOption("traffic_marshal");
-  await admin.getByRole("button", { name: "Approve application", exact: true }).click();
-  await expect(admin).toHaveURL(/result=review-saved/);
-  await employee.goto(base + "/app");
-  await expect(employee).toHaveURL(new RegExp(projectPath + "/gate$"));
+  await expect(employee).toHaveURL(base + projectPath);
+  await expect(employee.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await employee.getByRole("button", { name: "Open project navigation", exact: true }).click();
+  await employee.getByRole("dialog").getByRole("link", { name: "Vehicles", exact: true }).click();
   await expect(employee.getByRole("heading", { name: "Gate and logistics" })).toBeVisible();
+  console.log("PASS verified employee gains the assigned project role directly from the invitation");
   assert.equal(await employee.evaluate(() => document.documentElement.scrollWidth), 390);
   if (capture) await employee.screenshot({ path: capture + "/mobile-gate.png", fullPage: true });
   await employee.getByRole("button", { name: "Open project navigation", exact: true }).click();
@@ -156,28 +183,34 @@ try {
   await expect(employee).toHaveURL(new RegExp(projectPath + "/gate$"));
   await employee.goto(base + "/profile");
   await employee.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(employee).toHaveURL(/\/login$/);
   await signIn(employee, employeeEmail, newPassword);
   await expect(employee).toHaveURL(new RegExp(projectPath + "/gate$"));
-  console.log("PASS role correction, mobile navigation, forbidden routes, persistent sessions, sign-out and password recovery");
+  console.log("PASS mobile navigation, forbidden routes, persistent sessions, sign-out and password recovery");
 
   await admin.goto(base + projectPath + "/manage");
   const access = admin.locator("#access").getByRole("row", { name: /Casey Review/ });
-  await access.getByText("Edit access", { exact: true }).click();
-  await access.getByRole("button", { name: "Revoke access", exact: true }).click();
-  await expect(admin).toHaveURL(/result=access-saved/);
+  const invitation = admin.locator("#invitations").getByRole("row", { name: new RegExp(employeeEmail) });
+  await invitation.getByRole("button", { name: "Revoke invitation", exact: true }).click();
+  await expect(admin).toHaveURL(/result=invite-revoked/);
   await expect(access.getByRole("cell", { name: "Revoked", exact: true })).toBeVisible();
   await denied(employee, projectPath + "/gate");
-  await access.getByText("Edit access", { exact: true }).click();
-  await access.locator("select[name=role]").selectOption("supervisor");
-  await access.getByRole("button", { name: "Restore access", exact: true }).click();
+  await employee.goto(inviteUrl);
+  await expect(employee.getByRole("main").getByRole("alert")).toContainText("This invitation is unavailable");
+  const freshInviteUrl = await createEmployeeInvitation(admin, "supervisor");
+  await employee.goto(freshInviteUrl);
+  await employee.getByRole("button", { name: "Join project", exact: true }).click();
+  await expect(employee).toHaveURL(base + projectPath);
+  await expect(employee.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await employee.getByRole("button", { name: "Open project navigation", exact: true }).click();
+  await employee.getByRole("dialog").getByRole("link", { name: "Site Management", exact: true }).click();
+  await admin.reload();
   await expect(access.getByRole("cell", { name: "Approved", exact: true })).toBeVisible();
   await expect(access.getByRole("cell", { name: "Supervisor", exact: true })).toBeVisible();
-  await employee.goto(base + "/app");
-  await expect(employee).toHaveURL(new RegExp(projectPath + "/receipts$"));
-  await expect(employee.getByRole("heading", { name: "Goods receiving" })).toBeVisible();
+  await expect(employee.getByRole("heading", { name: "Site Management", exact: true })).toBeVisible();
   assert.equal(await employee.evaluate(() => document.documentElement.scrollWidth), 390);
   if (capture) await employee.screenshot({ path: capture + "/mobile-receiving.png", fullPage: true });
-  console.log("PASS immediate revocation and mobile Goods Receiving after approved supervisor restoration");
+  console.log("PASS immediate same-session revocation, old invitation denied, and fresh supervisor invitation accepted");
 
   async function changeRole(role, label) {
     await admin.goto(base + projectPath + "/manage");
@@ -190,52 +223,103 @@ try {
   await changeRole("procurement", "Procurement");
   await employee.goto(base + "/app");
   await expect(employee).toHaveURL(new RegExp(projectPath + "/orders$"));
-  const supplier = panel(employee, "Add supplier");
+  const supplier = panel(employee, "Suppliers");
   await supplier.locator('input[name="name"]').fill("Example Aggregates");
+  await expect(supplier.getByLabel("Supplier name")).toHaveValue("Example Aggregates");
   await submit(employee, supplier, "Save supplier", "create_supplier");
   const order = panel(employee, "Create purchase order");
   await order.locator('select[name="supplier_id"]').selectOption({ label: "Example Aggregates" });
   await order.locator('input[name="reference"]').fill("PO-1042");
-  await order.locator('input[name="material"]').fill("6F5 crushed aggregate");
+  await order.locator('select[name="activity_type"]').selectOption("materials");
+  await order.locator('input[name="material"]').fill("MOT Type 1");
   await order.locator('input[name="quantity"]').fill("100");
   await order.locator('input[name="unit"]').fill("t");
   await order.locator('input[name="unit_price"]').fill("25.00");
   await submit(employee, order, "Save purchase order", "create_order");
-  const schedule = panel(employee, "Schedule a vehicle load");
-  await schedule.locator('select[name="item_id"]').selectOption({ index: 1 });
-  await schedule.locator('input[name="reference"]').fill("LOAD-1042");
-  await schedule.locator('input[name="quantity"]').fill("20");
-  await schedule.locator('input[name="scheduled_for"]').fill(new Date(Date.now() + 3_600_000).toISOString().slice(0, 16));
-  await schedule.locator('input[name="gate"]').fill("Gate 1");
-  await schedule.locator('input[name="unloading_location"]').fill("Plot 45");
-  await schedule.locator('textarea[name="marshal_instructions"]').fill("Direct the vehicle to Plot 45.");
-  await submit(employee, schedule, "Submit routing for approval", "schedule_load");
-  await admin.goto(base + projectPath + "/orders");
-  await submit(admin, panel(admin, "Load schedule"), "Approve routing", "approve_load");
+  const today = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "Europe/London" }).format(new Date());
+  const tomorrow = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "Europe/London" }).format(new Date(Date.now() + 86_400_000));
+  for (const [reference, date] of [["LOAD-1042A", today], ["LOAD-1042B", tomorrow]]) {
+    const schedule = panel(employee, "Schedule an ordered activity");
+    await schedule.locator('select[name="item_id"]').selectOption({ index: 1 });
+    await schedule.locator('input[name="reference"]').fill(reference);
+    await schedule.locator('input[name="quantity"]').fill("20");
+    await schedule.locator('input[name="scheduled_date"]').fill(date);
+    await expect(schedule.locator('input[type="datetime-local"]')).toHaveCount(0);
+    await submit(employee, schedule, "Send schedule to Site Management", "schedule_load");
+  }
+
+  await admin.goto(base + projectPath + "/notifications");
+  await expect(admin.getByRole("table", { name: "Current project reminders" })).toContainText("Routing due tomorrow");
+  await admin.goto(base + projectPath + "/site-management");
+  const first = panel(admin, "Routing approvals").locator("details").filter({ hasText: "LOAD-1042A" });
+  await first.locator("summary").click();
+  await first.locator('input[name="gate"]').fill("Gate 1");
+  await first.locator('input[name="unloading_location"]').fill("Plot 45");
+  await first.locator('textarea[name="marshal_instructions"]').fill("Direct the vehicle to Plot 45.");
+  await first.locator('input[name="confirmed"]').check();
+  await submit(admin, first, "Approve and publish routing", "approve_load");
 
   await changeRole("traffic_marshal", "Traffic Marshal");
   await employee.goto(base + "/app");
-  const arrival = panel(employee, "Record expected arrival");
-  await arrival.locator('select[name="load_id"]').selectOption({ index: 1 });
-  await arrival.locator('input[name="vehicle_plate"]').fill("AB12 CDE");
-  await submit(employee, arrival, "Record arrival", "record_arrival");
-  await submit(employee, panel(employee, "Visit history"), "Record departure", "record_departure");
+  await expect(employee.getByRole("row").filter({ hasText: "LOAD-1042A" })).toBeVisible();
+  await expect(employee.getByRole("row").filter({ hasText: "LOAD-1042B" })).toHaveCount(0);
+  await admin.goto(base + projectPath + "/site-management");
+  const second = panel(admin, "Routing approvals").locator("details").filter({ hasText: "LOAD-1042B" });
+  await second.locator("summary").click();
+  await second.locator('input[name="unloading_location"]').press("Space");
+  await expect(second.locator('input[name="unloading_location"]')).toHaveValue("Plot 45");
+  await expect(second.getByRole("button", { name: "Approve and publish routing" })).toBeDisabled();
+  await second.locator('input[name="confirmed"]').check();
+  await submit(admin, second, "Approve and publish routing", "approve_load");
+  await expect(employee.getByRole("row").filter({ hasText: "LOAD-1042B" })).toBeVisible({ timeout: 25000 });
   if (capture) await employee.screenshot({ path: capture + "/mobile-gate.png", fullPage: true });
+
+  await employee.getByRole("row").filter({ hasText: "LOAD-1042A" }).getByRole("link", { name: "Record arrival" }).click();
+  const arrival = panel(employee, "Arrival details");
+  await arrival.locator('input[name="vehicle_plate"]').fill("AB12 CDE");
+  await arrival.locator('input[name="observed_quantity"]').fill("18");
+  await submit(employee, arrival, "Record arrival", "record_gate_arrival");
+  const photo = panel(employee, "Photos");
+  await photo.locator('input[name="photo"]').setInputFiles({
+    name: "fictional-ticket.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2XcAAAAASUVORK5CYII=", "base64"),
+  });
+  await photo.getByRole("button", { name: "Add photo" }).click();
+  await expect(employee).toHaveURL(/photo=saved/);
+  const viewPhoto = panel(employee, "Photos").getByRole("link", { name: "View photo 1" });
+  const photoResponse = await employee.request.get(base + await viewPhoto.getAttribute("href"));
+  assert.equal(photoResponse.status(), 200);
+  assert.match(photoResponse.headers()["cache-control"] ?? "", /no-store/);
+  await submit(employee, panel(employee, "Record departure"), "Record departure", "record_gate_departure");
+
+  await employee.goto(base + projectPath + "/visitors");
+  const visitorArrival = panel(employee, "Record visitor arrival");
+  await visitorArrival.getByLabel("Full name").fill("Fictional Visitor");
+  await visitorArrival.getByLabel("Purpose").fill("Site meeting");
+  await visitorArrival.getByRole("button", { name: "Record arrival" }).click();
+  const visitorRow = employee.getByRole("row").filter({ hasText: "Fictional Visitor" });
+  await expect(visitorRow).toBeVisible();
+  await admin.goto(base + projectPath + "/visitors");
+  await expect(admin.getByRole("row").filter({ hasText: "Fictional Visitor" })).toBeVisible();
+  await visitorRow.getByRole("button", { name: "Record departure" }).click();
+  await expect(visitorRow).toBeVisible();
 
   await changeRole("supervisor", "Supervisor");
   await employee.goto(base + "/app");
-  const receiving = panel(employee, "Approve goods receipt");
-  await receiving.locator('select[name="visit_id"]').selectOption({ index: 1 });
+  const receiving = panel(employee, "Receipt approvals").locator("details").filter({ hasText: "LOAD-1042A" });
+  await receiving.locator("summary").click();
   await receiving.locator('input[name="reference"]').fill("GR-1042");
   await receiving.locator('input[name="delivered_quantity"]').fill("18");
   await receiving.locator('input[name="accepted_quantity"]').fill("18");
   await receiving.locator('input[name="rejected_quantity"]').fill("0");
   await receiving.locator('textarea[name="exception_note"]').fill("Short by 2 tonnes on delivery ticket.");
-  await submit(employee, receiving, "Record approved receipt", "record_receipt");
+  await submit(employee, receiving, "Approve receipt", "record_receipt");
   if (capture) await employee.screenshot({ path: capture + "/mobile-receiving.png", fullPage: true });
 
   await changeRole("finance", "Finance");
   await employee.goto(base + "/app");
+  await denied(employee, projectPath + "/visitors");
+  await employee.goto(base + projectPath + "/invoices");
   const invoice = panel(employee, "Enter supplier invoice");
   await invoice.locator('select[name="receipt_id"]').selectOption({ index: 1 });
   await invoice.locator('input[name="reference"]').fill("INV-1042");
@@ -246,7 +330,7 @@ try {
   await employee.goto(base + projectPath + "/reconciliation");
   await expect(panel(employee, "INV-1042")).toContainText("£50.00");
   if (capture) await employee.screenshot({ path: capture + "/mobile-reconciliation.png", fullPage: true });
-  console.log("PASS purchase order, load approval, gate visit, goods receipt and £50 invoice discrepancy");
+  console.log("PASS date-only scheduling, routing by Space, live Gate refresh, arrival, photo upload, visitor attendance, partial receipt and £50 invoice discrepancy");
 
   await admin.goto(base + projectPath + "/reports");
   await expect(admin.getByRole("heading", { name: "Project reports", exact: true })).toBeVisible();

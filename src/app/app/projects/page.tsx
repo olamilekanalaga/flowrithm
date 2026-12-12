@@ -42,7 +42,7 @@ export default async function ProjectsPage({ searchParams }: {
           <div className="actions">
             <LinkButton href="/app/billing">Billing</LinkButton>
             <LinkButton href="/app/projects/reports">Company reports</LinkButton>
-            <LinkButton href="/app/projects/compliance">Employment settings</LinkButton>
+            <LinkButton href="/app/finance">Finance</LinkButton>
           </div>
         )}
       </header>

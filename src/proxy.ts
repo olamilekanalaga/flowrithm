@@ -24,7 +24,8 @@ export async function proxy(request: NextRequest) {
 
   await supabase.auth.getUser();
   response.headers.set("Cache-Control", "private, no-store");
-  response.headers.set("Referrer-Policy", "no-referrer");
+  // Keep the same-origin header available to native form posts before JavaScript hydrates.
+  response.headers.set("Referrer-Policy", "same-origin");
   return response;
 }
 

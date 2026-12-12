@@ -1,16 +1,16 @@
-# Local SiteFlow development
+# Local Flowgrithm development
 
-Run these commands from the repository root with Docker running. The Supabase CLI starts an isolated local project named `siteflow-saas-local`. It includes Postgres 17, Auth, the Data API and Mailpit.
+Run these commands from the repository root with Docker running. The Supabase CLI starts an isolated local project named `siteflow-saas-local`. It includes Postgres 17, Auth, the Data API, Storage, Realtime and Mailpit.
 
 ```sh
 npx --yes supabase@3.6.0 start \
-  --exclude realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+  --exclude imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 npx --yes supabase@3.6.0 status
 ```
 
 | Service | Local address |
 | --- | --- |
-| SiteFlow | `http://localhost:3000` |
+| Flowgrithm | `http://localhost:3000` |
 | Supabase API | `http://127.0.0.1:55321` |
 | Postgres | `127.0.0.1:55322` |
 | Mailpit | `http://127.0.0.1:55324` |

@@ -1,0 +1,124 @@
+"use client";
+
+import { useState } from "react";
+import { Badge, DataTable, Field, type Column } from "@/components/ui";
+import { departureMinutes, equipmentState, gateDateInputValue, gateDateTime, gatePath, gatePurposeLabel, measuredQuantity, scheduledPurpose,
+  type EquipmentAsset, type GateLoad, type GateVisit, type VisitLoadLink } from "./model";
+
+export function ExpectedLoads({ projectId, rows, canRecord }: { projectId: string; rows: GateLoad[]; canRecord: boolean }) {
+  const sorted = [...rows].sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
+  const columns: Column<GateLoad>[] = [
+    { key: "reference", label: "Load", minWidth: "6rem", wrap: "nowrap", sortValue: row => row.reference,
+      render: row => <a className="button button-ghost" href={gatePath(projectId, "gate", { load: row.id })}>{row.reference}</a> },
+    { key: "schedule", label: "Expected date", minWidth: "9rem", wrap: "nowrap",
+      sortValue: row => row.scheduled_date, render: row => gateDateTime(row.scheduled_date) },
+    { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words", sortValue: row => gatePurposeLabel(scheduledPurpose(row.activity_type)),
+      render: row => gatePurposeLabel(scheduledPurpose(row.activity_type)) },
+    { key: "order_reference", label: "Order", minWidth: "7rem", wrap: "nowrap" },
+    { key: "material", label: "Load detail", minWidth: "13rem", wrap: "words" },
+    { key: "supplier_name", label: "Supplier", minWidth: "13rem", wrap: "words" },
+    { key: "quantity", label: "Planned quantity", minWidth: "8.5rem", wrap: "nowrap",
+      sortValue: row => row.quantity, render: row => measuredQuantity(row.quantity, row.unit) },
+    { key: "gate", label: "Gate", minWidth: "6rem" },
+    { key: "unloading_location", label: "Approved destination", minWidth: "14rem", wrap: "words" },
+    { key: "marshal_instructions", label: "Instructions for Traffic Marshal", minWidth: "19rem", wrap: "words" },
+    { key: "site_contact", label: "Site contact", minWidth: "10rem", wrap: "words" },
+    { key: "action", label: "Action", render: row => <a className="button button-secondary"
+      href={gatePath(projectId, "gate", canRecord ? { arrival: row.id } : { load: row.id })}>{canRecord ? "Record arrival" : "View load"}</a> },
+  ];
+  return <DataTable label="Approved expected arrivals" placeholder="Search load, supplier or destination" rows={sorted} rowKey={row => row.id}
+    columns={columns} empty="No approved loads are awaiting arrival." />;
+}
+
+type VisitRow = GateVisit & { batch: GateLoad[]; expected: string };
+
+export function VisitHistory({ projectId, visits, loads, links }: { projectId: string; visits: GateVisit[]; loads: GateLoad[]; links: VisitLoadLink[] }) {
+  const [status, setStatus] = useState("all");
+  const [date, setDate] = useState("");
+  const loadById = new Map(loads.map(load => [load.id, load]));
+  const byVisit = new Map<string, GateLoad[]>();
+  for (const link of links) {
+    const load = loadById.get(link.load_id);
+    if (load) {
+      const batch = byVisit.get(link.visit_id) ?? [];
+      batch.push(load);
+      byVisit.set(link.visit_id, batch);
+    }
+  }
+  const rows = visits.filter(visit => (!date || gateDateInputValue(visit.arrived_at)?.slice(0, 10) === date)
+    && (status === "all" || (status === "on-site" && !visit.departed_at) || (status === "departed" && !!visit.departed_at)
+      || (status === "routing" && !visit.departed_at && !visit.routing_approved_at)))
+    .sort((a, b) => b.arrived_at.localeCompare(a.arrived_at)).map(visit => {
+      const batch = byVisit.get(visit.id) ?? [];
+      return { ...visit, batch, expected: [...new Set(batch.map(row => row.scheduled_date))].sort().join(" ") };
+    });
+
+  const columns: Column<VisitRow>[] = [
+    { key: "reference", label: "Visit", minWidth: "6rem", wrap: "nowrap", sortValue: row => row.reference,
+      render: row => <a className="button button-ghost" href={gatePath(projectId, "gate", { record: row.id })}>{row.reference}</a> },
+    { key: "vehicle_plate", label: "Registration", minWidth: "7.5rem", wrap: "nowrap" },
+    { key: "direction", label: "Direction", minWidth: "7rem" },
+    { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words",
+      sortValue: row => gatePurposeLabel(row.purpose), render: row => gatePurposeLabel(row.purpose) },
+    { key: "loadReference", label: "Order / load", minWidth: "12rem", wrap: "words", sortValue: row => row.batch[0]?.reference ?? "",
+      render: row => row.batch.length ? row.batch.map(load => load.order_reference + " · " + load.reference).join(", ") : "Unexpected" },
+    { key: "loaded_supplier", label: "Supplier or carrier", minWidth: "12rem", wrap: "words" },
+    { key: "driver_name", label: "Driver", minWidth: "9rem", wrap: "words" },
+    { key: "expected", label: "Expected date", minWidth: "9rem", wrap: "words", sortValue: row => row.expected,
+      render: row => row.expected ? row.expected.split(" ").map(gateDateTime).join(", ") : "—" },
+    { key: "arrived_at", label: "Arrival", minWidth: "10rem", wrap: "nowrap", sortValue: row => row.arrived_at,
+      render: row => gateDateTime(row.arrived_at) },
+    { key: "departed_at", label: "Departure", minWidth: "10rem", wrap: "nowrap", sortValue: row => row.departed_at ?? "",
+      render: row => gateDateTime(row.departed_at) },
+    { key: "duration", label: "Turnaround", minWidth: "7rem", wrap: "nowrap", sortValue: row => departureMinutes(row) ?? -1,
+      render: row => { const duration = departureMinutes(row); return duration === null ? "—" : duration + " min"; } },
+    { key: "status", label: "Status", minWidth: "10rem", wrap: "nowrap", render: row => row.departed_at
+      ? <Badge tone="positive">Departed</Badge> : !row.routing_approved_at ? <Badge tone="warning">Awaiting routing</Badge> : <Badge>On site</Badge> },
+    { key: "destination", label: "Destination", minWidth: "13rem", wrap: "words" },
+    { key: "notes", label: "Arrival notes", minWidth: "min(68vw, 22rem)", wrap: "words" },
+    { key: "action", label: "Action", render: row => <a className="button button-secondary" href={gatePath(projectId, "gate", { record: row.id })}>
+      {row.departed_at ? "View visit" : "Open visit"}</a> },
+  ];
+  return <div className="stack">
+    <div className="form-grid">
+      <Field label="Visit status"><select value={status} onChange={event => setStatus(event.currentTarget.value)}>
+        <option value="all">All visits</option><option value="on-site">On site</option><option value="departed">Departed</option>
+        <option value="routing">Awaiting routing</option>
+      </select></Field>
+      <Field label="Arrival date"><input type="date" value={date} onChange={event => setDate(event.currentTarget.value)} /></Field>
+    </div>
+    <DataTable label="Vehicle visit history" rows={rows} rowKey={row => row.id} columns={columns} empty="No matching vehicle visits."
+      placeholder="Search visit, registration, supplier or driver" />
+  </div>;
+}
+
+export function EquipmentRegister({ projectId, assets }: { projectId: string; assets: EquipmentAsset[] }) {
+  const columns: Column<EquipmentAsset>[] = [
+    { key: "reference", label: "Reference", minWidth: "7rem", wrap: "nowrap", sortValue: asset => asset.reference,
+      render: asset => <a className="button button-ghost" href={gatePath(projectId, "equipment", { record: asset.id })}>{asset.reference}</a> },
+    { key: "equipment_name", label: "Equipment", minWidth: "13rem", wrap: "words" },
+    { key: "serial_number", label: "Serial number", minWidth: "9rem", wrap: "nowrap" },
+    { key: "fleet_number", label: "Fleet number", minWidth: "9rem", wrap: "nowrap" },
+    { key: "hire_reference", label: "Hire reference", minWidth: "9rem", wrap: "nowrap" },
+    { key: "delivery_note_reference", label: "Delivery note", minWidth: "9rem", wrap: "nowrap" },
+    { key: "site_location", label: "Site location", minWidth: "12rem", wrap: "words" },
+    { key: "order_reference", label: "Order", minWidth: "7rem", wrap: "nowrap" },
+    { key: "supplier_name", label: "Supplier", minWidth: "12rem", wrap: "words" },
+    { key: "hired", label: "Ownership", minWidth: "7rem", sortValue: asset => asset.hired ? 1 : 0, render: asset => asset.hired ? "Hired" : "Owned" },
+    { key: "delivered_at", label: "Delivered", minWidth: "10rem", wrap: "nowrap", sortValue: asset => asset.delivered_at ?? "",
+      render: asset => gateDateTime(asset.delivered_at) },
+    { key: "off_hired_at", label: "Off-hire request", minWidth: "11rem", wrap: "nowrap", sortValue: asset => asset.off_hired_at ?? "",
+      render: asset => gateDateTime(asset.off_hired_at) },
+    { key: "off_hire_effective_at", label: "Off-hire effective", minWidth: "11rem", wrap: "nowrap", sortValue: asset => asset.off_hire_effective_at ?? "",
+      render: asset => gateDateTime(asset.off_hire_effective_at) },
+    { key: "collection_expected_date", label: "Expected collection", minWidth: "10rem", wrap: "nowrap", sortValue: asset => asset.collection_expected_date ?? "",
+      render: asset => gateDateTime(asset.collection_expected_date) },
+    { key: "collected_at", label: "Collected", minWidth: "10rem", wrap: "nowrap", sortValue: asset => asset.collected_at ?? "",
+      render: asset => gateDateTime(asset.collected_at) },
+    { key: "physical_days", label: "Physical days", minWidth: "7.5rem", wrap: "nowrap" },
+    { key: "status", label: "Status", minWidth: "13.5rem", wrap: "nowrap", sortValue: equipmentState, render: asset => <Badge>{equipmentState(asset)}</Badge> },
+    { key: "action", label: "Action", render: asset => <a className="button button-secondary" href={gatePath(projectId, "equipment", { record: asset.id })}>View equipment</a> },
+  ];
+  return <DataTable label="Equipment register" rows={assets} rowKey={row => row.id} columns={columns} empty="No equipment registered for this project."
+    placeholder="Search equipment, reference or supplier" />;
+}

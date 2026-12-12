@@ -1,4 +1,4 @@
-# SiteFlow backend plan
+# Flowgrithm backend plan
 
 Phase 1 runs on fictional seed data and a browser-local repository. Changes persist on that browser, including across demo role switches. The demo role picker, approvals, payments, and notifications are simulations. A later Supabase adapter should replace the repository boundary after the database and permission rules pass testing in a separate staging project.
 

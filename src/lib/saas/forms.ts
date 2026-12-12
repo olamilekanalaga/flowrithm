@@ -13,7 +13,7 @@ export function formText(form: FormData, field: string) {
 }
 
 export function safeNext(input: string | undefined, fallback = "/app") {
-  if (input === "/register" || input === "/reset-password" || input === "/app" || /^\/join\/[a-zA-Z0-9_-]{16,160}$/.test(input ?? "")) {
+  if (input === "/register" || input === "/join" || input === "/reset-password" || input === "/app" || /^\/join\/[0-9a-f]{64}$/.test(input ?? "")) {
     return input!;
   }
   return fallback;
@@ -24,7 +24,7 @@ export function authPath(path: string, params: Record<string, string>) {
 }
 
 export function isInvitation(token: string) {
-  return /^[a-zA-Z0-9_-]{16,160}$/.test(token);
+  return /^[0-9a-f]{64}$/.test(token);
 }
 
 export function roleLabel(role: string) {

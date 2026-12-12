@@ -9,9 +9,10 @@ export const metadata: Metadata = {
 
 const steps = [
   { title: "Create the purchase order", description: "Procurement records the supplier, order lines, quantities, units and agreed prices." },
-  { title: "Schedule loads and approve routing", description: "Procurement schedules each vehicle load. Site management approves where the marshal should direct it and adds gate instructions." },
+  { title: "Schedule activities and publish instructions", description: "Procurement sets delivery, collection and service dates. Site Management publishes the location and instructions for the marshal." },
   { title: "Record the vehicle visit", description: "The marshal logs arrivals and departures, checks the load’s instructions and records unexpected operational vehicles when needed." },
-  { title: "Confirm what was accepted", description: "The supervisor records delivered, accepted and rejected quantities, with shortages, damage and evidence references where relevant." },
+  { title: "Confirm what was accepted", description: "Site Management records delivered, accepted and rejected quantities along with shortages, damage and evidence." },
+  { title: "Track hired equipment", description: "Log individual assets against the delivery. Procurement records off-hire terms and the marshal records physical collection." },
   { title: "Reconcile the invoice", description: "Finance compares the invoice against the purchase order and accepted receipts, then reviews any quantity or price difference." },
   { title: "Review project performance", description: "Authorised management reviews outstanding orders, delivery activity and project expenditure in the project workspace." },
 ];

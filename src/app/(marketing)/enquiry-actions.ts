@@ -1,8 +1,7 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { supabaseConfig } from "@/lib/saas/config";
-import { formText, isInvitation } from "@/lib/saas/forms";
+import { formText } from "@/lib/saas/forms";
 import { serverClient } from "@/lib/saas/supabase";
 import { enquiryFields, type EnquiryFieldName, type EnquiryKind, type EnquiryState } from "./enquiry-fields";
 
@@ -58,22 +57,4 @@ export async function submitEnquiry(kind: EnquiryKind, _state: EnquiryState, for
     return { status: "error", message: unavailable };
   }
   return { status: "success" };
-}
-
-export async function continueWithInvitation(form: FormData) {
-  const input = formText(form, "invitation");
-  if (isInvitation(input)) redirect("/join/" + input);
-  if (input.length <= 500) {
-    let url: URL | undefined;
-    try {
-      url = new URL(input, "https://flowgrithm.invalid");
-    } catch {
-      // Invalid URLs are handled with the same message as invalid codes.
-    }
-    const path = url?.pathname.match(/^\/join\/([a-zA-Z0-9_-]+)\/?$/);
-    if (url && (url.protocol === "https:" || url.protocol === "http:") && path && isInvitation(path[1])) {
-      redirect("/join/" + path[1]);
-    }
-  }
-  redirect("/join?error=invitation");
 }

@@ -1,23 +1,35 @@
 const resources = {
+  "site-management": "Site Management",
   orders: "Orders",
   gate: "Vehicles",
+  visitors: "Visitors",
+  equipment: "Equipment",
   receipts: "Receipts",
+  finance: "Finance",
   invoices: "Invoices",
   reconciliation: "Reconciliation",
+  notifications: "Notifications",
 } as const;
 
 export type ProjectResource = keyof typeof resources;
 
 const sections: Record<string, ProjectResource[]> = {
-  company_admin: ["orders", "gate", "receipts", "invoices", "reconciliation"],
-  site_manager: ["orders", "gate", "receipts"],
-  procurement: ["orders"],
-  traffic_marshal: ["gate"],
-  supervisor: ["receipts"],
-  finance: ["invoices", "reconciliation"],
-  commercial: ["orders", "invoices", "reconciliation"],
+  company_admin: ["site-management", "orders", "gate", "visitors", "equipment", "finance", "invoices", "reconciliation"],
+  site_manager: ["site-management", "gate", "visitors", "equipment"],
+  procurement: ["orders", "equipment"],
+  traffic_marshal: ["gate", "visitors", "equipment"],
+  supervisor: ["site-management", "gate", "visitors", "equipment"],
+  finance: ["finance", "invoices", "reconciliation", "equipment"],
+  commercial: ["finance", "orders", "invoices", "reconciliation", "equipment"],
 };
 
 export function projectResources(role: string) {
-  return (sections[role] ?? []).map(id => ({ id, label: resources[id] }));
+  const authorised = sections[role];
+  const destinations: ProjectResource[] = authorised ? [...authorised, "notifications"] : [];
+  return destinations.map(id => ({ id, label: resources[id] }));
+}
+
+export function canOpenProjectResource(role: string, resource: string) {
+  return projectResources(role).some(item => item.id === resource)
+    || (resource === "receipts" && ["company_admin", "site_manager", "supervisor"].includes(role));
 }

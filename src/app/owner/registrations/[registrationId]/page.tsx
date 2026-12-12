@@ -24,8 +24,12 @@ export default async function RegistrationReview({ params, searchParams }: {
   if (!application.data) notFound();
 
   const record = application.data;
-  const company = await client.from("companies").select("name,registration_number,contact_name,contact_email,status").eq("id", record.company_id).maybeSingle();
-  if (company.error) return <main className="site-container"><Warning /><LinkButton href="/owner#registrations">Back to registrations</LinkButton></main>;
+  const [company, details] = await Promise.all([
+    client.from("companies").select("name,registration_number,contact_name,contact_email,status").eq("id", record.company_id).maybeSingle(),
+    client.from("company_registration_details").select("contact_phone,registered_address,registered_postcode")
+      .eq("company_id", record.company_id).maybeSingle(),
+  ]);
+  if (company.error || details.error) return <main className="site-container"><Warning /><LinkButton href="/owner#registrations">Back to registrations</LinkButton></main>;
   if (!company.data) notFound();
 
   return (
@@ -37,9 +41,12 @@ export default async function RegistrationReview({ params, searchParams }: {
       <Feedback value={result} messages={results} />
       <Panel title="Registration details">
         <Details caption="Company registration details" items={[
-          { label: "Company number", value: company.data.registration_number },
-          { label: "Contact", value: company.data.contact_name },
+          { label: "Companies House registration number", value: company.data.registration_number },
+          { label: "Authorised representative", value: company.data.contact_name },
           { label: "Work email", value: company.data.contact_email },
+          { label: "Company phone number", value: details.data?.contact_phone },
+          { label: "Registered company address", value: details.data?.registered_address },
+          { label: "Company postcode", value: details.data?.registered_postcode },
           { label: "Submitted", value: dateLabel(record.created_at) },
           { label: "Application status", value: <Status value={record.status} /> },
           { label: "Reviewed", value: dateLabel(record.reviewed_at) },

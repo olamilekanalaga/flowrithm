@@ -30,6 +30,7 @@ const goodMessages: Record<Operation, string> = {
   add_order_item: "Order item added",
   schedule_load: "Load scheduled for routing approval",
   approve_load: "Load approved for the gate",
+  revise_load_routing: "Revised routing published to the gate",
   record_arrival: "Vehicle arrival recorded",
   record_departure: "Vehicle departure recorded",
   record_receipt: "Goods receipt approved",
@@ -41,6 +42,7 @@ const problemMessages: Record<string, string> = {
   permission: "Your project role or subscription no longer permits the change.",
   invalid: "Check the references, quantities and required fields, then try again.",
   duplicate: "A record with this reference or linked record already exists.",
+  "routing-conflict": "Routing changed while you were reviewing it. Check the latest instructions before publishing.",
   unavailable: "The operation could not be saved. Try again.",
 };
 
@@ -150,7 +152,7 @@ function Orders(panel: PanelProps) {
       <RecordTable label="Load schedule" empty="No loads scheduled"
         headings={["Load", "Order", "Scheduled", "Quantity", "Routing", "Approval"]}
         entries={rows.loads.map(load => ({
-          id: load.id, cells: [load.reference, load.order_reference, time(load.scheduled_for), quantity(load.quantity, load.unit),
+          id: load.id, cells: [load.reference, load.order_reference, load.scheduled_for ? time(load.scheduled_for) : formatDate(load.scheduled_date), quantity(load.quantity, load.unit),
             <details key="routing">
               <summary>{load.unloading_location}</summary>
               <p>Entry gate {load.gate}</p>
@@ -158,10 +160,8 @@ function Orders(panel: PanelProps) {
               <p>{load.marshal_instructions}</p>
             </details>, load.approved_at
               ? <Badge tone="positive">Approved</Badge>
-              : can(rows, "approve_load")
-                ? <form action={saveOperation.bind(null, panel.projectId, panel.resource, "approve_load")}>
-                  <input type="hidden" name="load_id" value={load.id} /><Button type="submit">Approve routing</Button>
-                </form>
+              : rows.permissions["site-management"]
+                ? <Link href={operationsPath(panel.projectId, "site-management") + "#routing-" + load.id}>Review routing</Link>
                 : <Badge tone="warning">Pending approval</Badge>],
         }))} />
     </Card>
@@ -185,11 +185,7 @@ function Orders(panel: PanelProps) {
       <Select name="item_id" label="Order item" items={loadSelections} />
       <Text name="reference" label="Load reference" max={70} />
       <Text name="quantity" label="Load quantity" type="number" step="0.001" min="0.001" />
-      <Text name="scheduled_for" label="Expected arrival (UTC)" type="datetime-local" />
-      <Text name="gate" label="Entry gate" />
-      <Text name="unloading_location" label="Unloading location" max={250} />
-      <Text name="site_contact" label="Site contact" required={false} />
-      <Notes name="marshal_instructions" label="Instructions for traffic marshal" required />
+      <Text name="scheduled_date" label="Expected date" type="date" />
     </Form>}
   </>;
 }
@@ -208,7 +204,7 @@ function Gate(panel: PanelProps) {
     <Card title="Expected deliveries">
       {!expected.length ? <EmptyState title="No approved loads awaiting arrival" /> : <div className="stack">
         {expected.map(load => <details key={load.id}>
-          <summary>{load.reference} · {load.material} · {time(load.scheduled_for)}</summary>
+          <summary>{load.reference} · {load.material} · {load.scheduled_for ? time(load.scheduled_for) : formatDate(load.scheduled_date)}</summary>
           <DetailList label={"Routing for " + load.reference} items={[
             { label: "Order", value: load.order_reference }, { label: "Supplier", value: load.supplier_name },
             { label: "Quantity", value: quantity(load.quantity, load.unit) }, { label: "Entry gate", value: load.gate },

@@ -240,9 +240,7 @@ insert into siteflow_access_test.operation_records values ('order', public.recor
 insert into siteflow_access_test.operation_records
 select 'load', public.record_project_operation(
   'ac300000-0000-4000-8000-000000000001', 'schedule_load', jsonb_build_object(
-    'item_id', item.id, 'reference', 'ACL-L-01', 'quantity', 20, 'scheduled_for', now(),
-    'gate', 'Fictional Gate A', 'unloading_location', 'Fictional Bay 2',
-    'marshal_instructions', 'Direct the vehicle to Fictional Bay 2.'
+    'item_id', item.id, 'reference', 'ACL-L-01', 'quantity', 20, 'scheduled_date', current_date
   )
 )
 from public.op_order_items as item
@@ -250,6 +248,19 @@ where item.order_id = (select record_id from siteflow_access_test.operation_reco
 select siteflow_access_test.check_access('Procurement can schedule a load on the assigned project', exists (
   select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'load') and quantity = 20
 ));
+do $$
+begin
+  begin
+    perform public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'schedule_load', jsonb_build_object(
+      'item_id', (select item_id from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'load')),
+      'reference', 'ACL-TIME-REJECTED', 'quantity', 1, 'scheduled_date', current_date, 'scheduled_for', now()
+    ));
+  exception when invalid_parameter_value then
+    perform siteflow_access_test.check_access('New schedules reject a time even if the date is valid', true);
+    return;
+  end;
+  perform siteflow_access_test.check_access('New schedules reject a time even if the date is valid', false);
+end $$;
 select siteflow_access_test.expect_denied('Procurement cannot approve its own delivery routing', $$
   select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'approve_load', jsonb_build_object(
     'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'load')
@@ -263,7 +274,9 @@ select siteflow_access_test.check_access('Traffic marshal cannot read an unappro
 
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000007', 'acl-site-manager@example.test');
 select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'approve_load', jsonb_build_object(
-  'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'load')
+  'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'load'),
+  'gate', 'Fictional Gate A', 'unloading_location', 'Fictional Bay 2',
+  'marshal_instructions', 'Direct the vehicle to Fictional Bay 2.', 'confirmed', true, 'expected_routing_version', 0
 ));
 select siteflow_access_test.check_access('Site manager can approve routing for the assigned project', exists (
   select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'load')
@@ -328,6 +341,177 @@ select siteflow_access_test.check_access('Supervisor can read receipts but canno
   select 1 from public.op_invoices where id = (select record_id from siteflow_access_test.operation_records where kind = 'invoice')
 ));
 
+-- Site Management shares the operational queue while preserving individual approval authority.
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000002', 'acl-procurement@example.test');
+insert into siteflow_access_test.operation_records
+select 'date_only_load', public.record_project_operation(
+  'ac300000-0000-4000-8000-000000000001', 'schedule_load', jsonb_build_object(
+    'item_id', item.id, 'reference', 'ACL-L-02', 'quantity', 20, 'scheduled_date', current_date + 1
+  )
+)
+from public.op_order_items as item
+where item.order_id = (select record_id from siteflow_access_test.operation_records where kind = 'order');
+select siteflow_access_test.check_access('A purchase order can carry multiple schedules and an optional arrival time', (
+  select count(*) from public.op_loads where order_id = (select record_id from siteflow_access_test.operation_records where kind = 'order')
+) = 2 and exists (
+  select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+    and scheduled_date = current_date + 1 and scheduled_for is null and driver_name is null and vehicle_registration is null
+    and approved_at is null and unloading_location is null
+));
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000010', 'acl-marshal@example.test');
+select siteflow_access_test.check_access('Gate does not see the unapproved date-only schedule or routing history', not exists (
+  select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+) and not exists (select 1 from public.op_routing_versions));
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000011', 'acl-supervisor@example.test');
+select siteflow_access_test.check_access('Supervisor can see the Site Management queue without default routing approval', exists (
+  select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+) and not ((public.project_operations_permissions('ac300000-0000-4000-8000-000000000001')->'actions') ? 'approve_load'));
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000001', 'acl-manager@example.test');
+select public.set_site_management_permissions('ac300000-0000-4000-8000-000000000001',
+  (select membership_id from public.site_management_team('ac300000-0000-4000-8000-000000000001') where job_role = 'site_manager'),
+  false, true);
+select public.set_site_management_permissions('ac300000-0000-4000-8000-000000000001',
+  (select membership_id from public.site_management_team('ac300000-0000-4000-8000-000000000001') where job_role = 'supervisor'),
+  false, false);
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000011', 'acl-supervisor@example.test');
+select siteflow_access_test.expect_denied('Receipt approval cannot bypass a disabled project capability', $$
+  select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'record_receipt', '{}'::jsonb)
+$$);
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000007', 'acl-site-manager@example.test');
+select siteflow_access_test.expect_denied('Routing approval cannot bypass a disabled project capability', $$
+  select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'approve_load', jsonb_build_object(
+    'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+  ))
+$$);
+select siteflow_access_test.check_access('Site Manager gains receipt approval without changing job title', (
+  (public.project_operations_permissions('ac300000-0000-4000-8000-000000000001')->'actions') ? 'record_receipt'
+));
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000001', 'acl-manager@example.test');
+select public.set_site_management_permissions('ac300000-0000-4000-8000-000000000001',
+  (select membership_id from public.site_management_team('ac300000-0000-4000-8000-000000000001') where job_role = 'site_manager'),
+  true, true);
+select public.set_site_management_permissions('ac300000-0000-4000-8000-000000000001',
+  (select membership_id from public.site_management_team('ac300000-0000-4000-8000-000000000001') where job_role = 'supervisor'),
+  false, true);
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000011', 'acl-supervisor@example.test');
+select siteflow_access_test.check_access('Supervisor receipt authority can be restored independently', (
+  (public.project_operations_permissions('ac300000-0000-4000-8000-000000000001')->'actions') ? 'record_receipt'
+));
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000007', 'acl-site-manager@example.test');
+do $$
+begin
+  begin
+    perform public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'approve_load', jsonb_build_object(
+      'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'),
+      'gate', 'Fictional Gate A', 'unloading_location', 'Fictional Bay 2',
+      'marshal_instructions', 'Direct the vehicle to Fictional Bay 2.', 'expected_routing_version', 0
+    ));
+  exception when invalid_parameter_value then
+    perform siteflow_access_test.check_access('New routing requires explicit confirmation', true);
+    return;
+  end;
+  perform siteflow_access_test.check_access('New routing requires explicit confirmation', false);
+end $$;
+select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'approve_load', jsonb_build_object(
+  'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'),
+  'gate', 'Fictional Gate A', 'unloading_location', 'Fictional Bay 2',
+  'marshal_instructions', 'Direct the vehicle to Fictional Bay 2.', 'confirmed', true, 'expected_routing_version', 0
+));
+select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'revise_load_routing', jsonb_build_object(
+  'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'),
+  'gate', 'Fictional Gate A', 'unloading_location', 'Fictional Bay 3',
+  'marshal_instructions', 'Direct the vehicle to Fictional Bay 3.', 'confirmed', true, 'expected_routing_version', 1
+));
+select siteflow_access_test.check_access('Restored routing authority publishes a revision and retains authored approved versions', (
+  select count(*) from public.op_routing_versions where load_id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+    and published_by = 'ac100000-0000-4000-8000-000000000007'
+) = 2 and exists (
+  select 1 from public.op_routing_versions where load_id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+    and version = 1 and unloading_location = 'Fictional Bay 2'
+) and exists (
+  select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load')
+    and unloading_location = 'Fictional Bay 3'
+));
+do $$
+begin
+  begin
+    perform public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'revise_load_routing', jsonb_build_object(
+      'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'),
+      'gate', 'Fictional Gate A', 'unloading_location', 'Stale draft location',
+      'marshal_instructions', 'A draft edited against the earlier published version.', 'confirmed', true, 'expected_routing_version', 1
+    ));
+  exception when serialization_failure then
+    perform siteflow_access_test.check_access('A stale approved draft cannot overwrite a newer routing version', true);
+    return;
+  end;
+  perform siteflow_access_test.check_access('A stale approved draft cannot overwrite a newer routing version', false);
+end $$;
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000002', 'acl-procurement@example.test');
+insert into siteflow_access_test.operation_records values ('supplemental_order', public.record_project_operation(
+  'ac300000-0000-4000-8000-000000000001', 'create_order',
+  '{"supplier_id":"ac400000-0000-4000-8000-000000000001","reference":"ACL-PO-MULTILINE","material":"Topsoil","quantity":8,"unit":"t","unit_rate_pence":4500}'
+));
+insert into siteflow_access_test.operation_records
+select 'supplemental_load', public.record_project_operation(
+  'ac300000-0000-4000-8000-000000000001', 'schedule_load', jsonb_build_object(
+    'item_id', item.id, 'reference', 'ACL-L-03', 'quantity', 8, 'scheduled_date', current_date + 1
+  )
+)
+from public.op_order_items as item
+where item.order_id = (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_order');
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000007', 'acl-site-manager@example.test');
+select public.record_project_operation('ac300000-0000-4000-8000-000000000001', 'approve_load', jsonb_build_object(
+  'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_load'),
+  'gate', 'Fictional Gate A', 'unloading_location', 'Fictional Bay 3',
+  'marshal_instructions', 'Direct the vehicle to Fictional Bay 3.', 'confirmed', true, 'expected_routing_version', 0
+));
+select siteflow_access_test.check_access('Site Management keeps schedule quantities without order prices or invoices', exists (
+  select 1 from public.op_loads where id = (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_load') and quantity = 8
+) and not exists (select 1 from public.op_orders)
+  and not exists (select 1 from public.op_order_items)
+  and not exists (select 1 from public.op_invoices));
+
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000010', 'acl-marshal@example.test');
+insert into siteflow_access_test.operation_records values ('date_only_visit', public.write_gate_equipment(
+  'ac300000-0000-4000-8000-000000000001', 'record_gate_arrival', jsonb_build_object(
+    'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'), 'vehicle_plate', 'YY26 ACL',
+    'load_ids', jsonb_build_array((select record_id from siteflow_access_test.operation_records where kind = 'supplemental_load'))
+  )
+));
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000007', 'acl-site-manager@example.test');
+insert into siteflow_access_test.operation_records values ('delegated_receipt', public.record_project_operation(
+  'ac300000-0000-4000-8000-000000000001', 'record_receipt', jsonb_build_object(
+    'visit_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_visit'),
+    'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_load'),
+    'reference', 'ACL-GR-0292', 'delivered_quantity', 20, 'accepted_quantity', 20, 'rejected_quantity', 0
+  )
+));
+insert into siteflow_access_test.operation_records values ('supplemental_receipt', public.record_project_operation(
+  'ac300000-0000-4000-8000-000000000001', 'record_receipt', jsonb_build_object(
+    'visit_id', (select record_id from siteflow_access_test.operation_records where kind = 'date_only_visit'),
+    'load_id', (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_load'),
+    'reference', 'ACL-GR-0293', 'delivered_quantity', 8, 'accepted_quantity', 7, 'rejected_quantity', 1,
+    'exception_note', 'Fictional quality rejection.'
+  )
+));
+select siteflow_access_test.check_access('One physical visit can record independently approved and quantified purchase lines', (
+  select count(distinct order_id) from public.op_receipts where visit_id = (select record_id from siteflow_access_test.operation_records where kind = 'date_only_visit')
+) = 2 and exists (
+  select 1 from public.op_receipts where id = (select record_id from siteflow_access_test.operation_records where kind = 'supplemental_receipt')
+    and scheduled_quantity = 8 and accepted_quantity = 7 and rejected_quantity = 1
+));
+select siteflow_access_test.check_access('Delegated receipt authority records the actual Site Management author', exists (
+  select 1 from public.op_receipts where id = (select record_id from siteflow_access_test.operation_records where kind = 'delegated_receipt')
+    and approved_by = 'ac100000-0000-4000-8000-000000000007'
+));
+
 -- Invitation codes are generated by the local application and used only inside
 -- this transaction. Do not print them as test output.
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000001', 'acl-manager@example.test');
@@ -354,20 +538,30 @@ select siteflow_access_test.check_access('Invitation holder can read the intende
 ));
 
 reset role;
+-- Legacy pending records created before verified invitation redemption replaced the
+-- application intake route. Existing records remain eligible for a decision.
+with applications as (
+  insert into public.employee_applications (project_id, user_id, invitation_id, requested_role, status)
+  select 'ac300000-0000-4000-8000-000000000001',
+    case when kind = 'approved' then 'ac100000-0000-4000-8000-000000000008'::uuid
+      else 'ac100000-0000-4000-8000-000000000009'::uuid end,
+    invitation_id, 'procurement', 'pending'
+  from siteflow_access_test.invitation_fixtures
+  returning id, user_id, invitation_id
+), mark_redemption as (
+  update public.project_invitations as i set used_at = now(), used_by = a.user_id
+    from applications as a where i.id = a.invitation_id
+)
+insert into siteflow_access_test.operation_records
+select case when user_id = 'ac100000-0000-4000-8000-000000000008' then 'employee_applicant' else 'employee_declined' end, id
+from applications;
+
 set local role authenticated;
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000008', 'acl-applicant@example.test');
-insert into siteflow_access_test.operation_records values ('employee_applicant', public.submit_employee_application(
-  (select token from siteflow_access_test.invitation_fixtures where kind = 'approved'), 'procurement'
-));
-select siteflow_access_test.check_access('Invite application records the requested role without granting access', exists (
+select siteflow_access_test.check_access('A legacy pending applicant cannot access the project', exists (
   select 1 from public.employee_applications where id = (select record_id from siteflow_access_test.operation_records where kind = 'employee_applicant')
     and requested_role = 'procurement' and status = 'pending'
 ) and not public.can_read_project('ac300000-0000-4000-8000-000000000001'));
-
-select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000009', 'acl-rejected@example.test');
-insert into siteflow_access_test.operation_records values ('employee_declined', public.submit_employee_application(
-  (select token from siteflow_access_test.invitation_fixtures where kind = 'rejected'), 'procurement'
-));
 
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000003', 'acl-foreign@example.test');
 select siteflow_access_test.expect_denied('A foreign company manager cannot approve a project application', $$
@@ -401,12 +595,25 @@ select siteflow_access_test.check_access('Rejected applicant sees their decision
 
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000013', 'acl-registrant@example.test');
 insert into siteflow_access_test.operation_records values ('company_application', public.submit_company_registration(
-  'ACL Fictional Registration Ltd', 'AC900003', 'Fictional Applicant'
+  'ACL Fictional Registration Ltd', 'AC900003', 'Fictional Applicant',
+  '01632 960100', '1 Fictional Review Road, Chatham', 'ME4 4ZZ'
+));
+select siteflow_access_test.check_access('The verified company applicant can view their own submitted company contact details', exists (
+  select 1 from public.company_registration_details as details
+  join public.company_applications as application on application.company_id = details.company_id
+  where application.id = (select record_id from siteflow_access_test.operation_records where kind = 'company_application')
+    and details.contact_phone = '01632 960100' and details.registered_postcode = 'ME4 4ZZ'
 ));
 select siteflow_access_test.expect_denied('A company applicant cannot approve their own registration', $$
   select public.decide_company_registration((select record_id from siteflow_access_test.operation_records where kind = 'company_application'), 'approve', null)
 $$);
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000006', 'acl-owner@example.test');
+select siteflow_access_test.check_access('The platform owner can review submitted business contact details', exists (
+  select 1 from public.company_registration_details as details
+  join public.company_applications as application on application.company_id = details.company_id
+  where application.id = (select record_id from siteflow_access_test.operation_records where kind = 'company_application')
+    and details.registered_postcode = 'ME4 4ZZ'
+));
 select public.decide_company_registration((select record_id from siteflow_access_test.operation_records where kind = 'company_application'), 'approve', null);
 select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000013', 'acl-registrant@example.test');
 select siteflow_access_test.check_access('Platform approval grants the applicant company administration only for the registered company', exists (
@@ -415,6 +622,19 @@ select siteflow_access_test.check_access('Platform approval grants the applicant
   where application.id = (select record_id from siteflow_access_test.operation_records where kind = 'company_application')
     and application.status = 'approved' and membership.role = 'company_admin' and membership.status = 'approved'
 ) and not public.can_read_project('ac300000-0000-4000-8000-000000000001'));
+reset role;
+insert into public.projects (id, company_id, name, location)
+select 'ac300000-0000-4000-8000-000000000099', company_id, 'Fictional Company Contact Project', 'Chatham'
+from public.company_applications
+where id = (select record_id from siteflow_access_test.operation_records where kind = 'company_application');
+insert into public.project_memberships (project_id, user_id, role, status)
+values ('ac300000-0000-4000-8000-000000000099', 'ac100000-0000-4000-8000-000000000010', 'traffic_marshal', 'approved');
+set local role authenticated;
+select siteflow_access_test.set_identity('ac100000-0000-4000-8000-000000000010', 'acl-marshal@example.test');
+select siteflow_access_test.check_access('A project member cannot inspect their company’s registration contact details',
+  public.can_read_project('ac300000-0000-4000-8000-000000000099') and not exists (
+  select 1 from public.company_registration_details where registered_postcode = 'ME4 4ZZ'
+));
 
 reset role;
 select count(*) as access_checks_passed from siteflow_access_test.results;

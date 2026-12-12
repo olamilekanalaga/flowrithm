@@ -4,7 +4,6 @@ import { Badge, Card, DetailList, Field, Notice, PageTitle } from "@/components/
 import { SiteHeader } from "@/features/saas/shell";
 import { requireUser } from "@/lib/saas/access";
 import { signOut } from "@/lib/saas/auth-actions";
-import { employmentRequirements } from "@/lib/saas/employment";
 import { formText, roleLabel } from "@/lib/saas/forms";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
@@ -18,42 +17,51 @@ async function saveProfile(form: FormData) {
     middle_name: formText(form, "middle_name") || null,
     last_name: formText(form, "last_name") || null,
   };
-  if (!names.full_name || names.full_name.length > 120 || Object.values(names).slice(1).some(value => (value?.length ?? 0) > 80)) {
+  const phone = formText(form, "phone") || null;
+  if (!names.full_name || names.full_name.length > 120 || (phone?.length ?? 0) > 40
+    || Object.values(names).slice(1).some(value => (value?.length ?? 0) > 80)) {
     redirect("/profile?error=1");
   }
-  const { data, error } = await client.from("profiles").update(names).eq("id", user.id).select("id").maybeSingle();
+  const { data, error } = await client.from("profiles").update({ ...names, phone }).eq("id", user.id).select("id").maybeSingle();
   redirect(error || !data ? "/profile?error=1" : "/profile?saved=1");
 }
 
 export default async function Profile({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string }> }) {
   const { client, user } = await requireUser();
-  const [profile, owner, companyMemberships, projectMemberships, applications, activity, values] = await Promise.all([
+  const [profile, owner, companyMemberships, projectMemberships, applications, activity, sitePermissions, values] = await Promise.all([
     client.from("profiles").select("full_name, first_name, middle_name, last_name, email, phone, created_at").eq("id", user.id).maybeSingle(),
     client.rpc("is_platform_owner"),
     client.from("company_memberships").select("company_id, role, status, approved_at").eq("user_id", user.id),
     client.from("project_memberships").select("project_id, role, status, approved_at").eq("user_id", user.id),
     client.from("employee_applications").select("id, requested_role, status, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
     client.from("audit_logs").select("id, action, created_at").eq("actor_user_id", user.id).order("created_at", { ascending: false }).limit(20),
+    client.rpc("my_site_management_permissions"),
     searchParams,
   ]);
 
   const projects = (projectMemberships.data ?? []).map(entry => entry.project_id);
   const assigned = projects.length ? await client.from("projects").select("id, company_id, name").in("id", projects) : { data: [] };
   const companyIds = [...new Set([...(companyMemberships.data ?? []).map(entry => entry.company_id), ...(assigned.data ?? []).map(entry => entry.company_id)])];
-  const [companies, requirements] = companyIds.length ? await Promise.all([
-    client.from("companies").select("id, name").in("id", companyIds),
-    client.from("employment_requirements").select("company_id, kind, required").in("company_id", companyIds).eq("required", true),
-  ]) : [{ data: [] }, { data: [] }];
+  const companies = companyIds.length ? await client.from("companies").select("id, name").in("id", companyIds) : { data: [] };
+  const configuredPermissions = new Map(
+    ((sitePermissions.data ?? []) as { project_id: string; publish_instructions: boolean; approve_receipts: boolean }[])
+      .map(row => [row.project_id, row]),
+  );
   const subscriptions = [
     ...(companyMemberships.data ?? []).map(entry => ({
       id: "company-" + entry.company_id, company: companies.data?.find(company => company.id === entry.company_id)?.name ?? "—",
-      project: "—", role: roleLabel(entry.role), status: entry.status, approved: entry.approved_at,
+      project: "—", role: roleLabel(entry.role), status: entry.status, permissions: "Company management",
     })),
     ...(projectMemberships.data ?? []).map(entry => {
       const project = assigned.data?.find(project => project.id === entry.project_id);
+      const capabilities = configuredPermissions.get(entry.project_id);
+      const permissions = [
+        capabilities?.publish_instructions ? "Publish instructions" : "",
+        capabilities?.approve_receipts ? "Approve receipts" : "",
+      ].filter(Boolean).join(", ");
       return { id: "project-" + entry.project_id, project: project?.name ?? "—",
         company: companies.data?.find(company => company.id === project?.company_id)?.name ?? "—",
-        role: roleLabel(entry.role), status: entry.status, approved: entry.approved_at };
+        role: roleLabel(entry.role), status: entry.status, permissions };
     }),
   ];
 
@@ -70,13 +78,10 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
             <Field label="Middle name"><input name="middle_name" defaultValue={profile.data.middle_name ?? ""} maxLength={80} /></Field>
             <Field label="Last name"><input name="last_name" defaultValue={profile.data.last_name ?? ""} maxLength={80} /></Field>
           </div>
+          <Field label="Phone"><input name="phone" type="tel" autoComplete="tel" defaultValue={profile.data.phone ?? ""} maxLength={40} /></Field>
           <DetailList label="Personal details" items={[
             { label: "Email", value: user.email },
             { label: "Profile photo", value: "—" },
-            { label: "Date of birth", value: "—" },
-            { label: "Residential address", value: "—" },
-            { label: "Postcode", value: "—" },
-            { label: "Phone", value: profile.data.phone },
             { label: "Registered", value: date.format(new Date(profile.data.created_at)) },
           ]} />
           <div className="actions"><button className="button button-primary">Save profile</button></div>
@@ -86,17 +91,11 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
         <Card title="Employment">
           {owner.data === true ? <DetailList label="Platform access" items={[{ label: "Approved role", value: "Platform Owner" }]} /> :
             <div className="table-scroll" role="region" aria-label="Employment table" tabIndex={0}><table aria-label="Employment">
-              <thead><tr><th scope="col">Company</th><th scope="col">Project</th><th scope="col">Approved role</th><th scope="col">Status</th></tr></thead>
+              <thead><tr><th scope="col">Company</th><th scope="col">Project</th><th scope="col">Job title</th><th scope="col">Status</th><th scope="col">Site Management permissions</th></tr></thead>
               <tbody>{subscriptions.length ? subscriptions.map(row => <tr key={row.id}>
-                <td>{row.company}</td><td>{row.project}</td><td>{row.status === "approved" ? row.role : "—"}</td><td><Badge>{row.status}</Badge></td>
-              </tr>) : <tr><td className="table-empty" colSpan={4}>No approved assignments.</td></tr>}</tbody>
+                <td>{row.company}</td><td>{row.project}</td><td>{row.status === "approved" ? row.role : "—"}</td><td><Badge>{row.status}</Badge></td><td>{row.status === "approved" ? row.permissions || "—" : "—"}</td>
+              </tr>) : <tr><td className="table-empty" colSpan={5}>No approved assignments.</td></tr>}</tbody>
             </table></div>}
-        </Card>
-        <Card title="Documents">
-          <DetailList label="Document requirements" items={Object.entries(employmentRequirements)
-            .filter(([kind]) => ["passport", "right_to_work", "cscs_card", "qualification", "training_certificate"].includes(kind))
-            .map(([kind, label]) => ({ label, value: requirements.data?.some(row => row.kind === kind) ? "Company requirement recorded" : "—" }))} />
-          <Notice title="Document collection disabled" />
         </Card>
       </div>
     </div>

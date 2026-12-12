@@ -4,7 +4,7 @@ import styles from "./marketing.module.css";
 export const features = [
   {
     title: "Purchase orders",
-    description: "Capture suppliers, specifications, quantities and agreed prices. Schedule individual vehicle loads against each order.",
+    description: "Capture suppliers, specifications, quantities and agreed prices. Schedule deliveries, collections and services against each order.",
     icon: "M8 7h8M8 11h8M8 15h5M6 3h9l3 3v15H6z",
   },
   {
@@ -14,7 +14,7 @@ export const features = [
   },
   {
     title: "Goods receiving",
-    description: "Record delivered, accepted and rejected quantities. Document shortages, damage and supporting evidence references.",
+    description: "Record delivered, accepted and rejected quantities. Document shortages, damage and supporting evidence.",
     icon: "M4 7h16v13H4zM3 3h18v4H3zM9 13l2 2 4-4",
   },
   {
@@ -23,13 +23,23 @@ export const features = [
     icon: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
   },
   {
+    title: "Equipment hire",
+    description: "Identify each asset and track arrival, off-hire, collection and repair history. Compare time on site with contractual hire charges.",
+    icon: "M3 16h18M5 16V9h8l3 3h3v4M8 19h.01M16 19h.01M5 19h14",
+  },
+  {
+    title: "Visitor register",
+    description: "Check visitors in and out, and give authorised site teams a current roll call.",
+    icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-4",
+  },
+  {
     title: "Project reporting",
     description: "See outstanding orders, delivery activity, vehicle turnaround and project expenditure in one workspace.",
     icon: "M4 19h16M7 15v-4M12 15V6M17 15V9",
   },
   {
     title: "Company and project access",
-    description: "Manage registered projects under one company account. Approve employee access and assign roles within each project.",
+    description: "Manage separate projects under one company account. Issue scoped invitations and control access.",
     icon: "M4 20V8h6v12M10 20V4h10v16M3 20h18M13 8h4M13 12h4M13 16h4",
   },
 ] as const;

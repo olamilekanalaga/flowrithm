@@ -65,14 +65,14 @@ export async function createInvitation(projectId: string, _previous: InvitationR
   const daysValue = formText(form, "days", 2);
   const days = Number(daysValue);
   if (email === null || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return { error: "Enter a valid work email or leave it blank." };
-  if (role === null || (role && !allowedEmployeeRoles(companyAdmin).some(([value]) => value === role))) return { error: "Choose an eligible project role." };
+  if (!role || !allowedEmployeeRoles(companyAdmin).some(([value]) => value === role)) return { error: "Choose an eligible project role." };
   if (!daysValue || !/^\d+$/.test(daysValue) || !Number.isInteger(days) || days < 1 || days > 30) return { error: "Set the invitation expiry from 1 to 30 days." };
 
   const origin = appOrigin();
   const { data, error } = await client.rpc("create_project_invitation", {
     p_project_id: project.id,
     p_invited_email: email ? email.toLowerCase() : null,
-    p_requested_role: role || null,
+    p_requested_role: role,
     p_expires_at: new Date(Date.now() + days * 86_400_000).toISOString(),
   });
   const invite = Array.isArray(data) ? data[0] : null;
@@ -81,7 +81,7 @@ export async function createInvitation(projectId: string, _previous: InvitationR
   }
 
   revalidatePath(`/app/projects/${project.id}/manage`);
-  return { url: new URL(`/join/${encodeURIComponent(invite.invite_token)}`, origin).href };
+  return { url: new URL(`/join#${encodeURIComponent(invite.invite_token)}`, origin).href };
 }
 
 export async function reviewEmployee(projectId: string, form: FormData) {
@@ -120,13 +120,12 @@ export async function reviewEmployee(projectId: string, form: FormData) {
 
 export async function revokeInvitation(projectId: string, form: FormData) {
   const { client, project } = await requireProjectManagement(projectId);
-  if (project.status !== "active") notFound();
   const path = `/app/projects/${project.id}/manage`;
   const invitationId = uuid(form.get("invitationId"));
   if (!invitationId) redirect(`${path}?result=invite-failed#invitations`);
-  const invitation = await client.from("project_invitations").select("id,used_at,revoked_at")
+  const invitation = await client.from("project_invitations").select("id,revoked_at")
     .eq("id", invitationId).eq("project_id", project.id).maybeSingle();
-  if (invitation.error || !invitation.data || invitation.data.used_at || invitation.data.revoked_at) {
+  if (invitation.error || !invitation.data || invitation.data.revoked_at) {
     redirect(`${path}?result=invite-failed#invitations`);
   }
   const { error } = await client.rpc("revoke_project_invitation", { p_invitation_id: invitationId });
@@ -158,7 +157,11 @@ export async function updateProjectAccess(projectId: string, form: FormData) {
     p_role: enabled === "yes" ? role : membership.data.role,
     p_enabled: enabled === "yes",
   });
-  if (error) redirect(`${path}?result=access-failed#access`);
+  if (error) {
+    const result = error.code === "55000" && error.message === "Issue a new invitation to restore this project access."
+      ? "access-new-invitation" : "access-failed";
+    redirect(`${path}?result=${result}#access`);
+  }
 
   revalidatePath(path);
   redirect(`${path}?result=access-saved#access`);

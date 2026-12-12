@@ -23,7 +23,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 
   return <AuthScreen title="Sign in" footer={<>
     <Link className="button button-ghost" href="/forgot-password">Forgot password?</Link>
-    <Link className="button button-secondary" href="/register">Create account</Link>
+    <Link className="button button-secondary" href="/register">Company registration</Link>
+    <Link className="button button-secondary" href="/join">Employee registration</Link>
   </>}>
     {error && <Notice title={error} tone="negative" />}
     <form action={signIn} className="stack">

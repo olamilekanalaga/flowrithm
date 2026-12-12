@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "./access";
 import { appOrigin, supabaseConfig } from "./config";
-import { authPath, employeeRoles, formText, isInvitation, safeNext } from "./forms";
+import { authPath, employeeRoles, formText, safeNext } from "./forms";
+import { clearInvitationCode, lookupInvitation, parseInvitation, redeemStoredInvitation, storedInvitationCode, storeInvitationCode } from "./project-invitations";
 import { serverClient } from "./supabase";
 
 function passwordFrom(form: FormData) {
@@ -23,6 +24,26 @@ function credentials(form: FormData) {
   return { email: formText(form, "email").toLowerCase(), password: passwordFrom(form) };
 }
 
+function validPhone(phone: string) {
+  const digits = phone.replace(/\D/g, "").length;
+  return phone.length <= 40 && /^[+0-9().\s-]+$/.test(phone) && digits >= 7 && digits <= 15;
+}
+
+function companyRegistrationFields(form: FormData) {
+  const name = formText(form, "company_name");
+  const number = formText(form, "registration_number");
+  const fullName = formText(form, "full_name");
+  const phone = formText(form, "phone");
+  const address = formText(form, "registered_address");
+  const postcode = formText(form, "registered_postcode").toUpperCase().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 160 || !/^[A-Za-z0-9]{8}$/.test(number)
+    || fullName.length < 2 || fullName.length > 120 || !validPhone(phone)
+    || address.length < 5 || address.length > 500 || !/^[A-Z0-9][A-Z0-9 -]{1,14}[A-Z0-9]$/.test(postcode)) {
+    return null;
+  }
+  return { name, number, fullName, phone, address, postcode };
+}
+
 export async function signIn(form: FormData) {
   const next = safeNext(formText(form, "next"));
   if (!supabaseConfig()) redirect(authPath("/login", { error: "configuration", next }));
@@ -35,24 +56,24 @@ export async function signIn(form: FormData) {
 export async function signOut() {
   const { client } = await requireUser();
   await client.auth.signOut({ scope: "local" });
+  await clearInvitationCode();
   redirect("/login");
 }
 
 export async function registerCompanyAccount(form: FormData) {
   if (!supabaseConfig()) redirect("/register?error=configuration");
   const { email, password } = credentials(form);
-  const fullName = formText(form, "full_name");
-  const name = formText(form, "company_name");
-  const number = formText(form, "registration_number");
-  if (fullName.length < 2 || fullName.length > 120 || name.length < 2 || name.length > 160 || !/^[A-Za-z0-9]{8}$/.test(number) ||
-    !email || !validPassword(password)) redirect("/register?error=details");
+  const fields = companyRegistrationFields(form);
+  if (!fields || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    || !validPassword(password) || password !== form.get("confirmation")) redirect("/register?error=details");
+  const { fullName, ...draft } = fields;
 
   const client = await serverClient();
   const { error } = await client.auth.signUp({
     email, password,
     options: {
       emailRedirectTo: callback("/register"),
-      data: { full_name: fullName, company_registration_draft: { name, number } },
+      data: { full_name: fullName, company_registration_draft: draft },
     },
   });
   if (error) redirect("/register?error=registration");
@@ -62,49 +83,71 @@ export async function registerCompanyAccount(form: FormData) {
 export async function submitCompanyRegistration(form: FormData) {
   const { client, user } = await requireUser();
   if (!user.email_confirmed_at) redirect("/register?error=verification");
+  const fields = companyRegistrationFields(form);
+  if (!fields) redirect("/register?error=details");
   const { error } = await client.rpc("submit_company_registration", {
-    p_name: formText(form, "company_name"),
-    p_registration_number: formText(form, "registration_number"),
-    p_contact_name: formText(form, "full_name"),
+    p_name: fields.name, p_registration_number: fields.number, p_contact_name: fields.fullName,
+    p_contact_phone: fields.phone, p_registered_address: fields.address, p_registered_postcode: fields.postcode,
   });
   if (error) redirect("/register?error=company");
+  if (user.user_metadata.company_registration_draft) await client.auth.updateUser({ data: { company_registration_draft: null } });
   redirect("/app");
 }
 
-export async function registerEmployee(token: string, form: FormData) {
-  if (!isInvitation(token)) redirect("/login");
-  const destination = "/join/" + token;
-  if (!supabaseConfig()) redirect(destination + "?error=configuration");
+export async function enterProjectInvitation(form: FormData) {
+  const code = parseInvitation(formText(form, "invitation"));
+  if (!supabaseConfig()) redirect("/join?error=configuration");
+  const invitation = code ? await lookupInvitation(await serverClient(), code) : null;
+  if (!code || !invitation) {
+    await clearInvitationCode();
+    redirect("/join?error=invitation");
+  }
+  await storeInvitationCode(code, invitation.expires_at);
+  redirect("/join");
+}
+
+export async function changeProjectInvitation() {
+  await clearInvitationCode();
+  redirect("/join");
+}
+
+export async function registerEmployee(form: FormData) {
+  if (!supabaseConfig()) redirect("/join?error=configuration");
+  const code = await storedInvitationCode();
+  if (!code) redirect("/join?error=invitation");
   const { email, password } = credentials(form);
-  const fullName = formText(form, "full_name");
-  const requestedRole = formText(form, "requested_role");
-  if (!fullName || fullName.length > 120 || !email || !validPassword(password) || !Object.hasOwn(employeeRoles, requestedRole)) {
-    redirect(destination + "?error=details");
+  const firstName = formText(form, "first_name");
+  const lastName = formText(form, "last_name");
+  const phone = formText(form, "phone");
+  if (!firstName || firstName.length > 59 || !lastName || lastName.length > 60
+    || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    || !validPhone(phone)
+    || !validPassword(password) || password !== form.get("confirmation")) {
+    redirect("/join?error=details");
   }
 
   const client = await serverClient();
-  const { data, error: lookupError } = await client.rpc("resolve_project_invitation", { p_token: token });
-  if (lookupError || !data || (Array.isArray(data) && data.length === 0)) redirect(destination + "?error=invitation");
+  if (!await lookupInvitation(client, code)) redirect("/join?error=invitation");
   const { error } = await client.auth.signUp({
     email, password,
     options: {
-      emailRedirectTo: callback(destination),
-      data: { full_name: fullName, requested_role_draft: requestedRole },
+      emailRedirectTo: callback("/join"),
+      data: {
+        full_name: `${firstName} ${lastName}`,
+        project_profile_draft: { first_name: firstName, last_name: lastName, phone },
+      },
     },
   });
-  if (error) redirect(destination + "?error=registration");
-  redirect(destination + "?sent=1");
+  if (error) redirect("/join?error=registration");
+  redirect("/join?sent=1");
 }
 
-export async function submitEmployeeApplication(token: string, form: FormData) {
-  if (!isInvitation(token)) redirect("/login");
-  const destination = "/join/" + token;
-  const { client } = await requireUser();
-  const requestedRole = formText(form, "requested_role");
-  if (!Object.hasOwn(employeeRoles, requestedRole)) redirect(destination + "?error=role");
-  const { error } = await client.rpc("submit_employee_application", { p_token: token, p_requested_role: requestedRole });
-  if (error) redirect(destination + "?error=application");
-  redirect("/app");
+export async function joinWithProjectInvitation() {
+  const { client, user } = await requireUser();
+  if (!user.email_confirmed_at) redirect("/join?error=verification");
+  const projectId = await redeemStoredInvitation(client);
+  if (!projectId) redirect("/join?error=redeem");
+  redirect(`/app/projects/${projectId}`);
 }
 
 export async function resendApplication(applicationId: string, form: FormData) {
@@ -149,23 +192,24 @@ export async function confirmEmail(form: FormData) {
     const { data: { user } } = await client.auth.getUser();
     const details = user?.user_metadata.company_registration_draft;
     const name = user?.user_metadata.full_name;
-    if (user?.email_confirmed_at && details && typeof details.name === "string" && typeof details.number === "string" && typeof name === "string") {
+    if (user?.email_confirmed_at && details && typeof details.name === "string" && typeof details.number === "string"
+      && typeof details.phone === "string" && typeof details.address === "string" && typeof details.postcode === "string"
+      && typeof name === "string") {
       const { error } = await client.rpc("submit_company_registration", {
         p_name: details.name, p_registration_number: details.number, p_contact_name: name,
+        p_contact_phone: details.phone, p_registered_address: details.address, p_registered_postcode: details.postcode,
       });
-      if (!error) redirect("/app");
+      if (!error) {
+        await client.auth.updateUser({ data: { company_registration_draft: null } });
+        redirect("/app");
+      }
     }
   }
-  if (requestedNext.startsWith("/join/")) {
-    const { data: { user } } = await client.auth.getUser();
-    const role = user?.user_metadata.requested_role_draft;
-    if (user?.email_confirmed_at && typeof role === "string" && Object.hasOwn(employeeRoles, role)) {
-      const { error } = await client.rpc("submit_employee_application", {
-        p_token: requestedNext.slice("/join/".length), p_requested_role: role,
-      });
-      if (!error) redirect("/app");
-    }
+  if (requestedNext === "/join") {
+    const projectId = await redeemStoredInvitation(client);
+    if (projectId) redirect(`/app/projects/${projectId}`);
   }
+  if (requestedNext.startsWith("/join/")) redirect(`/join#${requestedNext.slice("/join/".length)}`);
   redirect(requestedNext);
 }
 

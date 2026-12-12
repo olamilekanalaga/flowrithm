@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: { default: "Flowgrithm", template: "%s · Flowgrithm" },
-  description: "Construction operations and project reconciliation.",
+  description: "Construction logistics and financial intelligence.",
   applicationName: "Flowgrithm",
   icons: {
     icon: "/icons/flowgrithm-192.png",
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   },
   other: { "apple-mobile-web-app-capable": "yes" },
   robots: { index: false, follow: false },
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

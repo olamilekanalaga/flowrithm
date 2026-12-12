@@ -4,12 +4,12 @@ const { NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SITEFLOW_URL, SITEF
 
 if (!NEXT_PUBLIC_SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SITEFLOW_URL || !SITEFLOW_OWNER_EMAIL ||
   NEXT_PUBLIC_SUPABASE_URL !== SITEFLOW_ISOLATED_PROJECT_URL) {
-  throw new Error("Set the verified isolated project URL, admin key, SiteFlow URL and approved owner email.");
+  throw new Error("Set the verified isolated project URL, admin key, Flowgrithm URL and approved owner email.");
 }
 
 const origin = new URL(SITEFLOW_URL);
 if (origin.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(origin.hostname)) {
-  throw new Error("The SiteFlow URL must use HTTPS.");
+  throw new Error("The Flowgrithm URL must use HTTPS.");
 }
 
 const supabase = createClient(NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {

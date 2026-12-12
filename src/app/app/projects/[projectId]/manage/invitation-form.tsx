@@ -24,13 +24,14 @@ export function InvitationForm({ projectId, roles }: { projectId: string; roles:
     <div className="stack">
       <form className="stack" action={action}>
         <div className="form-grid">
-          <label className="field">Work email (optional)<input type="email" name="email" maxLength={254} /></label>
-          <label className="field">Requested role
-            <select name="role" defaultValue="">
-              <option value="">Choose during registration</option>
+          <label className="field">Employee email (optional)<input type="email" name="email" maxLength={254} /></label>
+          <div className="field">
+            <label htmlFor="invitation-assigned-role">Assigned role</label>
+            <select id="invitation-assigned-role" name="role" defaultValue="" required>
+              <option value="" disabled>Choose a role</option>
               {roles.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
-          </label>
+          </div>
           <label className="field">Valid for (days)<input name="days" type="number" min={1} max={30} defaultValue={7} required /></label>
         </div>
         <div className="actions"><button className="button button-primary" disabled={pending}>{pending ? "Creating invitation…" : "Create invitation"}</button></div>
