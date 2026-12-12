@@ -68,7 +68,7 @@ function FilterForm({ companyId, filters, staff, sites }: {
   return <form className="toolbar" method="get" action="/app/billing/ai">
     <input type="hidden" name="company" value={companyId} />
     <Field label="Period">
-      <select name="period" defaultValue={filters.period}>
+      <select name="period" aria-label="Period" defaultValue={filters.period}>
         {Object.entries(periods).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
       </select>
     </Field>

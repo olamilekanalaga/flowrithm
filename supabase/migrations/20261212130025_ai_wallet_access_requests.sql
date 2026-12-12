@@ -57,7 +57,7 @@ begin
   if v_role is null or p_project_id is null or not private.can_write_project(p_project_id) then
     raise exception 'AI access requests require an active assigned site.' using errcode = '42501';
   end if;
-  perform private.ai_wallet_lock(p_company_id);
+  perform private.ai_wallet_lock(p_company_id,true);
   select * into v_request from private.ai_wallet_access_requests
   where company_id = p_company_id and project_id = p_project_id and actor_id = v_actor and restored_at is null;
   if found then return private.ai_wallet_access_request_json(v_request); end if;
