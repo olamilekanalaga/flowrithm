@@ -61,8 +61,8 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
       <RegistrationTextField field="lastName" value={values.lastName} required />
     </div>
     <RegistrationTextField field="companyName" value={values.companyName} />
+    <RegistrationTextField field="email" value={values.email} inputMode="email" />
     <div className={styles.paired}>
-      <RegistrationTextField field="email" value={values.email} inputMode="email" />
       <RegistrationTextField field="phone" value={values.phone} />
     </div>
     <div className={styles.paired}>
