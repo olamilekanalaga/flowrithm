@@ -1,7 +1,6 @@
 "use client";
 
-import { useId, type ChangeEvent, type HTMLAttributes } from "react";
-import { PasswordField } from "@/components/password-field";
+import { useId, type ChangeEvent, type HTMLAttributes, type ReactNode } from "react";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Field } from "@/components/ui";
 import styles from "./registration-fields.module.css";
@@ -25,6 +24,7 @@ type ReviewRegistrationFieldsProps = {
   onLogoRemove: () => void;
   values: Partial<Record<ReviewRegistrationField, string>>;
   logoError?: string;
+  passwords: ReactNode;
 };
 
 function RegistrationTextField({ field, value, inputMode, required }: {
@@ -34,11 +34,11 @@ function RegistrationTextField({ field, value, inputMode, required }: {
   required?: boolean;
 }) {
   return <Field label={reviewRegistrationFieldLabels[field]}>
-    <input name={field} type="text" inputMode={inputMode} defaultValue={value ?? ""} autoComplete="off" required={required} />
+    <input name={field} type="text" inputMode={inputMode} defaultValue={value ?? ""} autoComplete={field === "email" ? "email" : "off"} required={required} />
   </Field>;
 }
 
-export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, values, logoError }: ReviewRegistrationFieldsProps) {
+export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, values, logoError, passwords }: ReviewRegistrationFieldsProps) {
   const logoErrorId = useId();
   const logoLabel = logo ? "Change company logo" : "Add company logo";
   const name = values.companyName ?? "Company";
@@ -62,7 +62,7 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
       <RegistrationTextField field="lastName" value={values.lastName} required />
     </div>
     <RegistrationTextField field="companyName" value={values.companyName} />
-    <RegistrationTextField field="email" value={values.email} inputMode="email" />
+    <RegistrationTextField field="email" value={values.email} inputMode="email" required />
     <div className={styles.paired}>
       <RegistrationTextField field="phone" value={values.phone} />
     </div>
@@ -73,9 +73,6 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
     <Field label={reviewRegistrationFieldLabels.address}>
       <textarea name="address" defaultValue={values.address ?? ""} autoComplete="off" />
     </Field>
-    <div className={styles.paired}>
-      <PasswordField autoComplete="off" showIcon />
-      <PasswordField label="Confirm password" autoComplete="off" showIcon />
-    </div>
+    <div className={styles.paired}>{passwords}</div>
   </>;
 }

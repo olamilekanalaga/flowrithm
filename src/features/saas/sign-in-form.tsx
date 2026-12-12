@@ -1,14 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import Link from "next/link";
 import { PasswordField } from "@/components/password-field";
 import { Notice } from "@/components/ui";
 import { signIn, type SignInState } from "@/lib/saas/auth-actions";
 import { authPath } from "@/lib/saas/forms";
 import { AuthEmailField } from "./auth-fields";
 import { AuthSubmit } from "./auth-submit";
-import styles from "./auth-screen.module.css";
+import { SignInOptions } from "./sign-in-options";
 
 const messages = {
   configuration: "Authentication is awaiting configuration.",
@@ -38,13 +37,7 @@ export function SignInForm({ next, configured, initialError }: {
     <input type="hidden" name="next" value={next} />
     <AuthEmailField defaultValue={state.email} required />
     <PasswordField key={state.attempt} name="password" autoComplete="current-password" placeholder="Enter your password" showIcon required />
-    <div className={styles.options}>
-      <label className={styles.remember}>
-        <input name="keep_signed_in" type="checkbox" defaultChecked={state.keepSignedIn} />
-        Keep me signed in
-      </label>
-      <Link href="/forgot-password">Forgot your password?</Link>
-    </div>
+    <SignInOptions keepSignedIn={state.keepSignedIn} />
     <AuthSubmit disabled={!configured} pendingLabel="Signing in…">Sign in</AuthSubmit>
   </form>;
 }

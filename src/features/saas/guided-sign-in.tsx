@@ -1,41 +1,90 @@
 "use client";
 
-import Link from "next/link";
+import type { FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { PasswordField } from "@/components/password-field";
 import { Button, Notice } from "@/components/ui";
-import { setGuidedSignedIn, useGuidedRegistration } from "./guided-registration-store";
+import { AuthEmailField } from "./auth-fields";
+import { setGuidedPassword, signInGuidedRegistration, useGuidedRegistration } from "./guided-registration-store";
+import { SignInOptions } from "./sign-in-options";
 
-export function GuidedSignIn() {
+export function GuidedSignIn({ passwordUpdated }: { passwordUpdated: boolean }) {
   const router = useRouter();
   const { ready, registration } = useGuidedRegistration();
-  const [error, setError] = useState(false);
+  const submitLock = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [setupId, setSetupId] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const passwordId = "guided-sign-in-password";
 
-  function continueToWorkspace() {
-    if (setGuidedSignedIn(true)) {
-      router.replace("/app/projects");
-    } else {
-      setError(true);
+  useEffect(() => {
+    if (attempt) document.getElementById(passwordId)?.focus();
+  }, [attempt]);
+
+  function failed(message: string) {
+    setError(message);
+    setSetupId(undefined);
+    setPassword("");
+    setConfirmation("");
+    setAttempt(previous => previous + 1);
+  }
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!ready || submitLock.current || !password) return;
+    setError(undefined);
+
+    if (!registration) {
+      failed("Open the browser where you created your account.");
+      return;
+    }
+
+    if (setupId && password !== confirmation) {
+      setError("Enter the same password twice.");
+      return;
+    }
+
+    const fields = new FormData(event.currentTarget);
+    const email = String(fields.get("email") ?? "");
+    const keepSignedIn = fields.has("keep_signed_in");
+
+    submitLock.current = true;
+    setPending(true);
+    try {
+      const result = setupId
+        ? await setGuidedPassword({ email, password, keepSignedIn, expectedId: setupId, mode: "setup" })
+        : await signInGuidedRegistration({ email, password, keepSignedIn });
+      if (result === "signed-in") {
+        setPassword("");
+        setConfirmation("");
+        router.replace("/app/projects");
+      } else if (result === "setup-required") {
+        setSetupId(registration.id);
+      } else {
+        failed(result === "credentials" ? "Check your email and password." : "This browser could not open the saved account. Try again.");
+      }
+    } finally {
+      setPending(false);
+      submitLock.current = false;
     }
   }
 
-  if (!ready) return <p className="subtle" role="status">Loading…</p>;
-
-  if (!registration) return <div className="stack">
-    <p>New to Flowgrithm? <Link href="/register">Create an account</Link></p>
-  </div>;
-
-  const { companyName, firstName, lastName, email } = registration.details;
-  const name = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
-
-  return <div className="stack">
-    <div className="notice">
-      <strong>{companyName.trim() || "Company"}</strong>
-      {name && <div>{name}</div>}
-      {email && <div>{email}</div>}
-      <p className="subtle">Saved in this browser.</p>
-    </div>
-    {error && <Notice title="This browser could not open the saved account." tone="negative" />}
-    <div className="actions"><Button onClick={continueToWorkspace}>Continue to workspace</Button></div>
-  </div>;
+  return <form className="stack" method="post" onSubmit={signIn}>
+    {passwordUpdated && !attempt && !error && <Notice title="Password saved" tone="positive">Sign in with your new password.</Notice>}
+    {setupId && <Notice title="Confirm your password to finish setting up sign-in on this browser." />}
+    {error && <Notice title={error} tone="negative" />}
+    <AuthEmailField type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required />
+    <PasswordField key={attempt} id={passwordId} autoComplete="current-password" placeholder="Enter your password"
+      value={password} onChange={event => setPassword(event.target.value)} showIcon required />
+    {setupId && <PasswordField label="Confirm password" autoComplete="new-password" value={confirmation}
+      onChange={event => setConfirmation(event.target.value)} showIcon required />}
+    <SignInOptions />
+    <Button type="submit" aria-busy={pending} disabled={!ready || pending}>
+      {pending ? "Signing in…" : setupId ? "Save password and sign in" : "Sign in"}
+    </Button>
+  </form>;
 }

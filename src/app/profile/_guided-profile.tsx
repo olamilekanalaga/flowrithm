@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Button, Card, DetailList, Field } from "@/components/ui";
 import { GuidedCompanyShell } from "@/features/saas/guided-company-shell";
-import { setGuidedSignedIn, updateGuidedLogo, updateGuidedProfile, useGuidedRegistration } from "@/features/saas/guided-registration-store";
+import { signOutGuidedRegistration, updateGuidedLogo, updateGuidedProfile, useGuidedRegistration } from "@/features/saas/guided-registration-store";
 import { formText } from "@/lib/saas/forms";
 import { prepareCompanyLogo } from "@/lib/saas/prepare-company-logo";
 import { ProfileIdentity } from "./profile-identity";
@@ -72,7 +72,7 @@ function GuidedProfileEditor({ registration }: { registration: Registration }) {
   }
 
   function signOut() {
-    if (setGuidedSignedIn(false)) latestLogo.current += 1;
+    if (signOutGuidedRegistration()) latestLogo.current += 1;
     else setSignOutError(true);
   }
 
