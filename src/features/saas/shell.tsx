@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function SiteHeader({ signedIn = false, workspace }: { signedIn?: boolean; workspace?: string }) {
   return <header className="workspace-header">
     <div className="workspace-bar">
-      <Link className="workspace-brand" href={signedIn ? "/app" : "/login"}>SiteFlow</Link>
+      <Link className="workspace-brand" href={signedIn ? "/app" : "/login"}>Flowgrithm</Link>
       {workspace && <span className="subtle">{workspace}</span>}
       {(signedIn || process.env.SITEFLOW_REVIEW_MODE === "1") && <div className="top-utilities">
         {process.env.SITEFLOW_REVIEW_MODE === "1" && <span className="badge badge-neutral">Development</span>}

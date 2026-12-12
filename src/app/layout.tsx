@@ -3,8 +3,16 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: { default: "SiteFlow", template: "%s · SiteFlow" },
+  title: { default: "Flowgrithm", template: "%s · Flowgrithm" },
   description: "Construction operations and project reconciliation.",
+  applicationName: "Flowgrithm",
+  icons: { icon: "/icons/flowgrithm-192.png" },
+  appleWebApp: {
+    capable: true,
+    title: "Flowgrithm",
+    statusBarStyle: "default",
+  },
+  other: { "apple-mobile-web-app-capable": "yes" },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
