@@ -65,7 +65,9 @@ try {
   }).toBe("true");
   await expect(page.getByRole("table", { name: "Evidence for Incomplete gate evidence", exact: true })).toBeVisible();
   const evidence = page.getByRole("table", { name: "Supporting records", exact: true });
-  await expect(evidence.getByRole("link", { name: /^Open G-/ }).first()).toBeVisible();
+  const gateRecord = evidence.locator('a[href*="#G-"]').filter({ hasText: /delivery|collection|service/i }).first();
+  await expect(gateRecord).toBeVisible();
+  assert.doesNotMatch(await gateRecord.innerText(), /^G-/);
 
   const preferences = page.locator('button[aria-controls="daily-report-settings"]');
   await expect.poll(async () => {

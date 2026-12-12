@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState } from "react";
 import { Button, Field, Notice } from "@/components/ui";
+import { orderActivityLabels, type OrderActivityType } from "@/lib/saas/order-activity";
 import type { PaymentFormState } from "./saas-finance-actions";
 import type { InvoiceSourceAsset, InvoiceSourceReceipt, InvoiceSourceRepair } from "./saas-finance-data";
 
@@ -46,7 +47,7 @@ export function DocumentForm({ action, receipts, assets, repairs }: {
             onChange={event => update(line.id, { receipt: event.currentTarget.value, asset: "", repair: "" })} required>
             <option value="">Select receipt</option>
             {eligible(line.receipt).map(receipt => <option value={receipt.id} key={receipt.id}>
-              {receipt.receipt_reference} · {receipt.order_reference} · {receipt.supplier}
+              {receipt.material ?? orderActivityLabels[receipt.activity_type as OrderActivityType] ?? "Ordered item"} · {receipt.supplier} · {receipt.receipt_reference} · {receipt.order_reference}
             </option>)}
           </select></Field>
           <Field label="Invoiced quantity"><input name="quantity" type="number" min="0.001" max="9999999.999" step="0.001"
@@ -56,7 +57,7 @@ export function DocumentForm({ action, receipts, assets, repairs }: {
           <Field label="Equipment asset (optional)"><select name="asset" value={line.asset}
             onChange={event => update(line.id, { asset: event.currentTarget.value, repair: "" })}>
             <option value="">Select asset</option>
-            {assets.map(asset => <option key={asset.id} value={asset.id}>{asset.reference} · {asset.equipment_name}</option>)}
+            {assets.map(asset => <option key={asset.id} value={asset.id}>{asset.equipment_name} · {asset.reference}</option>)}
           </select></Field>
           {repairOptions.length ? <Field label="Repair event (optional)"><select name="repair" value={line.repair}
             onChange={event => update(line.id, { repair: event.currentTarget.value })}>

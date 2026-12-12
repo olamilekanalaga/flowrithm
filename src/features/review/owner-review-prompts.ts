@@ -77,15 +77,14 @@ function companyMatches(state: AdminReviewState, text: string) {
 
 function companyRows(companies: Company[]) {
   return companies.map(company => [
-    company.id, company.name, company.verified ? "Verified" : "Awaiting verification", company.status,
+    company.name, company.verified ? "Verified" : "Awaiting verification", company.status,
   ]);
 }
 
 function companyList(companies: Company[], text: string, title = "Company registrations"): OwnerAnswer {
   return {
     ...reply(text, ["work"]),
-    ...(companies.length > 0 ? { tables: [table(title, ["Reference", "Company", "Representative email", "Registration"], companyRows(companies))] } : {}),
-    sources: companies.map(company => company.id),
+    ...(companies.length > 0 ? { tables: [table(title, ["Company", "Email verification", "Registration"], companyRows(companies))] } : {}),
   };
 }
 
@@ -143,9 +142,8 @@ function subscriptions(state: AdminReviewState, text: string): OwnerAnswer {
   return {
     ...reply(`${matching.length} matching SaaS subscription ${matching.length === 1 ? "record" : "records"}.`, ["subscriptions"]),
     ...(explicitPeriod ? { range: monthLabel.format(new Date(expectedMonth + "-01T00:00:00Z")) } : {}),
-    tables: [table("SaaS subscription records", ["Reference", "Company", "Project", "Status", "Monthly amount", "Date"],
-      matching.map(item => [item.id, item.company, item.project, item.state, pounds.format(item.monthly), item.date]))],
-    sources: matching.map(item => item.id),
+    tables: [table("SaaS subscription records", ["Site", "Status", "Company", "Monthly amount", "Date"],
+      matching.map(item => [item.project, item.state, item.company, pounds.format(item.monthly), item.date]))],
   };
 }
 
@@ -162,9 +160,8 @@ function leadReport(state: AdminReviewState, text: string): OwnerAnswer {
   return {
     ...reply(`${subject} ${followUp ? (leads.length === 1 ? "needs follow-up" : "need follow-up") : "recorded"} for ${monthToDate}.`, ["leads"]),
     range: monthToDate,
-    tables: [table(followUp ? "Leads requiring follow-up" : "Platform leads", ["Reference", "Company", "Type", "Stage", "Date"],
-      leads.map(item => [item.id, item.company, item.type, item.stage, item.date]))],
-    sources: leads.map(item => item.id),
+    tables: [table(followUp ? "Leads requiring follow-up" : "Platform leads", ["Company", "Type", "Stage", "Date"],
+      leads.map(item => [item.company, item.type, item.stage, item.date]))],
   };
 }
 
@@ -195,16 +192,12 @@ function monthlyReport(state: AdminReviewState, text: string): OwnerAnswer {
 
   return {
     ...reply("SaaS performance for " + monthToDate + ". Recurring revenue is based on the current subscription snapshot.", ["work", "subscriptions", "revenue", "leads"]),
-    range: monthToDate, tables: [report], sources: [...new Set([
-      ...state.companies.map(item => item.id), ...activeSubscriptions.map(item => item.id), ...cancelled.map(item => item.id),
-      ...failed.map(item => item.id), ...leads.map(item => item.id),
-    ])],
+    range: monthToDate, tables: [report],
   };
 }
 
 function recurringRevenue(state: AdminReviewState, annual: boolean): OwnerAnswer {
   const { mrr, active } = ownerMetrics(state);
-  const activeSubscriptions = state.subscriptions.filter(item => item.state === "Active" || item.state === "Expiring");
   const title = annual ? "Annualised recurring revenue" : "Monthly recurring revenue";
   return {
     ...reply(title + " is " + pounds.format(annual ? mrr * 12 : mrr) + " in the current snapshot.", ["revenue", "subscriptions"]),
@@ -214,7 +207,6 @@ function recurringRevenue(state: AdminReviewState, annual: boolean): OwnerAnswer
       ["Monthly recurring revenue (MRR)", pounds.format(mrr), "Monthly subscription amounts"],
       ["Annualised recurring revenue (ARR)", pounds.format(mrr * 12), "12 × MRR"],
     ])],
-    sources: activeSubscriptions.map(item => item.id),
   };
 }
 
@@ -292,6 +284,12 @@ export function answerOwnerReview(state: AdminReviewState, raw: string, previous
     return reply("The review has recurring subscription amounts and failed payment statuses. A cash receipts ledger is unavailable.", ["revenue", "subscriptions"]);
   }
   if (/\b(?:subscriptions?|renew\w*|expir\w*|cancell?\w*|failed.*payment|payment.*failed)\b/.test(text)) return subscriptions(state, text);
+  if (/\bco-\d+\b/.test(text)) {
+    if (!company.length) return reply("No company matches that reference in this review.", ["work"]);
+    return companyList(company, company.length === 1
+      ? "That reference identifies the company account for " + company[0].name + "."
+      : "These are the companies linked to the references you entered.");
+  }
   if (/\b(?:registered|companies|company register)\b/.test(text)) {
     const records = company.length ? company : state.companies;
     return companyList(records, `${records.length} registered ${records.length === 1 ? "company" : "companies"} in the current snapshot.`);

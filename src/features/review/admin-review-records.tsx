@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { RecordsBarChart } from "@/components/records-charts";
 import { Badge, Card, MetricCards } from "@/components/ui";
-import { ownerMetrics, pounds, projectName, roleLabel, useAdminReview, type AdminReviewRole, type AdminReviewState } from "./admin-review-data";
+import { adminRecordLabel, ownerMetrics, pounds, projectName, roleLabel, useAdminReview, type AdminReviewRole, type AdminReviewState } from "./admin-review-data";
 import { reviewHref, reviewRoles } from "./review-navigation";
 import { ReviewMatrix } from "./review-tables";
 
@@ -75,17 +75,17 @@ function CompanyRecords({ state, overview }: { state: AdminReviewState; overview
         ])} empty="No projects recorded" />
     </Card>
     <Card title="Employees">
-      <ReviewMatrix label="Company employees" columns={["Employee", "Reference", "Project", "Role", "Registered", "Status"]}
+      <ReviewMatrix label="Company employees" columns={["Employee", "Project", "Role", "Registered", "Status"]}
         rows={state.memberships.map(member => [
-          member.name, member.id, projectName(state, member.project), roleLabel(member.role), member.registered,
+          member.name, projectName(state, member.project), roleLabel(member.role), member.registered,
           <StatusBadge key="status" status={member.status} />,
         ])} empty="No employee assignments recorded" />
     </Card>
     <Card title="Invitations">
-      <ReviewMatrix label="Company invitations" columns={["Reference", "Scope", "Role", "Expires", "Email binding", "Use", "Status"]}
+      <ReviewMatrix label="Company invitations" columns={["Scope", "Role", "Expires", "Email binding", "Use", "Status", "Invitation reference"]}
         rows={state.invitations.map(invitation => [
-          invitation.id, projectName(state, invitation.project), roleLabel(invitation.role), invitation.expires,
-          invitation.emailBound ? "Bound" : "Unbound", "Single use", <StatusBadge key="status" status={invitation.status} />,
+          projectName(state, invitation.project), roleLabel(invitation.role), invitation.expires,
+          invitation.emailBound ? "Bound" : "Unbound", "Single use", <StatusBadge key="status" status={invitation.status} />, invitation.id,
         ])} empty="No invitations recorded" />
     </Card>
   </>;
@@ -122,24 +122,24 @@ function OwnerRecords({ state, section, overview }: { state: AdminReviewState; s
     {section === "revenue" && <RecordsBarChart title="Monthly recurring revenue by company" formatValue={pounds.format}
       data={[...recurringByCompany].map(([label, projects]) => ({ label, value: projects.reduce((sum, project) => sum + project.monthly, 0) }))} />}
     {show("companies") && <Card title="Companies">
-      <ReviewMatrix label="Platform companies" columns={["Company", "Reference", "Email verification", "Registration"]}
+      <ReviewMatrix label="Platform companies" columns={["Company", "Email verification", "Registration"]}
         rows={state.companies.map(company => [
-          company.name, company.id, <StatusBadge key="email" status={company.verified ? "Verified" : "Unverified"} />,
+          company.name, <StatusBadge key="email" status={company.verified ? "Verified" : "Unverified"} />,
           <StatusBadge key="registration" status={company.status} />,
         ])} empty="No company records" />
     </Card>}
     {show("subscriptions") && <Card title="Subscriptions">
-      <ReviewMatrix label="Platform subscriptions" columns={["Reference", "State", "Company", "Project", "Monthly rate", "Date", "Date type"]}
+      <ReviewMatrix label="Platform subscriptions" columns={["Site", "State", "Company", "Monthly rate", "Date", "Date type"]}
         rows={state.subscriptions.map(subscription => [
-          subscription.id, <StatusBadge key="status" status={subscription.state} />, subscription.company, subscription.project,
+          subscription.project, <StatusBadge key="status" status={subscription.state} />, subscription.company,
           pounds.format(subscription.monthly),
           subscription.date, subscriptionDateLabels[subscription.state],
         ])} empty="No subscription records" />
     </Card>}
     {show("leads") && <Card title="Leads">
-      <ReviewMatrix label="Platform leads" columns={["Company", "Reference", "Type", "Stage", "Received"]}
+      <ReviewMatrix label="Platform leads" columns={["Company", "Type", "Stage", "Received"]}
         rows={state.leads.map(lead => [
-          lead.company, lead.id, lead.type, <StatusBadge key="stage" status={lead.stage} />, lead.date,
+          lead.company, lead.type, <StatusBadge key="stage" status={lead.stage} />, lead.date,
         ])} empty="No leads recorded" />
     </Card>}
   </>;
@@ -152,10 +152,10 @@ export function AdminReviewRecords({ role, section, overview }: { role: AdminRev
   return <div className="stack">
     {role === "company" ? <CompanyRecords state={state} overview={overview} /> : <OwnerRecords state={state} section={section} overview={overview} />}
     {events.length > 0 && <Card title="Action history">
-      <ReviewMatrix label="Confirmed actions" columns={["Reference", "Action", "Confirmed by", "Recorded at", "Resulting record"]}
+      <ReviewMatrix label="Confirmed actions" columns={["Action", "Resulting record", "Confirmed by", "Recorded at"]}
         rows={events.map(event => [
-          event.id, event.summary, event.actor,
-          <time dateTime={event.at} key={event.id}>{ukDateTime.format(new Date(event.at))}</time>, event.resultRef ?? "—",
+          event.summary, event.resultLabel ?? adminRecordLabel(state, event.resultRef), event.actor,
+          <time dateTime={event.at} key={event.id}>{ukDateTime.format(new Date(event.at))}</time>,
         ])} />
     </Card>}
     <div className="actions">

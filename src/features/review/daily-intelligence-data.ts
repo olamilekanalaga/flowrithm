@@ -112,7 +112,7 @@ function suggestion(body: ReportBody, id: string, prompt: string, context: strin
 
 function visitRef(context: Context, row: ReviewGateVisit): DailyIntelligenceEvidence {
   const href = context.role === "gate" ? context.href() + "#" + row.reference : context.href();
-  return evidence("visit-" + row.reference, row.reference, "Gate movement", href, onDate(row.arrivedAt) ?? undefined, mainProject.label);
+  return evidence("visit-" + row.reference, row.reference, row.purpose + " · " + row.plate, href, onDate(row.arrivedAt) ?? undefined, mainProject.label);
 }
 function groupRef(context: Context, group: AllocationGroup) {
   const href = context.role === "gate" ? context.href("allocations") + "&group=" + group.id
@@ -335,9 +335,9 @@ function reconciliation(context: Context) {
     ordered: cash[0], received: cash[1], invoiced: cash[2], unitRate: asMoney(unitRate.replace(/\/t$/, "")),
     paid: reviewInvoiceTiming.primary.paymentMinor,
     records: [
-      evidence("order-" + order, order, "Purchase order", context.role === "finance" ? financeHref : purchaseHref, date, mainProject.label),
-      evidence("receipt-" + receipt, receipt, "Approved goods receipts", context.role === "finance" ? financeHref : purchaseHref, date, mainProject.label),
-      evidence("invoice-" + invoice, invoice, "Supplier invoice", financeHref, date, mainProject.label),
+      evidence("order-" + order, order, orderedQty + " purchase order", context.role === "finance" ? financeHref : purchaseHref, date, mainProject.label),
+      evidence("receipt-" + receipt, receipt, receivedQty + " accepted goods receipts", context.role === "finance" ? financeHref : purchaseHref, date, mainProject.label),
+      evidence("invoice-" + invoice, invoice, "Supplier invoice for " + invoicedQty, financeHref, date, mainProject.label),
     ],
   };
 }
@@ -358,7 +358,11 @@ function procurementReport(context: Context) {
   const { date, actor, scope } = context;
   const personal = scope === "personal";
   const created = reviewOrderEntries.filter(row => row.date === date && (!personal || row.actor === actor));
-  const createdRefs = created.map(order => evidence("order-" + order.reference, order.reference, "Purchase order entered", context.href(), order.date, mainProject.label));
+  const createdRefs = created.map(order => {
+    const group = allocationGroups.find(activity => activity.reference === order.reference);
+    const label = group ? group.material + " · " + group.supplier : "Purchase order entered";
+    return evidence("order-" + order.reference, order.reference, label, context.href(), order.date, mainProject.label);
+  });
   body.metrics.push(metric("orders-created", "Orders created", created.length));
   body.records.push(...createdRefs);
   body.hasData = created.length > 0;
@@ -550,8 +554,8 @@ function ownerReport(context: Context) {
   const incidentRefs = incidents.map(row => evidence(row.id, row.id, "Platform security event", context.href("security"), date));
   const pendingCompanies = snapshotAvailable ? sources.admin.companies.filter(row => row.status === "Pending") : [];
   const paymentIssues = snapshotAvailable ? sources.admin.subscriptions.filter(row => row.state === "Payment failed") : [];
-  const companyRefs = pendingCompanies.map(row => evidence(row.id, row.id, "Registration awaiting review", projects, date));
-  const paymentRefs = paymentIssues.map(row => evidence(row.id, row.id, "Subscription payment failed", subscriptions, date));
+  const companyRefs = pendingCompanies.map(row => evidence(row.id, row.id, row.name + " · Registration awaiting review", projects, date));
+  const paymentRefs = paymentIssues.map(row => evidence(row.id, row.id, row.project + " · Subscription payment failed", subscriptions, date));
   const infrastructureRefs = (notifications?.notifications ?? []).map(id =>
     evidence("provider-" + id, id === "credit-expiry" ? "Promotional credit expiry" : id, "Infrastructure alert", context.href("ai-infrastructure"), date));
   const ownerActions = sources.admin.events.filter(row => row.actor === context.actor && (row.reviewDate ?? onDate(row.at)) === date);

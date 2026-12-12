@@ -268,9 +268,9 @@ export function answerAdministration(role: AdminReviewRole, raw: string, state: 
       && (!/unused/.test(text) || item.status === "Unused") && includesProject(item.project)
       && (!/company.wide/.test(text) || item.project === null));
     return { text: `${rows.length} invitation records match. Codes are available once on issue.`,
-      tables: [table("Invitation records", ["Reference", "Project", "Role", "Expiry", "Use", "Email binding", "Status"],
-        rows.map(item => [item.id, projectName(state, item.project), roleLabel(item.role), item.expires,
-          "Single use", item.emailBound ? "Bound" : "Unbound", item.status]))] };
+      tables: [table("Invitation records", ["Project", "Role", "Expiry", "Use", "Email binding", "Status", "Invitation reference"],
+        rows.map(item => [projectName(state, item.project), roleLabel(item.role), item.expires,
+          "Single use", item.emailBound ? "Bound" : "Unbound", item.status, item.id]))] };
   }
   if (/employees?|staff|assigned|registered this month/.test(text)) {
     const registrations = /register|join/.test(text) && /this month/.test(text);
@@ -282,8 +282,8 @@ export function answerAdministration(role: AdminReviewRole, raw: string, state: 
         tables: [table("Employee registrations", ["Employee", "Registered"], rows.map(item => [item.name, item.registered]))] };
     }
     return { text: `${assignments.length} active employee assignments for ${project?.name ?? reviewCompany}.`,
-      tables: [table("Employee assignments", ["Reference", "Employee", "Project", "Role", "Registered", "Status"],
-        assignments.map(item => [item.id, item.name, projectName(state, item.project), roleLabel(item.role), item.registered, item.status]))] };
+      tables: [table("Employee assignments", ["Employee", "Project", "Role", "Registered", "Status"],
+        assignments.map(item => [item.name, projectName(state, item.project), roleLabel(item.role), item.registered, item.status]))] };
   }
   if (/subscription|renewal|expir/.test(text)) {
     const expiring = /expir|nearing renewal/.test(text);

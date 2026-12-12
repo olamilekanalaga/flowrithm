@@ -7,7 +7,7 @@ import { aiAvailability, getAiCommercialSnapshot } from "./ai-commercial-data";
 import { reviewWalletCanSpend, reviewWalletPrice, settleReviewWalletRequest, useReviewWallet } from "./ai-wallet-review-data";
 import { answerAdministration } from "./admin-review-prompts";
 import {
-  confirmAdminReview, invitationExpiry, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
+  adminRecordLabel, confirmAdminReview, invitationExpiry, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
   useAdminReview, type AdminDraft, type AdminOperation, type AdminReviewRole, type AdminReviewState,
 } from "./admin-review-data";
 import { assessAiPrompt } from "@/lib/saas/ai-runtime";
@@ -35,14 +35,13 @@ const displayCredits = new Intl.NumberFormat("en-GB");
 const displayPounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const emailPattern = /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi;
 
-function ActionReceipt({ receipt }: { receipt: ConfirmedReviewAction }) {
+function ActionReceipt({ receipt, state }: { receipt: ConfirmedReviewAction; state: AdminReviewState }) {
   const at = new Date(receipt.at);
   return <ReviewFactTable label="Confirmed action" rows={[
     { label: "Action", value: titles[receipt.operation as AdminOperation] ?? receipt.operation },
     { label: "Confirmed by", value: receipt.actor },
     { label: "Confirmed at", value: <time dateTime={receipt.at}>{Number.isFinite(at.getTime()) ? ukDateTime.format(at) : "Unavailable"}</time> },
-    { label: "Audit reference", value: receipt.id },
-    { label: "Resulting record", value: receipt.resultRef },
+    { label: "Resulting record", value: receipt.resultLabel ?? adminRecordLabel(state, receipt.resultRef) },
   ]} />;
 }
 
@@ -103,7 +102,7 @@ function AdminActionForm({ draft, state, onEdit, onConfirm, onCancel }: {
         ...(operation === "revoke_invitation" ? [{
           label: "Unused invitation", value: <DraftOptions title="Unused invitation" value={fields.invitation}
             options={state.invitations.filter(item => item.status === "Unused").map(item => ({
-              id: item.id, label: `${item.id} · ${projectName(state, item.project)} · ${roleLabel(item.role)}`,
+              id: item.id, label: `${projectName(state, item.project)} · ${roleLabel(item.role)} · ${item.id}`,
             }))} onChange={value => set("invitation", value)} />,
         }] : []),
         ...(operation === "review_company_registration" ? [{
@@ -290,7 +289,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
             body: <article className={styles.message}>
               <p>{message.text}</p>
               {message.reply?.range && <ReviewFactTable label="Reporting period" rows={[{ label: "Period", value: message.reply.range }]} />}
-              {message.receipt && <ActionReceipt receipt={message.receipt} />}
+              {message.receipt && <ActionReceipt receipt={message.receipt} state={state} />}
               {message.charge && <ReviewFactTable label="Simulated charge" rows={[
                 { label: "Simulated cost", value: displayCredits.format(message.charge.credits) + " credits (" + displayPounds.format(message.charge.chargeMinor / 100) + ")" },
                 { label: "Remaining company balance", value: displayCredits.format(message.charge.remainingCredits) + " credits" },

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { allocationGroups } from "./bulk-allocation-data";
-import type { AskTable, AskWorkDraftMode } from "./ask-engine";
+import { readAskDemo, type AskTable, type AskWorkDraftMode } from "./ask-engine";
 import { reviewCollectionWindows } from "./daily-intelligence-supplements";
 import { getReviewGateVisits } from "./manual-gate-data";
 import type { ReviewRole } from "./review-navigation";
@@ -105,6 +105,47 @@ export function workDraftOptions(input: WorkField, snapshot: ReviewWorkSnapshot)
   if (input.source === "invoices") return workInvoiceSources.map(row => row.reference);
   return input.options;
 }
+
+function orderDescription(reference: string, snapshot: ReviewWorkSnapshot) {
+  const draft = snapshot.find(row => row.id === reference && row.mode === "order-draft");
+  if (draft) return [draft.values.material, draft.values.supplier].filter(Boolean).join(" · ");
+  const group = allocationGroups.find(item => item.reference === reference);
+  if (group) return `${group.material} · ${group.supplier}`;
+  const matched = readAskDemo.finance().find(row => row[0] === reference);
+  return matched ? `Purchase order for ${matched[3]}` : "";
+}
+
+function assetDescription(option: string) {
+  return option.split(" · ").slice(1).join(" · ");
+}
+
+export function workDraftOptionLabel(input: WorkField, option: string, snapshot: ReviewWorkSnapshot) {
+  if (input.source === "assets") {
+    const description = assetDescription(option);
+    return description ? `${description} · ${option.split(" · ")[0]}` : option;
+  }
+  if (input.source === "orders") {
+    const description = orderDescription(option, snapshot);
+    return description ? `${description} · ${option}` : option;
+  }
+  if (input.source === "invoices") {
+    const invoice = workInvoiceSources.find(row => row.reference === option);
+    if (invoice) return [quotedCost(invoice.amountMinor), invoice.discrepancy ? "Discrepancy open" : "Matched supplier invoice", option].join(" · ");
+  }
+  return option;
+}
+
+export function workRecordDescription(record: ReviewWorkRecord, snapshot: ReviewWorkSnapshot) {
+  const { mode, values } = record;
+  const title = workDraftDefinitions[mode].record;
+  const parts = [title];
+  if (mode === "order-draft" || mode === "schedule-draft") parts.unshift(orderDescription(mode === "order-draft" ? record.id : values.order, snapshot));
+  if (mode === "hire-draft") parts.unshift(values.equipment, values.supplier);
+  if (mode === "offhire-draft") parts.unshift(assetDescription(values.asset));
+  if (mode === "exception-draft") parts.unshift(values.category);
+  return parts.filter(Boolean).join(" · ");
+}
+
 function validDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }

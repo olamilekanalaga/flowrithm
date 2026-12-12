@@ -16,16 +16,16 @@ export function EquipmentChoices({ assets, purpose, plannedLoads = [], onSelect 
   return <fieldset className="stack">
     <legend>Equipment records</legend>
     <GateRecordTable label="Equipment available for this movement" empty="No eligible equipment records for this movement." columns={[
-      { label: "Select", minWidth: "4rem" }, { label: "Reference", minWidth: "8rem", nowrap: true },
-      { label: "Equipment", minWidth: "12rem" }, { label: "Expected collection", minWidth: "10rem", nowrap: true },
+      { label: "Select", minWidth: "4rem" }, { label: "Equipment", minWidth: "12rem" },
+      { label: "Equipment reference", minWidth: "8rem", nowrap: true }, { label: "Expected collection", minWidth: "10rem", nowrap: true },
     ]} rows={eligible.map(asset => {
       const planned = asset.expected_collection_load_id && plannedLoads.includes(asset.expected_collection_load_id);
       return {
         id: asset.id,
         cells: [
-          <input key="select" aria-label={asset.reference + " · " + asset.equipment_name + (planned ? " (expected)" : "")}
+          <input key="select" aria-label={asset.equipment_name + " · " + asset.reference + (planned ? " (expected)" : "")}
             name="asset_ids" type="checkbox" value={asset.id} onChange={event => onSelect?.(asset.id, event.currentTarget.checked)} />,
-          asset.reference, asset.equipment_name, planned ? "Expected" : "—",
+          asset.equipment_name, asset.reference, planned ? "Expected" : "—",
         ],
       };
     })} />
@@ -35,16 +35,17 @@ export function EquipmentChoices({ assets, purpose, plannedLoads = [], onSelect 
 export function LoadChoices({ loads, legend }: { loads: GateLoad[]; legend: string }) {
   return <fieldset className="stack"><legend>{legend}</legend>
     <GateRecordTable label={legend} columns={[
-      { label: "Select", minWidth: "4rem" }, { label: "Order", minWidth: "7rem", nowrap: true }, { label: "Load", minWidth: "7rem", nowrap: true },
-      { label: "Load detail", minWidth: "12rem" }, { label: "Supplier", minWidth: "12rem" },
-      { label: "Expected date", minWidth: "10rem", nowrap: true }, { label: "Planned quantity", minWidth: "9rem", nowrap: true },
+      { label: "Select", minWidth: "4rem" }, { label: "Material or activity", minWidth: "12rem" },
+      { label: "Supplier", minWidth: "12rem" }, { label: "Expected date", minWidth: "10rem", nowrap: true },
+      { label: "Planned quantity", minWidth: "9rem", nowrap: true },
+      { label: "Order reference", minWidth: "7rem", nowrap: true }, { label: "Load reference", minWidth: "7rem", nowrap: true },
     ]} rows={loads.map(load => ({
       id: load.id,
       cells: [
-        <input key="select" aria-label={load.order_reference + " · " + load.reference + " · " + load.material}
+        <input key="select" aria-label={load.material + " · " + load.supplier_name + " · " + load.order_reference + " · " + load.reference}
           name="load_ids" type="checkbox" value={load.id} />,
-        load.order_reference, load.reference, load.material, load.supplier_name || "—",
-        gateDateTime(load.scheduled_date), measuredQuantity(load.quantity, load.unit),
+        load.material, load.supplier_name || "—", gateDateTime(load.scheduled_date),
+        measuredQuantity(load.quantity, load.unit), load.order_reference, load.reference,
       ],
     }))} />
   </fieldset>;

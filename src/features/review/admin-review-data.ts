@@ -20,7 +20,7 @@ type Invitation = { id: string; project: string | null; role: string; status: "U
 type Company = { id: string; name: string; status: "Approved" | "Pending"; verified: boolean };
 type Subscription = { id: string; company: string; project: string; state: "Active" | "Expiring" | "Cancelled" | "Payment failed"; monthly: number; date: string };
 type Lead = { id: string; company: string; type: "Demo" | "Contact"; stage: "New" | "Contacted" | "Demo scheduled"; date: string };
-type ReviewEvent = { id: string; summary: string; actor: string; at: string; resultRef?: string; reviewDate?: string; project?: string };
+type ReviewEvent = { id: string; summary: string; actor: string; at: string; resultRef?: string; resultLabel?: string; reviewDate?: string; project?: string };
 export type AdminReviewState = {
   projects: Project[]; memberships: Membership[]; invitations: Invitation[];
   companies: Company[]; subscriptions: Subscription[]; leads: Lead[]; events: ReviewEvent[];
@@ -121,6 +121,20 @@ export function projectName(state: AdminReviewState, id: string | null) {
   return state.projects.find(project => project.id === id)?.name ?? "Project unavailable";
 }
 
+export function adminRecordLabel(state: AdminReviewState, reference?: string) {
+  if (!reference) return "—";
+  const company = state.companies.find(item => item.id === reference);
+  if (company) return company.name;
+  const project = state.projects.find(item => item.id === reference);
+  if (project) return project.name;
+  const member = state.memberships.find(item => item.id === reference);
+  if (member) return member.name + " · " + projectName(state, member.project);
+  const inviteRefs = reference.split(", ");
+  const invite = state.invitations.find(item => item.id === inviteRefs[0]);
+  if (invite) return roleLabel(invite.role) + (inviteRefs.length > 1 ? " invitations" : " invitation") + " · " + projectName(state, invite.project);
+  return "—";
+}
+
 export function invitationExpiry(days: string) {
   const count = Number(days);
   return Number.isInteger(count) && count >= 1 && count <= 30 ? date.format(demoDate + count * 86400000) : null;
@@ -141,7 +155,7 @@ export function ownerMetrics(state: AdminReviewState) {
   };
 }
 
-type AdminReceipt = { id: string; actor: string; at: string; operation: AdminOperation; resultRef: string };
+type AdminReceipt = { id: string; actor: string; at: string; operation: AdminOperation; resultRef: string; resultLabel: string };
 type Result = { ok: true; message: string; receipt: AdminReceipt; codes?: { id: string; code: string }[] } | { ok: false; message: string };
 const completedDrafts = new WeakSet<AdminDraft>();
 
@@ -167,11 +181,13 @@ export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, con
       : operation === "generate_employee_invitation" && scopeRole === "company_admin" ? undefined
         : project?.id ?? member?.project
           ?? state.invitations.find(invitation => invitation.id === fields.invitation)?.project ?? undefined;
-    const event = { id: "AR-" + sequence, actor, at: new Date().toISOString(), summary: message, resultRef,
+    const next = { ...state, nextSequence: sequence + 1, ...update };
+    const resultLabel = adminRecordLabel(next, resultRef);
+    const event = { id: "AR-" + sequence, actor, at: new Date().toISOString(), summary: message, resultRef, resultLabel,
       reviewDate: new Date(demoDate).toISOString().slice(0, 10), project: target };
     completedDrafts.add(draft);
-    save({ ...state, nextSequence: sequence + 1, ...update, events: [event, ...state.events].slice(0, 80) });
-    return { ok: true, message, receipt: { id: event.id, actor, at: event.at, operation, resultRef }, codes };
+    save({ ...next, events: [event, ...state.events].slice(0, 80) });
+    return { ok: true, message, receipt: { id: event.id, actor, at: event.at, operation, resultRef, resultLabel }, codes };
   }
 
   switch (operation) {
@@ -211,7 +227,7 @@ export function confirmAdminReview(role: AdminReviewRole, draft: AdminDraft, con
       const invitation = state.invitations.find(item => item.id === fields.invitation && item.status === "Unused");
       if (!invitation) return { ok: false, message: "Select an unused invitation. This invitation may have changed." };
       return complete({ invitations: state.invitations.map(item => item.id === invitation.id ? { ...item, status: "Revoked" } : item) },
-        `${invitation.id} revoked`, invitation.id);
+        `${projectName(state, invitation.project)} · ${roleLabel(invitation.role)} invitation · ${invitation.id} revoked`, invitation.id);
     }
     case "revoke_project_membership": {
       if (!member) return { ok: false, message: "Select an employee with current project access." };

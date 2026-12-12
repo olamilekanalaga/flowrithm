@@ -42,7 +42,7 @@ try {
   await expect(latest()).toContainText("Arrival and photo evidence recorded");
   await ask("Find Gate history for ZZ26AAA today");
   await expect(latest().getByRole("table", { name: "Gate visit history" })).toContainText("ZZ26 AAA");
-  await expect(latest().getByRole("link", { name: /G-\d+/ })).toHaveAttribute("href", /view=work#G-/);
+  await expect(latest().getByRole("link", { name: /ZZ26 AAA/ })).toHaveAttribute("href", /view=work#G-/);
   await ask("Show Gate history for vehicles departed on 13 December 2026");
   await expect(latest().getByRole("table", { name: "Gate visit history" })).toContainText("G-0455");
   await expect(latest().getByRole("heading", { name: "Review departure" })).toHaveCount(0);

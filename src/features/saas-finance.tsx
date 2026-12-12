@@ -10,7 +10,7 @@ import { reportChartValue } from "@/lib/saas/report-tables";
 import { isOperationId, operationsPath } from "./saas-operations-data";
 import { reportMoney, reportQuantity } from "./saas-project-report-data";
 import {
-  financeAmounts, financeFigures, financeInvoices, financeLabels, financeProjects,
+  financeAmounts, financeFigures, financeInvoiceMaterials, financeInvoices, financeLabels, financeProjects,
   invoicePayments, selectedInvoice, totalFinance, type FinanceCosts, type FinanceOrderBalance, type InvoiceBalance, type Totals,
 } from "./saas-finance-data";
 import { saveInvoicePayment } from "./saas-finance-actions";
@@ -131,18 +131,20 @@ function InvoiceStatus({ invoice }: { invoice: InvoiceBalance }) {
   return <Badge>Unpaid</Badge>;
 }
 
-async function InvoiceDetail({ projectId, invoice, writable, saved }: {
-  projectId: string; invoice: InvoiceBalance; writable: boolean; saved: boolean;
+async function InvoiceDetail({ projectId, invoice, material, writable, saved }: {
+  projectId: string; invoice: InvoiceBalance; material?: string; writable: boolean; saved: boolean;
 }) {
   const { client } = await requireUser();
   const payments = await invoicePayments(client, projectId, invoice.id);
   const canSave = writable && !invoice.has_discrepancy && BigInt(invoice.outstanding_pence) > zero;
   const reconcilePath = operationsPath(projectId, "reconciliation") + "?record=" + invoice.id;
   return <div id="invoice-balance" className="stack">
-    <Card title={invoice.reference} subtitle={invoice.supplier} action={<LinkButton href={reconcilePath}>View matching records</LinkButton>}>
+    <Card title={material ?? invoice.supplier} subtitle={material ? invoice.supplier : undefined}
+      action={<LinkButton href={reconcilePath}>View matching records</LinkButton>}>
       {saved && <p className="notice notice-positive" role="status">Payment recorded.</p>}
       <DetailList label="Invoice balance" items={[
-        { label: "Order reference", value: invoice.order_reference },
+        { label: "Invoice reference", value: invoice.reference },
+        { label: "Purchase order reference", value: invoice.order_reference },
         { label: "Invoice date", value: dateLabel(invoice.invoice_date) },
         { label: "Status", value: <InvoiceStatus invoice={invoice} /> },
         { label: "Invoiced", value: pounds(invoice.subtotal_pence) },
@@ -181,6 +183,10 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
   const financeProject = directory.data?.find(row => row.project_id === projectId);
   const tablePage = (n: number) => path + "?page=" + n + "#invoice-register";
   const invoiceRows = invoices.data ?? [];
+  const materials = await financeInvoiceMaterials(client, projectId, [
+    ...invoiceRows.slice(0, pageSize).map(invoice => invoice.id),
+    ...(selection?.data ? [selection.data.id] : []),
+  ]);
   return <div className="stack">
     <PageTitle title="Finance" subtitle={project.name + " · Amounts excluding VAT"} action={<div className="actions">
       <LinkButton href={operationsPath(projectId, "invoices")}>Invoice register</LinkButton>
@@ -194,7 +200,7 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
     {directory.error && <Warning message="Payment access could not be confirmed." />}
     {selection?.error ? <Warning message="The selected invoice could not be loaded." /> :
       selectedId && !selection?.data && <Notice title="Invoice unavailable in this project" tone="warning" />}
-    {selection?.data && <InvoiceDetail projectId={projectId} invoice={selection.data}
+    {selection?.data && <InvoiceDetail projectId={projectId} invoice={selection.data} material={materials.get(selection.data.id)}
       writable={financeProject?.can_record_payment === true} saved={query.saved === "payment"} />}
     <SupplierInvoiceDocuments projectId={projectId} path={path} page={documentsPage} documentId={documentId}
       openForm={query.create === "invoice"} canCreate={role === "finance" && financeProject?.can_record_payment === true}
@@ -202,12 +208,12 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
     <div id="invoice-register">
       <Card title="Standalone invoice balances">
         {invoices.error ? <Warning message="Invoice balances could not be loaded." /> :
-          <Records caption="Invoice balances" columns={["Invoice", "Supplier", "Date", "Invoiced", "Paid", "Outstanding", "Status"]}
+          <Records caption="Invoice balances" columns={["Ordered item", "Supplier", "Invoice reference", "Date", "Invoiced", "Paid", "Outstanding", "Status"]}
             rows={invoiceRows.slice(0, pageSize).map(invoice => ({
               id: invoice.id,
               cells: [
-                <Link key="invoice" href={invoiceLink(path, invoice.id)}>{invoice.reference}</Link>,
-                invoice.supplier, dateLabel(invoice.invoice_date), pounds(invoice.subtotal_pence), pounds(invoice.paid_pence),
+                <Link key="invoice" href={invoiceLink(path, invoice.id)}>{materials.get(invoice.id) ?? invoice.supplier}</Link>,
+                invoice.supplier, invoice.reference, dateLabel(invoice.invoice_date), pounds(invoice.subtotal_pence), pounds(invoice.paid_pence),
                 pounds(invoice.outstanding_pence), <InvoiceStatus key="status" invoice={invoice} />,
               ],
             }))} empty="No invoices recorded." />}
@@ -221,9 +227,9 @@ export async function FinanceWorkspace({ projectId, query }: { projectId: string
     {costs.data && <CostBreakdown records={costs.data} path={path} group={group} />}
     <Card title="Active hire estimates" subtitle="Unbilled estimates deduct hire invoices allocated to an individual asset.">
       {hire.error ? <Warning message="Hire estimates could not be loaded." /> :
-        <Records caption="Active hire estimates" columns={["Reference", "Equipment", "Start date", "Period", "Estimated charge", "Allocated invoices", "Estimated unbilled"]}
+        <Records caption="Active hire estimates" columns={["Equipment", "Asset reference", "Start date", "Period", "Estimated charge", "Allocated invoices", "Estimated unbilled"]}
           rows={hire.data.map(row => ({
-            id: row.asset_id, cells: [row.reference, row.equipment_name, dateLabel(row.started_at),
+            id: row.asset_id, cells: [row.equipment_name, row.reference, dateLabel(row.started_at),
               hirePeriods[row.rate_period], row.estimated_pence === null ? "Usage required" : pounds(row.estimated_pence),
               pounds(row.allocated_pence), row.unbilled_estimate_pence === null ? "—" : pounds(row.unbilled_estimate_pence)],
           }))} empty="No active hire estimates." />}

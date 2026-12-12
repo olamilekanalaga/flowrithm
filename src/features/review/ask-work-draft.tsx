@@ -6,8 +6,8 @@ import { Badge, Card } from "@/components/ui";
 import type { AskTable, AskWorkDraftMode } from "./ask-engine";
 import { ReviewFactTable, ReviewMatrix } from "./review-tables";
 import {
-  confirmWorkDraft, prepareWorkDraft, useReviewWorkSnapshot, workDraftDefinitions, workDraftOptions, workPaymentStatus,
-  workRecordTable, workRecordsForRole, type ReviewWorkRecord, type WorkDraftRole, type WorkDraftValues,
+  confirmWorkDraft, prepareWorkDraft, useReviewWorkSnapshot, workDraftDefinitions, workDraftOptionLabel, workDraftOptions, workPaymentStatus,
+  workRecordDescription, workRecordTable, workRecordsForRole, type ReviewWorkRecord, type WorkDraftRole, type WorkDraftValues,
 } from "./ask-work-data";
 import styles from "./ask-review.module.css";
 
@@ -101,7 +101,7 @@ export function AskWorkDraft({ mode, role, requestId, prompt, onStage, onCancel 
           <label className="sr-only" htmlFor={inputId}>{input.label}</label>
           {allowed ? <select id={inputId} name={input.key} required={!input.optional} defaultValue={initial}>
             <option value="">Select an option</option>
-            {allowed.map(option => <option key={option}>{option}</option>)}
+            {allowed.map(option => <option key={option} value={option}>{workDraftOptionLabel(input, option, records)}</option>)}
           </select> : <input id={inputId} name={input.key} type={input.type ?? "text"} min={input.min} step={input.step}
             maxLength={150} required={!input.optional} defaultValue={initial} />}
         </> };
@@ -119,16 +119,17 @@ export function ReviewConfirmedWork({ role }: { role: WorkDraftRole }) {
   const work = workRecordsForRole(snapshot, role);
   return <>
     {role === "finance" && <Card title="Supplier payment records">
-      <ReviewMatrix label="Supplier payment status" columns={["Invoice", "Order and receipt", "Invoice value", "Recorded paid", "Status"]}
-        rows={workPaymentStatus(snapshot).map(row => [row.reference, row.order + " · " + row.receipt, row.invoiced, row.paid,
-          <Badge key={row.reference} tone={row.discrepancy ? "warning" : "neutral"}>{row.status}</Badge>])} />
+      <ReviewMatrix label="Supplier payment status" columns={["Invoice value", "Recorded paid", "Status", "Invoice reference", "Order and receipt references"]}
+        rows={workPaymentStatus(snapshot).map(row => [row.invoiced, row.paid,
+          <Badge key={row.reference} tone={row.discrepancy ? "warning" : "neutral"}>{row.status}</Badge>, row.reference, row.order + " · " + row.receipt])} />
     </Card>}
     {!!work.length && <Card title="Confirmed review records">
       <ReviewMatrix label="Confirmed review records" columns={["Record", "Details"]} rows={work.map(record => {
         const summary = workRecordTable(record);
-        return [<span key={record.id} id={record.id}>{record.id} · {summary.title}</span>, <details key={record.id + "-details"}>
-          <summary aria-label={"View record " + record.id}>View record</summary>
-          <ReviewFactTable label={record.id + " fields"} rows={summary.rows.slice(1).map(([label, value]) => ({ label, value }))} />
+        const description = workRecordDescription(record, snapshot);
+        return [<span key={record.id} id={record.id}>{description}</span>, <details key={record.id + "-details"}>
+          <summary aria-label={`View ${description} (${record.id})`}>View record</summary>
+          <ReviewFactTable label={description + " fields"} rows={summary.rows.map(([label, value]) => ({ label, value }))} />
         </details>];
       })} />
       <ReviewFactTable label="Review record actions" rows={[

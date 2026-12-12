@@ -49,6 +49,7 @@
 .records :is(th, td).wide { min-width: 185px; }
 .records :is(th, td).quantity { white-space: nowrap; }
 .records :is(th, td).notes { min-width: 180px; }
+.records td.reference { color: var(--muted); white-space: nowrap; }
 
 .details {
   border: 1px solid #ddd;

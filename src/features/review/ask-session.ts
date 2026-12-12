@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { redactAiCredentials } from "@/lib/saas/ai-runtime";
 import type { AskReply, AskRole } from "./ask-engine";
 
-export type ConfirmedReviewAction = { id: string; operation: string; actor: string; at: string; resultRef: string };
+export type ConfirmedReviewAction = { id: string; operation: string; actor: string; at: string; resultRef: string; resultLabel?: string };
 export type AskCharge = { credits: number; chargeMinor: number; remainingCredits: number };
 export type AskMessage = { id: string; kind: "user" | "answer"; text: string; reply?: AskReply; interactionId?: string; feedbackAvailable?: boolean; attachments?: string[]; receipt?: ConfirmedReviewAction; charge?: AskCharge };
 export type AskThread = { id: string; title: string; messages: AskMessage[] };

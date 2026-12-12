@@ -74,6 +74,37 @@ export function selectedInvoice(client: Client, projectId: string, invoiceId: st
     .maybeSingle().overrideTypes<InvoiceBalance, { merge: false }>();
 }
 
+export async function financeInvoiceMaterials(client: Client, projectId: string, invoiceIds: string[]) {
+  const materials = new Map<string, string>();
+  if (!invoiceIds.length) return materials;
+  const result = await readRows<{
+    id: string;
+    op_receipts: { op_loads: { material: string } | null } | null;
+  }>(client.from("op_invoices").select("id,op_receipts(op_loads(material))")
+    .eq("project_id", projectId).in("id", [...new Set(invoiceIds)]));
+  for (const row of result.data ?? []) {
+    const material = row.op_receipts?.op_loads?.material.trim();
+    if (material) materials.set(row.id, material);
+  }
+  return materials;
+}
+
+export async function financeReceiptMaterials(client: Client, projectId: string, receiptIds: string[]) {
+  const materials = new Map<string, string>();
+  const batchSize = 100;
+  for (let offset = 0; offset < receiptIds.length; offset += batchSize) {
+    const { data } = await readRows<{ id: string; op_loads: { material: string } | null }>(
+      client.from("op_receipts").select("id,op_loads(material)").eq("project_id", projectId)
+        .in("id", receiptIds.slice(offset, offset + batchSize)),
+    );
+    for (const row of data ?? []) {
+      const material = row.op_loads?.material.trim();
+      if (material) materials.set(row.id, material);
+    }
+  }
+  return materials;
+}
+
 export function invoicePayments(client: Client, projectId: string, invoiceId: string) {
   return allRows<InvoicePayment>((from, to) => client.from("op_invoice_payments")
     .select("id, paid_on, amount_pence::text, payment_reference, recorded_at")
@@ -110,7 +141,7 @@ export function totalFinance(costs: FinanceCosts[], hire: HireEstimate[] = []): 
 
 export type InvoiceSourceReceipt = {
   id: string; receipt_reference: string; order_reference: string; supplier_id: string; supplier: string;
-  quantity: string; unit: string; unit_rate_pence: string; activity_type: string;
+  quantity: string; unit: string; unit_rate_pence: string; activity_type: string; material?: string;
 };
 export type InvoiceSourceAsset = { id: string; reference: string; equipment_name: string };
 export type InvoiceSourceRepair = { id: string; asset_id: string; description: string };

@@ -50,13 +50,14 @@ function PlantMovements({ visits, showDetails }: {
   const equipment = visits.filter(visit => isEquipmentActivity(visit.activity));
   const equipmentId = (visit: ReviewGateVisit) => visit.departureAssetId || visit.assetId || "—";
   const columns: Column<ReviewGateVisit>[] = [
-    { key: "equipment", label: "Equipment identifier", minWidth: 142, wrap: "nowrap", sortValue: equipmentId,
-      render: visit => equipmentId(visit) },
-    { key: "purpose", label: "Movement", minWidth: 162, wrap: "words" },
-    { key: "reference", label: "Gate visit", minWidth: 108, wrap: "nowrap", sortValue: visit => visit.reference,
-      render: visit => <Button variant="ghost" onClick={() => showDetails(visit.id)}>{visit.reference}</Button> },
+    { key: "purpose", label: "Movement", minWidth: 162, wrap: "words", sortValue: visit => visit.purpose,
+      render: visit => <Button variant="ghost" aria-label={visit.purpose + " for " + visit.plate}
+        onClick={() => showDetails(visit.id)}>{visit.purpose}</Button> },
     { key: "plate", label: "Vehicle registration", minWidth: 134, wrap: "nowrap" },
     { key: "supplier", label: "Supplier / operator", minWidth: 182, wrap: "words" },
+    { key: "equipment", label: "Equipment identifier", minWidth: 142, wrap: "nowrap", sortValue: equipmentId,
+      render: visit => equipmentId(visit) },
+    { key: "reference", label: "Visit reference", minWidth: 108, wrap: "nowrap" },
     { key: "arrivedAt", label: "Vehicle arrival", minWidth: 178, wrap: "nowrap", sortValue: visit => visit.arrivedAt,
       render: visit => recordedAt(visit.arrivedAt) },
     { key: "departedAt", label: "Vehicle departure", minWidth: 178, wrap: "nowrap", sortValue: visit => visit.departedAt ?? "",
@@ -93,10 +94,10 @@ function GateHistory({
         {row.plate}
       </button>,
     },
-    { key: "reference", label: "Visit", minWidth: 112, wrap: "nowrap" },
+    { key: "purpose", label: "Activity", minWidth: 162, wrap: "words" },
+    { key: "supplier", label: "Supplier / operator", minWidth: 170, wrap: "words" },
     { key: "date", label: "Date", minWidth: 118, wrap: "nowrap", sortValue: row => row.arrivedAt,
       render: row => calendarDate.format(new Date(row.arrivedAt)) },
-    { key: "purpose", label: "Activity", minWidth: 162, wrap: "words" },
     {
       key: "status", label: "Vehicle status", minWidth: 118, wrap: "nowrap",
       sortValue: row => row.departedAt ? "Departed" : "On site",
@@ -120,6 +121,7 @@ function GateHistory({
       sortValue: row => photoSummary(row),
       render: evidenceBadge,
     },
+    { key: "reference", label: "Visit reference", minWidth: 112, wrap: "nowrap" },
     {
       key: "action", label: "Action", minWidth: 170, wrap: "nowrap",
       render: row => row.departedAt
@@ -132,7 +134,7 @@ function GateHistory({
     <Card title="Gate visit history" className={styles.history}
       action={<a className="button button-secondary" href="#manual-entry">Log arrival</a>}>
       <DataTable label="Gate visit history" columns={columns} rows={[...visits]} rowKey={row => row.id}
-        placeholder="Search vehicles, activities or visits" empty="No matching gate visits" />
+        placeholder="Search registration, activity, supplier or reference" empty="No matching gate visits" />
     </Card>
     {departing && <Card title="Review vehicle departure">
       <ReviewGateDepartureForm key={departing.id} visit={departing} actor={actor} onCancel={() => setDepartingId(undefined)}
@@ -144,7 +146,7 @@ function GateHistory({
             : `Departure recorded for ${visit.plate}.` });
         }} />
     </Card>}
-    {selected && <Card title={`Visit ${selected.reference}`} action={<Button variant="ghost" onClick={() => showDetails()}>Close record</Button>}>
+    {selected && <Card title={selected.plate + " · " + selected.purpose} action={<Button variant="ghost" onClick={() => showDetails()}>Close record</Button>}>
       <div className="stack">
         <ReviewFactTable label="Gate visit details" rows={[
           { label: "Vehicle registration", value: selected.plate },
@@ -157,12 +159,13 @@ function GateHistory({
           { label: "Departure", value: selected.departedAt ? recordedAt(selected.departedAt) : undefined },
           { label: "Departure recorded by", value: selected.departureActor },
           { label: "Turnaround", value: visitDuration(selected) },
+          { label: "Visit reference", value: selected.reference },
           { label: "Arrival notes", value: selected.note },
           { label: "Departure notes", value: selected.departureNote },
         ]} />
         <h3>Routing and equipment</h3>
         <ReviewFactTable label="Visit routing and equipment" rows={[
-          { label: "Expected reference", value: selected.expectedReference },
+          { label: "Order reference", value: selected.expectedReference },
           { label: "Activity source", value: selected.allocation ? "Approved allocation" : selected.expectedReference ? "Expected vehicle" : "Unallocated operational vehicle" },
           ...(selected.allocation ? [
             { label: "Allocation record", value: selected.allocation.reference },
@@ -285,11 +288,11 @@ export function ManualGateReview({
           <div className={styles.formGrid}>
             <Field label="Vehicle registration"><input name="plate" maxLength={16} required autoComplete="off" autoCapitalize="characters" spellCheck={false} className={styles.plate} /></Field>
             <div className="field">
-              <label htmlFor="review-gate-group">Expected activity group</label>
+              <label htmlFor="review-gate-group">Expected delivery or activity</label>
               <select id="review-gate-group" value={selection.groupId} onChange={event => setChoice({ source, groupId: event.currentTarget.value, locationId: "" })}>
                 <option value="">Unallocated operational vehicle</option>
                 {allocationGroups.map(item => <option key={item.id} value={item.id}>
-                  {item.reference} · {item.material} · {allocationDates.find(date => date.value === item.date)?.label ?? item.date}
+                  {item.material} · {item.supplier} · {allocationDates.find(date => date.value === item.date)?.label ?? item.date} ({item.reference})
                 </option>)}
               </select>
             </div>

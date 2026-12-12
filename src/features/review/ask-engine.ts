@@ -17,6 +17,7 @@ export type AskReply = {
   text: string;
   tables?: AskTable[];
   sources?: string[];
+  sourceLabels?: Record<string, string>;
   sourceLinks?: { label: string; href: string }[];
   choices?: AskChoice[];
   action?: "chooseArrival" | "chooseDeparture" | "bulk";
@@ -50,7 +51,7 @@ export const secondProject = "Capstone Vistry";
 export const askSuggestions: Record<AskRole, string[]> = {
   gate: [
     "What is expected at the gate today?", "When is the next MOT Type 1 load?",
-    "Which vehicles are on site?", "Where should I direct PO-1042?",
+    "Which vehicles are on site?", "Where should I direct the 6F5 crushed aggregate delivery?",
     "Record an arrival", "Record a departure", "Which equipment is waiting for collection?",
     "How many visitors are on site?", "Register a visitor", "Check out a visitor",
     "Show Gate history", "Are any gate records incomplete?",
@@ -228,9 +229,10 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
       (!reference || row.id === reference || row.order === reference)
       && (!material || row.material.toLowerCase().includes(material))
       && (!supplier || row.supplier.toLowerCase().includes(supplier)));
+    const sourceLabels = Object.fromEntries(match.flatMap(row => [[row.id, row.material + " · " + row.supplier], [row.order, row.material + " · " + row.supplier]]));
     if (intent === "arrival") {
       if (match.length === 1 && (reference || material || supplier)) return {
-        text: "Review the arrival details and attach evidence.", draft: { mode: "arrival", reference: match[0].id, plate, material: cargo }, sources: [match[0].id, match[0].order],
+        text: "Review the arrival details and attach evidence.", draft: { mode: "arrival", reference: match[0].id, plate, material: cargo }, sources: [match[0].id, match[0].order], sourceLabels,
       };
       if (match.length === 0) return {
         text: "No approved load matches. Confirm the material and registration, then attach a vehicle photo for an unexpected arrival.",
@@ -240,13 +242,13 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
         ? "What is the vehicle registration and material? Choose the published load or log an unexpected vehicle. Attach a photo before confirming."
         : "Confirm the matching load and vehicle registration. Attach a photo before confirming the arrival.",
         action: "chooseArrival", plate, material: cargo,
-        choices: match.map(row => ({ id: row.id, label: row.id + " · " + row.order, detail: row.material + " · " + row.time + " · " + row.location })) };
+        choices: match.map(row => ({ id: row.id, label: row.material + " · " + row.location, detail: row.supplier + " · " + row.order })) };
     }
     if (match.length === 0) return { text: "No approved load matches that request in this project’s review records." };
     if (intent === "directions") return {
       text: reference ? "These are the approved directions for matching loads." : "Choose the correct load before directing the vehicle.",
-      tables: [datum("Approved routing", ["Load", "Order", "Unloading location", "Instructions for traffic marshal"],
-        match.map(row => [row.id, row.order, row.location, row.directions]))], sources: match.map(row => row.id),
+      tables: [datum("Approved routing", ["Material", "Unloading location", "Instructions for traffic marshal", "Order"],
+        match.map(row => [row.material, row.location, row.directions, row.order]))], sources: match.map(row => row.id), sourceLabels,
     };
     const next = /\bnext\b/.test(value);
     const timed = match.filter(row => /^\d{2}:\d{2}$/.test(row.time)).sort((a, b) => a.time.localeCompare(b.time));
@@ -255,9 +257,8 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
       text: next ? timed.length === match.length ? "The next matching scheduled load is shown below."
         : "The matching loads are shown below. A scheduled time is missing, so the next load cannot be confirmed."
         : "Approved loads expected on " + reviewDay + ".",
-      tables: [datum("Expected loads", ["Expected date", "Load", "Order", "Material", "Supplier", "Unloading location"],
-        rows
-          .map(row => [reviewDay, row.id, row.order, row.material, row.supplier, row.location]))], sources: match.map(row => row.id),
+      tables: [datum("Expected loads", ["Material", "Supplier", "Unloading location", "Expected date", "Order"],
+        rows.map(row => [row.material, row.supplier, row.location, reviewDay, row.order]))], sources: rows.map(row => row.id), sourceLabels,
     };
   }
   if (intent === "unexpected") {
@@ -276,16 +277,18 @@ function gateAnswer(intent: AskIntent, value: string, read: AskReader, sessionVi
     if (intent === "departure") {
       const matching = open.filter(visit => reference ? visit.id === reference : plate ? matchPlate(visit.plate, plate) : true);
       if (matching.length === 1) return { text: "Review the departure details before saving the review record.",
-        draft: { mode: "departure", reference: matching[0].id, plate: matching[0].plate }, sources: [matching[0].id] };
+        draft: { mode: "departure", reference: matching[0].id, plate: matching[0].plate }, sources: [matching[0].id], sourceLabels: { [matching[0].id]: matching[0].purpose + " · " + matching[0].plate } };
       return matching.length ? { text: "Which vehicle is leaving?", action: "chooseDeparture",
-        choices: matching.map(visit => ({ id: visit.id, label: visit.reference + " · " + visit.plate, detail: visit.purpose })) }
+        choices: matching.map(visit => ({ id: visit.id, label: visit.plate, detail: visit.purpose + " · " + visit.reference })) }
         : { text: "There is no matching open vehicle visit in this project’s review records." };
     }
     if (intent === "gate-history") return answerGateHistory(value, [...visits.values()]);
     if (intent === "gate-exceptions") return answerGateExceptions([...visits.values()]);
     return { text: open.length === 1 ? "1 vehicle is currently on site." : open.length + " vehicles are currently on site.",
-      tables: open.length ? [datum("Vehicles on site", ["Visit", "Registration", "Purpose", "Arrival"],
-        open.map(visit => [visit.reference, visit.plate, visit.purpose, visit.arrival]))] : undefined, sources: open.map(visit => visit.reference) };
+      tables: open.length ? [datum("Vehicles on site", ["Registration", "Purpose", "Arrival", "Visit reference"],
+        open.map(visit => [visit.plate, visit.purpose, visit.arrival, visit.reference]))] : undefined,
+      sources: open.map(visit => visit.reference),
+      sourceLabels: Object.fromEntries(open.map(visit => [visit.reference, visit.purpose + " · " + visit.plate])) };
   }
   return null;
 }
@@ -362,10 +365,11 @@ export function answerAsk(
     return {
       text: counts ? pending + (pending === 1 ? " activity still needs a location assignment." : " activities still need a location assignment.")
         : "Scheduled work and destination assignments for " + reviewDay + ".",
-      tables: [datum("Site programme", ["Order", "Activity", "Scheduled", "Assigned location"],
-        programme.map(row => [row.order, row.activity, row.quantity, row.location])),
+      tables: [datum("Site programme", ["Activity", "Scheduled", "Assigned location", "Order"],
+        programme.map(row => [row.activity, row.quantity, row.location, row.order])),
         ...(role === "procurement" && read.work?.schedules.length ? [datum("Confirmed delivery schedules", ["Schedule", "Order", "Expected date", "Quantity"], read.work.schedules)] : [])],
       sources: [...programme.map(row => row.order), ...(role === "procurement" ? read.work?.schedules.map(row => row[0]) ?? [] : [])],
+      sourceLabels: Object.fromEntries(programme.map(row => [row.order, row.activity])),
     };
   }
   if (intent === "site-damage") {

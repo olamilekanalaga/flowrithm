@@ -48,6 +48,10 @@ async function check() {
     answer = await send("Which leads require follow-up?", "leads need follow-up");
     await expect(answer.getByRole("table", { name: "Leads requiring follow-up" })).not.toContainText("Demo scheduled");
 
+    answer = await send("What company is CO-201?", "That reference identifies the company account for Alderbank Civils Ltd.");
+    await expect(answer.getByRole("table", { name: "Company registrations" })).toContainText("Alderbank Civils Ltd");
+    await expect(answer.getByRole("table", { name: "Company registrations" })).not.toContainText("CO-201");
+
     await send("Prepare approval for a verified company registration", "Which verified company registration should I prepare?");
     const approval = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Approve company registration", exact: true }) });
     await expect(approval.getByRole("combobox", { name: "Company registration", exact: true })).toHaveValue("");
@@ -66,7 +70,10 @@ async function check() {
     await expect(confirm).toBeDisabled();
     await approval.getByRole("checkbox", { name: "I confirm this simulated action." }).check();
     await confirm.click();
-    await expect(log.locator("article").last()).toContainText("Registration approved");
+    const approvalReceipt = log.locator("article").last();
+    await expect(approvalReceipt).toContainText("Registration approved");
+    await expect(approvalReceipt.getByRole("table", { name: "Confirmed action" })).toContainText("Thornwell Groundworks Ltd");
+    await expect(approvalReceipt.getByRole("table", { name: "Confirmed action" })).not.toContainText("CO-203");
     await expect(approval).toHaveCount(0);
     await send("Approve Thornwell Groundworks Ltd company registration", "is already approved");
     await expect(approval).toHaveCount(0);
@@ -76,7 +83,11 @@ async function check() {
     await expect(answer.getByRole("table")).toHaveCount(1);
     await expect(answer.getByRole("table", { name: "Report records" }).getByRole("link", { name: "Subscriptions", exact: true })).toBeVisible();
     answer = await send("Show failed subscription payments", "matching SaaS subscription record");
-    await expect(answer.getByRole("table", { name: "SaaS subscription records" })).toContainText("SUB-304");
+    const subscriptions = answer.getByRole("table", { name: "SaaS subscription records" });
+    await expect(subscriptions).toContainText("Foundry Access Road");
+    await expect(subscriptions).toContainText("Wrenfield Groundworks Ltd");
+    await expect(subscriptions).toContainText("Payment failed");
+    await expect(subscriptions).not.toContainText("SUB-304");
     await expect(answer.getByRole("link", { name: "Subscriptions", exact: true })).toHaveAttribute("href", "/review?role=owner&view=subscriptions");
     answer = await send("Open Revenue", "Revenue is available in the private owner workspace");
     await answer.getByRole("link", { name: "Revenue", exact: true }).click();

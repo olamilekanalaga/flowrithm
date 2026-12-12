@@ -22,7 +22,7 @@ const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GB
 const reviewDateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
 const reviewOrders = (groups: typeof allocationGroups) => groups.map(group => [
-  group.reference, group.material, `${group.quantity} ${group.unit}`, group.supplier, reviewDateFormat.format(new Date(group.date)),
+  group.material, group.supplier, `${group.quantity} ${group.unit}`, reviewDateFormat.format(new Date(group.date)), group.reference,
 ]);
 
 function reconciliationRecords() {
@@ -59,7 +59,7 @@ function ExampleReconciliation() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <div id="three-way-match"><Card title="December reconciliation">
+  return <div id="three-way-match"><Card title={`${record.orderedQuantity} order reconciliation`}>
     <ReviewTable label="Three-way match" headings={headings} rows={sources} />
     <ReviewFactTable label="Reconciliation checks" rows={[
       { label: "Invoice variance", value: <Badge tone="negative">{pounds.format(currencyValue(record.variance))} to investigate</Badge> },
@@ -145,7 +145,7 @@ function ProjectOverview({ role }: { role: OperationalRole }) {
       { label: "Invoiced", value: pounds.format(invoiced) },
       { label: "Variance to review", value: pounds.format(variance), tone: variance !== 0 ? "warning" : "neutral" },
     ]} />
-    <RecordsBarChart title="Order to invoice value" subtitle={record.order + " · Excl. VAT"}
+    <RecordsBarChart title="Order to invoice value" subtitle={record.orderedQuantity + " ordered · Excl. VAT"}
       formatValue={pounds.format} data={[
         { label: "Ordered", value: ordered },
         { label: "Accepted", value: accepted },
@@ -161,13 +161,13 @@ export function ReviewRecords({ role, overview }: { role: OperationalRole; overv
     {overview && <ProjectOverview role={role} />}
     {role === "finance" ? <ExampleReconciliation /> : (
       <Card title={role === "procurement" ? "Scheduled orders" : "Expected activity groups"}>
-        <ReviewTable label="Expected activity groups" headings={["Order", "Activity", "Quantity", "Supplier", "Expected date"]}
+        <ReviewTable label="Expected activity groups" headings={["Ordered item", "Supplier", "Quantity", "Expected date", "Order reference"]}
           rows={reviewOrders(role === "procurement" ? allocationGroups : todaysGroups)} />
       </Card>
     )}
     {role === "procurement" && <div id="accepted-order-records"><Card title="Matched order and receipts">
-      <ReviewTable label="Matched order and receipts" headings={["Purchase order", "Receipt", "Ordered quantity", "Accepted quantity"]}
-        rows={readAskDemo.finance().map(row => [row[0], row[1], row[3], row[4]])} />
+      <ReviewTable label="Matched order and receipts" headings={["Ordered quantity", "Accepted quantity", "Receipt reference", "Order reference"]}
+        rows={readAskDemo.finance().map(row => [row[3], row[4], row[1], row[0]])} />
     </Card></div>}
     {!overview && (role === "finance" || role === "procurement") && <ReviewConfirmedWork role={role} />}
     {overview && role === "gate" && <ManualVisitorReview actor={reviewRoles.gate.actor} />}

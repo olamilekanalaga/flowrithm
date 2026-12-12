@@ -79,10 +79,10 @@ function ReportMetrics({ metrics, role }: { metrics: Metric[]; role: ReviewRole 
 }
 
 function EvidenceTable({ rows, title }: { rows: Evidence[]; title: string }) {
-  return <ReviewMatrix label={title} columns={["Reference", "Record", "Date"]} rows={rows.map(record => [
-    <Link key="reference" href={record.href} aria-label={"Open " + record.reference}>{record.reference}</Link>,
-    <div key="record">{record.label}{record.projectName && <p className={styles.caption}>{record.projectName}</p>}</div>,
+  return <ReviewMatrix label={title} columns={["Record", "Date", "Reference"]} rows={rows.map(record => [
+    <div key="record"><Link href={record.href}>{record.label}</Link>{record.projectName && <p className={styles.caption}>{record.projectName}</p>}</div>,
     record.date ? <time key="date" dateTime={record.date}>{dateLabel(record.date)}</time> : "—",
+    record.reference,
   ])} />;
 }
 

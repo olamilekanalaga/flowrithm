@@ -24,6 +24,7 @@ const dateAndTime = (value: string) => dateTime.format(new Date(value));
 const amount = (quantity: number, unit?: string) => formatter.format(quantity) + (unit ? " " + unit : "");
 const arrival = (load: Load) => formatDate(load.scheduled_date);
 const can = (rows: OperationalRecords, action: Operation) => rows.permissions.actions.includes(action);
+const displayLine = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 const success: Partial<Record<Operation, string>> = {
   create_supplier: "Supplier saved",
@@ -114,8 +115,14 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
   const lineFulfilment = orderLineFulfilment(rows.items, rows.loads, rows.receipts);
   const itemsToSchedule = rows.items.filter(item => (lineFulfilment.get(item.id)?.toSchedule ?? 0) > 0);
   const supplierName = new Map(rows.suppliers.map(supplier => [supplier.id, supplier.name]));
-  const orderRef = new Map(rows.orders.map(order => [order.id, order.reference]));
+  const orderById = new Map(rows.orders.map(order => [order.id, order]));
   const unscheduled = rows.orders.filter(order => !loadsByOrder.has(order.id));
+  const orderTitle = (order: OperationalRecords["orders"][number]) => {
+    const names = [...new Set(rowsByOrder.get(order.id)?.map(item => item.material) ?? [])];
+    const activity = orderActivityLabels[order.activity_type];
+    const orderedItem = names.slice(0, 2).join(", ") + (names.length > 2 ? ` + ${names.length - 2} more` : "");
+    return displayLine(orderedItem, supplierName.get(order.supplier_id), activity);
+  };
 
   return <>
     <PageTitle title="Purchase orders" action={<a className="button button-secondary" href={operationsPath(projectId, "orders") + "/export"}>Export orders</a>} />
@@ -132,11 +139,12 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
           const loads = loadsByOrder.get(order.id) ?? [];
           const items = rowsByOrder.get(order.id) ?? [];
           return <details key={order.id}>
-            <summary>{order.reference} · {orderActivityLabels[order.activity_type]} · {supplierName.get(order.supplier_id) ?? "Supplier"}</summary>
+            <summary>{orderTitle(order)}</summary>
             <div className="stack pt-3">
+              <DetailList label="Purchase order details" items={[{ label: "Order reference", value: order.reference }]} />
               {items.map(item => {
                 const progress = lineFulfilment.get(item.id);
-                return <DetailList key={item.id} label={order.reference + " item"} items={[
+                return <DetailList key={item.id} label={item.material} items={[
                   { label: "Description", value: item.material },
                   { label: "Specification or scope", value: item.specification || "—" },
                   { label: "Ordered", value: amount(item.quantity, item.unit) },
@@ -150,7 +158,7 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
               {loads.length ? <div className="stack">
                 <h3>Schedules</h3>
                 {loads.map(load => <DetailList key={load.id} label={"Schedule " + load.reference} items={[
-                  { label: "Schedule reference", value: load.reference },
+                  { label: "Ordered item", value: load.material },
                   { label: "Expected arrival", value: arrival(load) },
                   { label: "Quantity", value: amount(load.quantity, load.unit) },
                   { label: "Expected driver", value: load.driver_name },
@@ -159,6 +167,7 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
                     ? <Badge tone="positive">Published</Badge>
                     : <Badge tone="warning">Awaiting Site Management</Badge> },
                   ...(load.approved_at ? [{ label: "Unloading or work location", value: load.unloading_location }] : []),
+                  { label: "Schedule reference", value: load.reference },
                 ]} />)}
               </div> : <p className="subtle">No schedules on this order.</p>}
             </div>
@@ -178,17 +187,18 @@ export async function SaasProcurement({ projectId, query }: PageProps) {
 
     {can(rows, "add_order_item") && unscheduled.length > 0 && <Card title="Add an order item">
       <WorkForm {...scope} operation="add_order_item" submit="Save order item">
-        <Pick name="order_id" label="Purchase order" items={unscheduled.map(order => ({ id: order.id, label: order.reference }))} />
+        <Pick name="order_id" label="Purchase order" items={unscheduled.map(order => ({ id: order.id, label: displayLine(orderTitle(order), order.reference) }))} />
         <OrderLineFields />
       </WorkForm>
     </Card>}
 
     {can(rows, "schedule_load") && itemsToSchedule.length > 0 && <Card title="Schedule an ordered activity">
       <WorkForm {...scope} operation="schedule_load" submit="Send schedule to Site Management">
-        <Pick name="item_id" label="Order item" items={itemsToSchedule.map(item => ({
-          id: item.id, label: (orderRef.get(item.order_id) ?? "Order") + " · " + item.material
-            + " · " + amount(lineFulfilment.get(item.id)?.toSchedule ?? 0, item.unit) + " available",
-        }))} />
+        <Pick name="item_id" label="Order item" items={itemsToSchedule.map(item => {
+          const order = orderById.get(item.order_id);
+          return { id: item.id, label: displayLine(item.material, order && supplierName.get(order.supplier_id),
+            amount(lineFulfilment.get(item.id)?.toSchedule ?? 0, item.unit) + " available", order?.reference) };
+        })} />
         <Text name="reference" label="Schedule reference" max={70} />
         <Quantity name="quantity" label="Scheduled quantity" positive />
         <Text name="scheduled_date" label="Expected date" type="date" />
@@ -270,18 +280,19 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
     <Card title="Routing approvals">
       {!pendingRouting.length ? <EmptyState title="No schedules awaiting routing" /> : <div className="stack">
         {pendingRouting.map(load => <details key={load.id} id={"routing-" + load.id}>
-          <summary>{load.reference} · {load.material} · {arrival(load)}
+          <summary>{displayLine(load.material, load.supplier_name, arrival(load))}
             {load.scheduled_date <= today && <> · <Badge tone="warning">{load.scheduled_date === today ? "Due today" : "Past expected date"}</Badge></>}
           </summary>
           <div className="stack pt-3">
             <DetailList label={"Schedule " + load.reference} items={[
-              { label: "Purchase order", value: load.order_reference },
               { label: "Activity", value: orderActivityLabels[load.activity_type] },
               { label: "Supplier", value: load.supplier_name },
               { label: "Scheduled quantity", value: amount(load.quantity, load.unit) },
               { label: "Expected driver", value: load.driver_name },
               { label: "Expected vehicle", value: load.vehicle_registration },
               { label: "Scheduled by", value: author(load.created_by) },
+              { label: "Order reference", value: load.order_reference },
+              { label: "Schedule reference", value: load.reference },
             ]} />
             {routingEditor(load, "approve_load")}
           </div>
@@ -292,7 +303,7 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
     <Card title="Published routing">
       {!rows.loads.some(load => load.approved_at) ? <EmptyState title="No routing published" /> : <div className="stack">
         {rows.loads.flatMap(load => load.approved_at ? [<details key={load.id}>
-          <summary>{load.reference} · {load.unloading_location}</summary>
+          <summary>{displayLine(load.material, load.supplier_name, load.unloading_location)}</summary>
           <div className="stack pt-3">
             <DetailList label={"Published routing for " + load.reference} items={[
               { label: "Entry gate", value: load.gate },
@@ -300,6 +311,8 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
               { label: "Site contact", value: load.site_contact || "—" },
               { label: "Published by", value: author(load.approved_by) },
               { label: "Published at", value: dateAndTime(load.approved_at) },
+              { label: "Order reference", value: load.order_reference },
+              { label: "Schedule reference", value: load.reference },
             ]} />
             {rows.routeVersions.filter(version => version.load_id === load.id && version.version !== approvedRouting.get(load.id)?.version).map(version => <details key={version.id}>
               <summary>Version {version.version} · {dateAndTime(version.published_at)}</summary>
@@ -323,14 +336,15 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
     <Card title="Receipt approvals">
       {!pendingReceipt.length ? <EmptyState title="No arrivals awaiting receipt" /> : <div className="stack">
         {pendingReceipt.map(({ visit, load }) => <details key={load.id}>
-          <summary>{load.reference} · {load.material} · {visit.vehicle_plate}</summary>
+          <summary>{displayLine(load.material, load.supplier_name, visit.vehicle_plate)}</summary>
           <div className="stack pt-3">
             <DetailList label={"Arrival for " + load.reference} items={[
-              { label: "Purchase order", value: load.order_reference },
-              { label: "Gate visit", value: visit.reference },
               { label: "Scheduled quantity", value: amount(load.quantity, load.unit) },
               { label: "Arrival recorded", value: dateAndTime(visit.arrived_at) },
               { label: "Location", value: load.unloading_location },
+              { label: "Gate visit", value: visit.reference },
+              { label: "Order reference", value: load.order_reference },
+              { label: "Schedule reference", value: load.reference },
             ]} />
             {can(rows, "record_receipt") && <WorkForm {...scope} operation="record_receipt" submit="Approve receipt">
               <input type="hidden" name="visit_id" value={visit.id} />
@@ -353,10 +367,8 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
         {rows.receipts.map(receipt => {
           const load = loadById.get(receipt.load_id);
           return <details key={receipt.id}>
-            <summary>{receipt.reference} · {load?.order_reference} · {amount(receipt.accepted_quantity, load?.unit)} accepted</summary>
+            <summary>{displayLine(load?.material || "Approved receipt", load?.supplier_name, amount(receipt.accepted_quantity, load?.unit) + " accepted")}</summary>
             <DetailList label={"Approved receipt " + receipt.reference} items={[
-              { label: "Schedule", value: load?.reference },
-              { label: "Gate visit", value: visitById.get(receipt.visit_id)?.reference },
               { label: "Delivered or completed", value: amount(receipt.delivered_quantity, load?.unit) },
               { label: "Accepted", value: amount(receipt.accepted_quantity, load?.unit) },
               { label: "Rejected", value: amount(receipt.rejected_quantity, load?.unit) },
@@ -366,6 +378,10 @@ export async function SaasSiteManagement({ projectId, query }: PageProps) {
               { label: "Evidence reference", value: receipt.evidence_reference || "—" },
               { label: "Approved by", value: author(receipt.approved_by) },
               { label: "Approved at", value: dateAndTime(receipt.approved_at) },
+              { label: "Gate visit", value: visitById.get(receipt.visit_id)?.reference },
+              { label: "Schedule reference", value: load?.reference },
+              { label: "Order reference", value: load?.order_reference },
+              { label: "Receipt reference", value: receipt.reference },
             ]} />
           </details>;
         })}

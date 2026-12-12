@@ -43,7 +43,7 @@ function AskGateDeparture({ draft, actor, onSaved, onCancel }: {
     <ReviewFactTable label="Departure selection" rows={[{ label: "Open vehicle visit", value:
       <select aria-label="Open vehicle visit" value={selected} onChange={event => setSelected(event.currentTarget.value)}>
         <option value="">Choose vehicle</option>
-        {visits.map(row => <option key={row.id} value={row.id}>{row.reference} · {row.plate} · {row.purpose}</option>)}
+        {visits.map(row => <option key={row.id} value={row.id}>{row.plate} · {row.purpose} ({row.reference})</option>)}
       </select>,
     }]} />
     {visit ? <ReviewGateDepartureForm key={visit.id} visit={visit} actor={actor} onCancel={onCancel}
@@ -123,13 +123,18 @@ function AskGateArrival({ draft, loads, photos, actor, onSaved, onCancel }: {
     <h3>{draft.mode === "unexpected" ? "Review unexpected arrival" : "Review expected arrival"}</h3>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <ReviewFactTable label="Arrival record" rows={[
-      ...(draft.mode === "arrival" ? [{ label: "Published load and destination", value:
-        <select aria-label="Published load and destination" value={selected} onChange={event => chooseLoad(event.target.value)} required>
-          <option value="">Choose a published load</option>
-          {loads.map(row => <option key={row.id} value={row.id}>{row.order} · {row.material} · {row.location}</option>)}
+      ...(draft.mode === "arrival" ? [{ label: "Expected delivery and destination", value:
+        <select aria-label="Expected delivery and destination" value={selected} onChange={event => chooseLoad(event.target.value)} required>
+          <option value="">Choose a delivery or activity</option>
+          {loads.map(row => <option key={row.id} value={row.id}>{row.material} · {row.supplier} · {row.location} ({row.order})</option>)}
         </select>,
       }] : []),
-      ...(load ? [{ label: "Destination", value: load.location }, { label: "Instructions", value: load.directions }] : []),
+      ...(load ? [
+        { label: "Material or activity", value: load.material },
+        { label: "Destination", value: load.location },
+        { label: "Instructions for traffic marshal", value: load.directions },
+        { label: "Order reference", value: load.order },
+      ] : []),
       { label: "Vehicle registration", value: <input aria-label="Vehicle registration" value={plate} onChange={event => setPlate(event.target.value.toUpperCase())}
         autoCapitalize="characters" maxLength={16} required /> },
       { label: "Vehicle purpose", value: <select aria-label="Vehicle purpose" value={activity} disabled={Boolean(load)} onChange={event => setActivity(event.target.value as ReviewGateActivity)}>

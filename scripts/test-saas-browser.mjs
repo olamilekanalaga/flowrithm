@@ -336,7 +336,9 @@ try {
   await invoice.locator('input[name="unit_price"]').fill("25.00");
   await submit(employee, invoice, "Record invoice", "record_invoice");
   await employee.goto(base + projectPath + "/reconciliation");
-  await expect(panel(employee, "INV-1042")).toContainText("£50.00");
+  const matchingInvoice = panel(employee, "MOT Type 1");
+  await expect(matchingInvoice).toContainText("INV-1042");
+  await expect(matchingInvoice).toContainText("£50.00");
   if (capture) await employee.screenshot({ path: capture + "/mobile-reconciliation.png", fullPage: true });
   console.log("PASS date-only scheduling, routing by Space, live Gate refresh, arrival, photo upload, visitor attendance, partial receipt and £50 invoice discrepancy");
 

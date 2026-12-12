@@ -17,6 +17,7 @@ type Workspace = "site" | "gate";
 type Mode = "all" | "split";
 const allocationStatusTones = { Unallocated: "warning", Partial: "warning", Allocated: "positive" } as const;
 const destinationStatusTones = { Complete: "positive", "Next available": "positive", Alternative: "neutral", Queued: "neutral" } as const;
+const groupTitle = (group: AllocationGroup) => `${group.material} · ${group.supplier}`;
 
 function RecordTable({ name, columns, rows, rowHeading = 0 }: {
   name: string; columns: { title: string; className?: string }[]; rows: { id: string; anchor?: string; cells: ReactNode[] }[]; rowHeading?: number;
@@ -62,15 +63,16 @@ function DraftGroup({ group, draft, onChange, open }: {
   }
 
   return <details className={styles.details} open={open}>
-    <summary>{group.reference} · {group.material} · {formatAllocationQuantity(group.quantity, group.unit)}</summary>
+    <summary>{groupTitle(group)} · {formatAllocationQuantity(group.quantity, group.unit)}</summary>
     <div className={styles.detailsBody + " stack"}>
-      <div aria-live="polite"><ReviewFactTable label={group.reference + " draft summary"} rows={[
+      <div aria-live="polite"><ReviewFactTable label={group.material + " draft summary"} rows={[
         { label: "Drafted quantity", value: pretty(draftTotal) },
         { label: unassigned < 0 ? "Quantity over expected" : "Unallocated quantity", value: pretty(Math.abs(unassigned)) },
+        { label: "Order reference", value: group.reference },
       ]} /></div>
       {draft.map((row, index) => <fieldset key={index} className={styles.route}>
         <legend>Destination {index + 1}</legend>
-        <ReviewFactTable label={group.reference + " destination " + (index + 1)} rows={[
+        <ReviewFactTable label={group.material + " destination " + (index + 1)} rows={[
           { label: "Destination", value: <LocationSelect value={row.locationId} taken={taken} onChange={locationId => replace(index, { ...row, locationId })} /> },
           { label: "Quantity (" + group.unit + ")", value: <input aria-label={"Quantity (" + group.unit + ")"}
             inputMode={group.unit === "loads" ? "numeric" : "decimal"} maxLength={11} value={row.quantity}
@@ -87,7 +89,7 @@ function DraftGroup({ group, draft, onChange, open }: {
           </div> },
         ]} />
       </fieldset>)}
-      <ReviewFactTable label={group.reference + " destination actions"} rows={[
+      <ReviewFactTable label={group.material + " destination actions"} rows={[
         ...(available ? [{ label: "Destination", value: <Button variant="secondary" onClick={() => onChange([
           ...draft, { locationId: available.id, quantity: "", gate: "Gate 1", instructions: "" },
         ])}>Add destination</Button> }] : []),
@@ -110,14 +112,15 @@ function AllocationHistory({ state, groups }: { state: AllocationReviewState; gr
       {versions.map(plan => {
         const group = groups.find(item => item.id === plan.groupId)!;
         return <details className={styles.details} key={plan.groupId + "-" + plan.version}>
-          <summary>{group.reference} · Version {plan.version} · {state.published[plan.groupId]?.version === plan.version ? "Current" : "Superseded"}</summary>
+          <summary>{groupTitle(group)} · Version {plan.version} · {state.published[plan.groupId]?.version === plan.version ? "Current" : "Superseded"}</summary>
           <div className={styles.detailsBody}>
-            <ReviewFactTable label={group.reference + " version " + plan.version + " summary"} rows={[
+            <ReviewFactTable label={group.material + " version " + plan.version + " summary"} rows={[
               { label: "Confirmed by", value: plan.confirmedBy },
               { label: "Published", value: historyTime.format(new Date(plan.confirmedAt)) },
               { label: "Distribution", value: plan.distribution === "flexible" ? "Flexible" : "Sequential" },
+              { label: "Order reference", value: group.reference },
             ]} />
-            <RecordTable name={group.reference + " version " + plan.version} columns={[
+            <RecordTable name={group.material + " version " + plan.version} columns={[
               { title: "Sequence" }, { title: "Destination", className: styles.wide }, { title: "Allocated", className: styles.quantity },
               { title: "Gate" }, { title: "Instructions", className: styles.notes },
             ]} rows={plan.routes.map((route, index) => ({
@@ -233,18 +236,19 @@ function SiteAllocation({ state, date, setDate }: {
         <Badge>{chosen.length} selected</Badge></div> },
       ]} />
       {visible.length === 0 ? <EmptyState title="No delivery groups for this filter" /> : <RecordTable name="Delivery groups" rowHeading={1} columns={[
-        { title: "Select" }, { title: "Order" }, { title: "Group", className: styles.wide }, { title: "Supplier", className: styles.wide },
+        { title: "Select" }, { title: "Ordered item", className: styles.wide }, { title: "Supplier", className: styles.wide },
         { title: "Expected", className: styles.quantity }, { title: "Allocated", className: styles.quantity },
-        { title: "Unallocated", className: styles.quantity }, { title: "Status" },
+        { title: "Unallocated", className: styles.quantity }, { title: "Status" }, { title: "Order reference", className: styles.reference },
       ]} rows={visible.map(group => {
         const totals = getAllocationTotals(state, group);
         const status = totals.allocated === 0 ? "Unallocated" : totals.unallocated > 0 ? "Partial" : "Allocated";
         return { id: group.id, anchor: group.reference, cells: [
-          <input key="select" type="checkbox" aria-label={"Select " + group.reference} checked={selected.includes(group.id)}
+          <input key="select" type="checkbox" aria-label={`Select ${group.material} from ${group.supplier} (${group.reference})`} checked={selected.includes(group.id)}
             onChange={event => updateSelection(event.target.checked ? [...selected, group.id] : selected.filter(id => id !== group.id))} />,
-          group.reference, group.material, group.supplier, formatAllocationQuantity(group.quantity, group.unit),
+          group.material, group.supplier, formatAllocationQuantity(group.quantity, group.unit),
           formatAllocationQuantity(totals.allocated, group.unit), formatAllocationQuantity(totals.unallocated, group.unit),
           <Badge key="status" tone={allocationStatusTones[status]}>{status}</Badge>,
+          group.reference,
         ] };
       })} />}
     </Card>
@@ -318,19 +322,19 @@ function GateAllocation({ state, date, setDate }: {
       const instructionsChanged = previous && (previous.routes.length !== plan.routes.length || plan.routes.some(
         route => !previous.routes.some(old => old.locationId === route.locationId && old.gate === route.gate && old.instructions === route.instructions)
       ));
-      return <div id={group.reference} key={group.id}><Card title={group.material + " · " + group.reference}>
+      return <div id={group.reference} key={group.id}><Card title={group.material} subtitle={group.supplier}>
         <div className="stack">
           {instructionsChanged && <Notice title="Approved instructions updated" />}
-          <ReviewFactTable label={group.reference + " allocation summary"} rows={[
-            { label: "Supplier", value: group.supplier },
+          <ReviewFactTable label={group.material + " allocation summary"} rows={[
             { label: "Published version", value: "Version " + plan.version + " · " + (plan.distribution === "flexible" ? "Flexible" : "Sequential") },
             { label: "Expected", value: formatAllocationQuantity(group.quantity, group.unit) },
             { label: "Allocated", value: formatAllocationQuantity(totals.allocated, group.unit) },
             { label: "Arrived", value: formatAllocationQuantity(totals.arrived, group.unit) },
             { label: "Remaining", value: formatAllocationQuantity(totals.remaining, group.unit) },
             { label: "Unallocated", value: formatAllocationQuantity(totals.unallocated, group.unit) },
+            { label: "Order reference", value: group.reference },
           ]} />
-          <RecordTable name={group.reference + " destination sequence"} rowHeading={1} columns={[
+          <RecordTable name={group.material + " destination sequence"} rowHeading={1} columns={[
             { title: "Sequence" }, { title: "Destination", className: styles.wide }, { title: "Arrival action" }, { title: "Gate" },
             { title: "Allocated", className: styles.quantity }, { title: "Arrived", className: styles.quantity },
             { title: "Remaining", className: styles.quantity }, { title: "Instructions for Traffic Marshal", className: styles.notes },
@@ -340,7 +344,7 @@ function GateAllocation({ state, date, setDate }: {
             return { id: route.locationId, cells: [
               route.sequence, route.locationName, route.available ? <Link key="arrival" className={"button " + (route === next ? "button-primary" : "button-secondary")}
                 href={`/review?role=gate&view=work&group=${group.id}&location=${route.locationId}#manual-entry`}
-                aria-label={`Record arrival for ${group.reference} at ${route.locationName}`}>Record arrival</Link> : "—",
+                aria-label={`Record arrival for ${group.material} at ${route.locationName}`}>Record arrival</Link> : "—",
               route.gate, formatAllocationQuantity(route.quantity, group.unit), formatAllocationQuantity(route.arrived, group.unit),
               formatAllocationQuantity(route.remaining, group.unit), route.instructions,
               <Badge key="status" tone={destinationStatusTones[status]}>{status}</Badge>,
@@ -351,17 +355,19 @@ function GateAllocation({ state, date, setDate }: {
     })}
     {arrivals.length > 0 && <Card title="Allocation arrivals">
       <RecordTable name="Allocation arrivals" columns={[
-        { title: "Arrival" }, { title: "Registration" }, { title: "Order" }, { title: "Destination", className: styles.wide },
-        { title: "Quantity", className: styles.quantity }, { title: "Evidence" }, { title: "Version" },
+        { title: "Ordered item", className: styles.wide }, { title: "Supplier", className: styles.wide }, { title: "Registration" },
+        { title: "Destination", className: styles.wide }, { title: "Quantity", className: styles.quantity },
+        { title: "Evidence" }, { title: "Version" }, { title: "Arrival reference", className: styles.reference },
+        { title: "Order reference", className: styles.reference },
       ]} rows={arrivals.map(arrival => {
         const group = groups.find(item => item.id === arrival.groupId)!;
         return { id: arrival.reference, cells: [
-          arrival.reference, arrival.registration, group.reference,
+          group.material, group.supplier, arrival.registration,
           allocationLocations.find(location => location.id === arrival.locationId)?.name,
           formatAllocationQuantity(arrival.milliQuantity / 1_000, group.unit),
           arrival.evidence === "photo" ? <Badge key="evidence" tone="positive">Photo confirmed</Badge>
             : <Badge key="evidence" tone="warning">Evidence exception</Badge>,
-          arrival.allocationVersion,
+          arrival.allocationVersion, arrival.reference, group.reference,
         ] };
       })} />
     </Card>}

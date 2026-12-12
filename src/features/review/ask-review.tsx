@@ -109,7 +109,8 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
     if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId, reportScope);
     const visit = gateContext ? text.match(/\bG-\d+\b/)?.[0] : undefined;
     const visitor = gateContext ? text.match(/\bVIS-[A-Z0-9-]+\b/)?.[0] : undefined;
-    const sourceLinks = visit ? [{ label: visit, href: reviewHref("gate", "work") + "#" + visit }]
+    const recordedVisit = visit ? getReviewGateVisits().find(row => row.reference === visit) : undefined;
+    const sourceLinks = visit ? [{ label: recordedVisit ? recordedVisit.purpose + " · " + recordedVisit.plate : "Vehicle visit", href: reviewHref("gate", "work") + "#" + visit }]
       : visitor ? [{ label: "Visitor register", href: reviewHref("gate", "overview") + "#visitor-report-sources" }] : undefined;
     session.append([{ id: crypto.randomUUID(), kind: "answer", text, ...(sourceLinks ? { reply: { text, sourceLinks } } : {}) }]);
   }
@@ -192,10 +193,10 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       {reply.range && <ReviewFactTable label="Reporting period" rows={[{ label: "Period", value: reply.range }]} />}
       {reply.tables?.map(table => <ResultTable key={table.title} value={table} downloadable={canExport} />)}
       {!!reply.sourceLinks?.length && <ReviewMatrix label="Report records" columns={["Source record"]} rows={
-        reply.sourceLinks.map(source => [<Link key={source.href} href={source.href}>{source.label}</Link>])
+        reply.sourceLinks.map(source => [<Link key={source.href + ":" + source.label} href={source.href}>{source.label}</Link>])
       } />}
-      {!!reply.sources?.length && <ReviewMatrix label="Source records" columns={["Reference"]} rows={
-        reply.sources.map(source => [<Link key={source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{source}</Link>])
+      {!!reply.sources?.length && <ReviewMatrix label="Source records" columns={["Record", "Reference"]} rows={
+        reply.sources.map(source => [<Link key={source} href={reviewHref(role, role === "gate" && /^(?:PO-|L-)/.test(source) ? "allocations" : "work")}>{reply.sourceLabels?.[source] ?? "Open source record"}</Link>, source])
       } />}
       {isCurrent && gateContext && reply.action && reply.action !== "bulk" && <>
         {Boolean(reply.choices?.length) && <ReviewMatrix label="Matching records" columns={["Record", "Details", "Action"]} rows={
@@ -218,10 +219,11 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       {isCurrent && access.available && workDraftRoles(role) && reply.workDraft &&
         <AskWorkDraft key={message.id} role={role} requestId={message.id} mode={reply.workDraft} prompt={messages.at(-2)?.text ?? ""}
           onStage={(table, record) => {
-            const text = workDraftDefinitions[record.mode].record + " " + record.id + " recorded in this review.";
+            const label = record.values.material || record.values.equipment || record.values.category || workDraftDefinitions[record.mode].record;
+            const text = label + " recorded in this review.";
             meterReviewConfirmation(role, message.id, message.interactionId, reportScope);
             session.append([{ id: crypto.randomUUID(), kind: "answer", text,
-              reply: { text, tables: [table], sources: [record.id], sourceLinks: [{ label: "Open recorded action", href: reviewHref(role, "work") + "#" + record.id }] } }]);
+              reply: { text, tables: [table], sourceLinks: [{ label, href: reviewHref(role, "work") + "#" + record.id }] } }]);
           }} onCancel={() => {
             const text = "Draft cancelled. You can start another action when ready.";
             session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);

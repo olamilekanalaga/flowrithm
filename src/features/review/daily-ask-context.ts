@@ -68,7 +68,7 @@ export function answerDailyReportQuestion(role: ReviewRole, link: DailyAskLink, 
     sourceLinks,
   };
   const links = (suggestion.evidence ?? []).filter(row => row.href.startsWith("/review?role=" + role + "&"))
-    .map(row => ({ label: row.reference, href: row.href }));
+    .map(row => ({ label: row.label, href: row.href }));
   const evidence = [...new Map(links.map(row => [row.href + ":" + row.label, row])).values()].slice(0, 6);
   return {
     text: suggestion.context.replace(/[.!?]$/, "") + ".",

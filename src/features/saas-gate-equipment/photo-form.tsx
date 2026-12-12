@@ -199,7 +199,7 @@ export function GatePhotoForm({
                 checked={photo.assetIds.includes(asset.id)} onChange={event => {
                   const checked = event.currentTarget.checked;
                   updatePhoto(photo.id, old => ({ assetIds: checked ? [...old.assetIds, asset.id] : old.assetIds.filter(id => id !== asset.id) }));
-                }} />{asset.reference} · {asset.equipment_name}</label>)}
+                }} />{asset.equipment_name} ({asset.reference})</label>)}
             </fieldset> : "—"] : []),
             <div key="actions" className="stack">
               <Button type="button" variant="secondary" onClick={() => { retakeId.current = photo.id; camera.current?.click(); }}>Retake</Button>

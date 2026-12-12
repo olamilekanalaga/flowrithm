@@ -8,15 +8,13 @@ import { departureMinutes, equipmentState, gateDateInputValue, gateDateTime, gat
 export function ExpectedLoads({ projectId, rows, canRecord }: { projectId: string; rows: GateLoad[]; canRecord: boolean }) {
   const sorted = [...rows].sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
   const columns: Column<GateLoad>[] = [
-    { key: "reference", label: "Load", minWidth: "6rem", wrap: "nowrap", sortValue: row => row.reference,
-      render: row => <a className="button button-ghost" href={gatePath(projectId, "gate", { load: row.id })}>{row.reference}</a> },
+    { key: "material", label: "Material or activity", minWidth: "13rem", wrap: "words", sortValue: row => row.material,
+      render: row => <a className="button button-ghost" href={gatePath(projectId, "gate", { load: row.id })}>{row.material}</a> },
+    { key: "supplier_name", label: "Supplier", minWidth: "13rem", wrap: "words" },
     { key: "schedule", label: "Expected date", minWidth: "9rem", wrap: "nowrap",
       sortValue: row => row.scheduled_date, render: row => gateDateTime(row.scheduled_date) },
     { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words", sortValue: row => gatePurposeLabel(scheduledPurpose(row.activity_type)),
       render: row => gatePurposeLabel(scheduledPurpose(row.activity_type)) },
-    { key: "order_reference", label: "Order", minWidth: "7rem", wrap: "nowrap" },
-    { key: "material", label: "Load detail", minWidth: "13rem", wrap: "words" },
-    { key: "supplier_name", label: "Supplier", minWidth: "13rem", wrap: "words" },
     { key: "quantity", label: "Planned quantity", minWidth: "8.5rem", wrap: "nowrap",
       sortValue: row => row.quantity, render: row => measuredQuantity(row.quantity, row.unit) },
     { key: "gate", label: "Gate", minWidth: "6rem" },
@@ -24,10 +22,12 @@ export function ExpectedLoads({ projectId, rows, canRecord }: { projectId: strin
       render: row => row.unloading_location || (row.approved_at ? "—" : "Bulk allocation") },
     { key: "marshal_instructions", label: "Instructions for Traffic Marshal", minWidth: "19rem", wrap: "words" },
     { key: "site_contact", label: "Site contact", minWidth: "10rem", wrap: "words" },
+    { key: "order_reference", label: "Order reference", minWidth: "8rem", wrap: "nowrap" },
+    { key: "reference", label: "Load reference", minWidth: "8rem", wrap: "nowrap" },
     { key: "action", label: "Action", render: row => <a className="button button-secondary"
       href={gatePath(projectId, "gate", canRecord ? { arrival: row.id } : { load: row.id })}>{canRecord ? "Record arrival" : "View load"}</a> },
   ];
-  return <DataTable label="Approved expected arrivals" placeholder="Search load, supplier or destination" rows={sorted} rowKey={row => row.id}
+  return <DataTable label="Approved expected arrivals" placeholder="Search material, supplier, destination or reference" rows={sorted} rowKey={row => row.id}
     columns={columns} empty="No approved loads are awaiting arrival." />;
 }
 
@@ -56,15 +56,17 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
     });
 
   const columns: Column<VisitRow>[] = [
-    { key: "reference", label: "Visit", minWidth: "6rem", wrap: "nowrap", sortValue: row => row.reference,
-      render: row => <a className="button button-ghost" href={gatePath(projectId, "gate", { record: row.id })}>{row.reference}</a> },
-    { key: "vehicle_plate", label: "Registration", minWidth: "7.5rem", wrap: "nowrap" },
-    { key: "direction", label: "Direction", minWidth: "7rem" },
+    { key: "vehicle_plate", label: "Vehicle registration", minWidth: "8rem", wrap: "nowrap", sortValue: row => row.vehicle_plate,
+      render: row => <a className="button button-ghost" href={gatePath(projectId, "gate", { record: row.id })}>{row.vehicle_plate}</a> },
     { key: "purpose", label: "Purpose", minWidth: "9rem", wrap: "words",
       sortValue: row => gatePurposeLabel(row.purpose), render: row => gatePurposeLabel(row.purpose) },
-    { key: "loadReference", label: "Order / load", minWidth: "12rem", wrap: "words", sortValue: row => row.batch[0]?.reference ?? "",
-      render: row => row.batch.length ? row.batch.map(load => load.order_reference + " · " + load.reference).join(", ") : "Unexpected" },
+    { key: "expectedActivity", label: "Expected material or activity", minWidth: "15rem", wrap: "words",
+      sortValue: row => row.batch.map(load => load.material).join(", "),
+      render: row => [...new Set(row.batch.map(load => load.material))].join(", ") || "—" },
     { key: "loaded_supplier", label: "Supplier or carrier", minWidth: "12rem", wrap: "words" },
+    { key: "arrivalType", label: "Arrival type", minWidth: "9rem", wrap: "nowrap",
+      sortValue: row => row.load_id ? "Scheduled" : "Unexpected", render: row => row.load_id ? "Scheduled" : "Unexpected" },
+    { key: "direction", label: "Direction", minWidth: "7rem" },
     { key: "driver_name", label: "Driver", minWidth: "9rem", wrap: "words" },
     { key: "expected", label: "Expected date", minWidth: "9rem", wrap: "words", sortValue: row => row.expected,
       render: row => row.expected ? row.expected.split(" ").map(gateDateTime).join(", ") : "—" },
@@ -85,6 +87,9 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
         {gateEvidenceLabel(row.departure_evidence_status)}</Badge> : "—" },
     { key: "destination", label: "Destination", minWidth: "13rem", wrap: "words" },
     { key: "notes", label: "Arrival notes", minWidth: "min(68vw, 22rem)", wrap: "words" },
+    { key: "reference", label: "Visit reference", minWidth: "8rem", wrap: "nowrap" },
+    { key: "loadReference", label: "Order and load references", minWidth: "12rem", wrap: "words", sortValue: row => row.batch[0]?.reference ?? "",
+      render: row => row.batch.length ? row.batch.map(load => load.order_reference + " · " + load.reference).join(", ") : "—" },
     { key: "action", label: "Action", render: row => <a className="button button-secondary" href={gatePath(projectId, "gate", { record: row.id })}>
       {row.departed_at ? "View visit" : "Open visit"}</a> },
   ];
@@ -97,22 +102,23 @@ export function VisitHistory({ projectId, visits, loads, links }: { projectId: s
       <Field label="Arrival date"><input type="date" value={date} onChange={event => setDate(event.currentTarget.value)} /></Field>
     </div>
     <DataTable label="Vehicle visit history" rows={rows} rowKey={row => row.id} columns={columns} empty="No matching vehicle visits."
-      placeholder="Search visit, registration, supplier or driver" />
+      placeholder="Search registration, activity, supplier or reference" />
   </div>;
 }
 
 export function EquipmentRegister({ projectId, assets }: { projectId: string; assets: EquipmentAsset[] }) {
   const columns: Column<EquipmentAsset>[] = [
-    { key: "reference", label: "Reference", minWidth: "7rem", wrap: "nowrap", sortValue: asset => asset.reference,
-      render: asset => <a className="button button-ghost" href={gatePath(projectId, "equipment", { record: asset.id })}>{asset.reference}</a> },
-    { key: "equipment_name", label: "Equipment", minWidth: "13rem", wrap: "words" },
+    { key: "equipment_name", label: "Equipment", minWidth: "13rem", wrap: "words", sortValue: asset => asset.equipment_name,
+      render: asset => <a className="button button-ghost" href={gatePath(projectId, "equipment", { record: asset.id })}>{asset.equipment_name}</a> },
+    { key: "supplier_name", label: "Supplier", minWidth: "12rem", wrap: "words" },
+    { key: "status", label: "Status", minWidth: "13.5rem", wrap: "nowrap", sortValue: equipmentState, render: asset => <Badge>{equipmentState(asset)}</Badge> },
+    { key: "reference", label: "Equipment reference", minWidth: "8rem", wrap: "nowrap" },
     { key: "serial_number", label: "Serial number", minWidth: "9rem", wrap: "nowrap" },
     { key: "fleet_number", label: "Fleet number", minWidth: "9rem", wrap: "nowrap" },
     { key: "hire_reference", label: "Hire reference", minWidth: "9rem", wrap: "nowrap" },
     { key: "delivery_note_reference", label: "Delivery note", minWidth: "9rem", wrap: "nowrap" },
     { key: "site_location", label: "Site location", minWidth: "12rem", wrap: "words" },
-    { key: "order_reference", label: "Order", minWidth: "7rem", wrap: "nowrap" },
-    { key: "supplier_name", label: "Supplier", minWidth: "12rem", wrap: "words" },
+    { key: "order_reference", label: "Order reference", minWidth: "8rem", wrap: "nowrap" },
     { key: "hired", label: "Ownership", minWidth: "7rem", sortValue: asset => asset.hired ? 1 : 0, render: asset => asset.hired ? "Hired" : "Owned" },
     { key: "delivered_at", label: "Delivered", minWidth: "10rem", wrap: "nowrap", sortValue: asset => asset.delivered_at ?? "",
       render: asset => gateDateTime(asset.delivered_at) },
@@ -125,7 +131,6 @@ export function EquipmentRegister({ projectId, assets }: { projectId: string; as
     { key: "collected_at", label: "Collected", minWidth: "10rem", wrap: "nowrap", sortValue: asset => asset.collected_at ?? "",
       render: asset => gateDateTime(asset.collected_at) },
     { key: "physical_days", label: "Physical days", minWidth: "7.5rem", wrap: "nowrap" },
-    { key: "status", label: "Status", minWidth: "13.5rem", wrap: "nowrap", sortValue: equipmentState, render: asset => <Badge>{equipmentState(asset)}</Badge> },
     { key: "action", label: "Action", render: asset => <a className="button button-secondary" href={gatePath(projectId, "equipment", { record: asset.id })}>View equipment</a> },
   ];
   return <DataTable label="Equipment register" rows={assets} rowKey={row => row.id} columns={columns} empty="No equipment registered for this project."

@@ -50,10 +50,9 @@ function Feedback({ query, writable }: { query: GateEquipmentQuery; writable: bo
 
 function LoadDetails({ load, routes }: { load: GateLoad; routes?: GateBulkRoute[] | null }) {
   return <Card title="Approved load and routing"><DetailList label="Approved load and routing" items={[
-    { label: "Order / load", value: load.order_reference + " · " + load.reference },
-    { label: "Purpose", value: gatePurposeLabel(scheduledPurpose(load.activity_type)) },
+    { label: "Material or activity", value: load.material },
     { label: "Expected supplier", value: load.supplier_name || "—" },
-    { label: "Load detail", value: load.material },
+    { label: "Purpose", value: gatePurposeLabel(scheduledPurpose(load.activity_type)) },
     { label: "Expected date", value: gateDateTime(load.scheduled_date) },
     { label: "Expected quantity", value: measuredQuantity(load.quantity, load.unit) },
     { label: "Expected driver", value: load.driver_name || "—" },
@@ -63,6 +62,8 @@ function LoadDetails({ load, routes }: { load: GateLoad; routes?: GateBulkRoute[
     { label: "Instructions for Traffic Marshal", value: load.marshal_instructions },
     { label: "Site contact", value: load.site_contact || "—" },
     { label: "Published", value: gateDateTime(load.approved_at) },
+    { label: "Order reference", value: load.order_reference },
+    { label: "Load reference", value: load.reference },
   ]} />
     {routes === null && <Notice title="Bulk routing is temporarily unavailable" tone="warning" />}
     {!!routes?.length && <GateRecordTable label="Approved bulk allocations" columns={[
@@ -84,19 +85,18 @@ function LinkedLoadRouting({ projectId, loads }: { projectId: string; loads: Gat
   if (!loads.length) return null;
   return <Card title="Linked loads and current routing">
     <GateRecordTable label="Linked loads and current routing" columns={[
-      { label: "Load", minWidth: "7rem", nowrap: true }, { label: "Order", minWidth: "7rem", nowrap: true },
-      { label: "Purpose", minWidth: "9rem" }, { label: "Load detail", minWidth: "12rem" },
-      { label: "Expected supplier", minWidth: "12rem" }, { label: "Expected driver", minWidth: "10rem" },
+      { label: "Material or activity", minWidth: "12rem" }, { label: "Expected supplier", minWidth: "12rem" },
+      { label: "Purpose", minWidth: "9rem" }, { label: "Expected driver", minWidth: "10rem" },
       { label: "Expected registration", minWidth: "8rem", nowrap: true }, { label: "Expected date", minWidth: "9rem", nowrap: true },
       { label: "Expected quantity", minWidth: "9rem", nowrap: true }, { label: "Expected gate", minWidth: "8rem", nowrap: true },
       { label: "Approved destination", minWidth: "14rem" }, { label: "Instructions for Traffic Marshal", minWidth: "18rem" },
       { label: "Site contact", minWidth: "10rem" }, { label: "Published", minWidth: "10rem", nowrap: true },
+      { label: "Order reference", minWidth: "8rem", nowrap: true }, { label: "Load reference", minWidth: "8rem", nowrap: true },
     ]} rows={loads.map(load => ({ id: load.id, cells: [
-      <a key="load" href={gatePath(projectId, "gate", { load: load.id })}>{load.reference}</a>, load.order_reference,
-      gatePurposeLabel(scheduledPurpose(load.activity_type)), load.material, load.supplier_name || "—",
-      load.driver_name || "—", load.vehicle_registration || "—", gateDateTime(load.scheduled_date), measuredQuantity(load.quantity, load.unit), load.gate,
+      <a key="load" href={gatePath(projectId, "gate", { load: load.id })}>{load.material}</a>, load.supplier_name || "—",
+      gatePurposeLabel(scheduledPurpose(load.activity_type)), load.driver_name || "—", load.vehicle_registration || "—", gateDateTime(load.scheduled_date), measuredQuantity(load.quantity, load.unit), load.gate,
       load.unloading_location || (load.approved_at ? "—" : "Bulk allocation"), load.marshal_instructions,
-      load.site_contact || "—", gateDateTime(load.approved_at),
+      load.site_contact || "—", gateDateTime(load.approved_at), load.order_reference, load.reference,
     ] }))} />
   </Card>;
 }
@@ -117,13 +117,12 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
     <Card title="Vehicle visit" action={<Badge tone={routable ? "warning" : visit.departed_at ? "positive" : "neutral"}>
       {visit.departed_at ? "Departed" : routable ? "Awaiting routing" : "On site"}
     </Badge>}><DetailList label="Vehicle visit" items={[
-      { label: "Visit reference", value: visit.reference },
-      { label: "Registration", value: visit.vehicle_plate },
+      { label: "Vehicle registration", value: visit.vehicle_plate },
       { label: "Registration capture", value: visit.registration_source === "ocr" ? "Historical capture" : "Manual entry" },
       { label: "Purpose", value: gatePurposeLabel(visit.purpose) },
       { label: "Movement direction", value: visit.direction === "outbound" ? "Outbound" : "Inbound" },
       { label: "Arrival type", value: visit.load_id ? "Scheduled visit" : "Unexpected visit" },
-      { label: "Orders / loads", value: loads.length ? loads.map(row => row.order_reference + " · " + row.reference).join(", ") : "—" },
+      { label: "Expected material or activity", value: [...new Set(loads.map(row => row.material))].join(", ") || "—" },
       { label: "Vehicle description", value: visit.vehicle_description || "—" },
       { label: "Actual supplier or carrier", value: visit.loaded_supplier || "—" },
       { label: "Actual driver", value: visit.driver_name || "—" },
@@ -141,6 +140,8 @@ function GateVisitDetail({ projectId, visit, loads, expected, assets, writable, 
       { label: "Turnaround", value: duration === null ? "—" : duration + " min" },
       { label: "Arrival notes", value: visit.notes || "—" },
       { label: "Departure notes", value: visit.departure_notes || "—" },
+      { label: "Visit reference", value: visit.reference },
+      { label: "Order and load references", value: loads.map(row => row.order_reference + " · " + row.reference).join(", ") || "—" },
     ]} /></Card>
     {(visit.arrival_evidence_status === "exception" || visit.departure_evidence_status === "exception") &&
       <Notice title="Evidence incomplete" tone="warning" />}
@@ -225,7 +226,7 @@ export async function GatePage({ projectId, query }: { projectId: string; query:
   const specific = !!(visit || selectedLoad || query.arrival);
   const base = gatePath(projectId, "gate");
   return <div className="stack">
-    <PageTitle title={visit ? visit.reference + " · " + visit.vehicle_plate : selectedLoad ? "Expected load " + selectedLoad.reference :
+    <PageTitle title={visit ? visit.vehicle_plate + " · " + gatePurposeLabel(visit.purpose) : selectedLoad ? selectedLoad.material + " · Expected" :
       query.arrival === "unexpected" ? "Log unexpected vehicle" : arrivalLoad ? "Record expected arrival" : "Gate and logistics"}
       subtitle={project.name} action={specific ? <a className="button button-secondary" href={base}>Back to gate</a>
         : <a className="button button-secondary" href={base + "/export"}>Export CSV</a>} />
@@ -235,12 +236,12 @@ export async function GatePage({ projectId, query }: { projectId: string; query:
       : selectedLoad ? <>
         <LoadDetails load={selectedLoad} routes={bulkRouting} />
         {canRecord && !usedLoads.has(selectedLoad.id) && <div className="actions"><a className="button button-primary" href={gatePath(projectId, "gate", { arrival: selectedLoad.id })}>Record arrival</a></div>}
-      </> : query.arrival && canRecord ? query.arrival === "select" ? <Card title="Choose expected load">
+      </> : query.arrival && canRecord ? query.arrival === "select" ? <Card title="Choose expected delivery or activity">
         <form action={base}>
           <div className="actions">
-            <Field label="Approved scheduled load"><select name="arrival" defaultValue="" required>
-              <option value="" disabled>Select a load</option>
-              {expected.map(load => <option key={load.id} value={load.id}>{load.reference} · {load.unloading_location || "Bulk allocation"}</option>)}
+            <Field label="Expected delivery or activity"><select name="arrival" defaultValue="" required>
+              <option value="" disabled>Choose a delivery or activity</option>
+              {expected.map(load => <option key={load.id} value={load.id}>{load.material} · {load.supplier_name || "Supplier unrecorded"} · {load.unloading_location || "Bulk allocation"} ({load.reference})</option>)}
             </select></Field>
             <Button type="submit">Continue</Button>
           </div>
@@ -292,7 +293,7 @@ function EquipmentCondition({ projectId, assetId, events, visits, editable, link
         <Field label="Outcome"><select name="outcome"><option value="recorded">Recorded</option><option value="attended">Attended</option><option value="completed">Completed</option><option value="follow_up">Follow-up required</option></select></Field>
         <Field label="Event time (UK)" hint="Leave blank to use the current time."><input name="occurred_at" type="datetime-local" /></Field>
         <Field label="Related visit"><select name="visit_id" defaultValue=""><option value="">No linked visit</option>
-          {visits.map(visit => <option key={visit.id} value={visit.id}>{visit.reference} · {gatePurposeLabel(visit.purpose)}</option>)}
+          {visits.map(visit => <option key={visit.id} value={visit.id}>{visit.vehicle_plate} · {gatePurposeLabel(visit.purpose)} ({visit.reference})</option>)}
         </select></Field>
       </div>
       <Field label="Condition and work recorded"><textarea name="description" rows={3} maxLength={2000} required /></Field>
@@ -450,7 +451,7 @@ async function EquipmentDetail({ projectId, asset, role, writable, photo }: {
           <Field label="Expected collection date"><input name="expected_collection_date" type="date" defaultValue={asset.collection_expected_date ?? ""} /></Field>
           {collections.length > 0 && <Field label="Approved collection load" hint="Uses the load’s expected date when selected.">
             <select name="expected_collection_load_id" defaultValue={asset.expected_collection_load_id ?? ""}><option value="">No linked load</option>
-              {collections.map(load => <option value={load.id} key={load.id}>{load.reference} · {gateDateTime(load.scheduled_date)}</option>)}
+              {collections.map(load => <option value={load.id} key={load.id}>{load.material} · {load.supplier_name || "Supplier unrecorded"} · {gateDateTime(load.scheduled_date)} ({load.reference})</option>)}
             </select>
           </Field>}
         </div>
