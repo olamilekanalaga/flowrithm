@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { FeatureCard, features, MarketingDemoPanel, ProductFigure } from "../product-content";
+import { FeatureCard, features, MarketingDemoPanel } from "../product-content";
+import { ReconciliationReportPreview } from "../report-miniature";
 import styles from "../marketing.module.css";
 
 export const metadata: Metadata = {
@@ -17,11 +18,7 @@ export default function FeaturesPage() {
       <div className={styles.cardGrid}>
         {features.map((feature) => <FeatureCard key={feature.title} feature={feature} heading="h2" />)}
       </div>
-      <ProductFigure
-        src="/marketing/invoice-reconciliation.png"
-        alt="Flowgrithm invoice reconciliation showing the related order, accepted receipt and amount difference."
-        sizes="(max-width: 1264px) 92vw, 1176px"
-      />
+      <ReconciliationReportPreview />
       <MarketingDemoPanel />
     </div>
   );

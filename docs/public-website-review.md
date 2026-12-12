@@ -8,6 +8,7 @@ The public site, customer operations and private owner workspace share one Next.
 | --- | --- | --- |
 | Public | Home | `/` |
 | Public | Features | `/features` |
+| Public | Interactive project intelligence example | `/report-preview` |
 | Public | How it works | `/how-it-works` |
 | Public | Pricing and project cost calculator | `/pricing` |
 | Public | About | `/about` |
@@ -25,7 +26,7 @@ The public site, customer operations and private owner workspace share one Next.
 | Platform owner | Leads and enquiries | `/owner/leads` |
 | Platform owner | Public pricing settings | `/owner/pricing` |
 
-Project invitations continue through `/join/[token]`. The two product images were captured from the real project reporting and invoice reconciliation routes using fictional records in the local development database.
+Project invitations continue through `/join/[token]`. The public report calculates delivery, supplier and reconciliation figures from fictional purchase orders. Its project, week and supplier filters update the charts, totals and exception records together.
 
 ## Preview and data
 

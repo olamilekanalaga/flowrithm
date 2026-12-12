@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, FeatureCard, features, MarketingDemoPanel, ProductFigure } from "./product-content";
+import { ArrowRight, FeatureCard, features, MarketingDemoPanel } from "./product-content";
+import { ProjectReportPreview } from "./report-miniature";
 import styles from "./marketing.module.css";
 
 export default function MarketingHome() {
@@ -15,12 +16,7 @@ export default function MarketingHome() {
             <Link className={`${styles.button} ${styles.buttonSecondary}`} href="/how-it-works">How it works</Link>
           </div>
         </div>
-        <ProductFigure
-          src="/marketing/project-overview.png"
-          alt="Flowgrithm project overview showing key metrics, navigation and operating records."
-          sizes="(max-width: 940px) 92vw, (max-width: 1264px) 50vw, 630px"
-          preload
-        />
+        <ProjectReportPreview />
       </section>
       <div className={styles.contentBand}>
         <section className={`${styles.container} ${styles.section} ${styles.homeSection}`} aria-labelledby="workflow-heading">

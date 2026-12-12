@@ -9,6 +9,7 @@ import styles from "./marketing.module.css";
 const sections = [
   ["Features", "/features"],
   ["How it works", "/how-it-works"],
+  ["Example report", "/report-preview"],
   ["Pricing", "/pricing"],
   ["About", "/about"],
   ["Contact", "/contact"],

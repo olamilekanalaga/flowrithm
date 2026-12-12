@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import styles from "./marketing.module.css";
 
@@ -49,17 +48,6 @@ export function FeatureCard({ feature, heading = "h3" }: { feature: (typeof feat
       <Heading>{feature.title}</Heading>
       <p>{feature.description}</p>
     </article>
-  );
-}
-
-export function ProductFigure({ src, alt, sizes, preload = false }: { src: string; alt: string; sizes: string; preload?: boolean }) {
-  return (
-    <figure className={styles.productFigure}>
-      <div className={styles.productFrame}>
-        <Image className={styles.productImage} src={src} alt={alt} width={1360} height={850} sizes={sizes} preload={preload} />
-      </div>
-      <figcaption>Illustrative product data</figcaption>
-    </figure>
   );
 }
 
