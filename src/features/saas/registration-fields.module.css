@@ -83,12 +83,28 @@
 }
 
 @media (max-width: 480px) {
-  .paired {
+  .paired:not(.mobilePair) {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--section-gap);
   }
 
-  .paired > label {
+  .paired:not(.mobilePair) > label {
+    grid-row: auto;
+    grid-template-rows: none;
+  }
+
+  .mobilePair {
+    column-gap: 10px;
+  }
+}
+
+@media (max-width: 319px) {
+  .mobilePair {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--section-gap);
+  }
+
+  .mobilePair > label {
     grid-row: auto;
     grid-template-rows: none;
   }

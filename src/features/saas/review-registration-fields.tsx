@@ -56,7 +56,7 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
       {logo && <button className="button button-ghost" type="button" onClick={onLogoRemove}>Remove company logo</button>}
       {logoError && <p className="field-error" id={logoErrorId} role="alert">{logoError}</p>}
     </div>
-    <div className={styles.paired}>
+    <div className={`${styles.paired} ${styles.mobilePair}`}>
       <RegistrationTextField field="firstName" value={values.firstName} required />
       <RegistrationTextField field="lastName" value={values.lastName} required />
     </div>
@@ -65,7 +65,7 @@ export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, val
     <div className={styles.paired}>
       <RegistrationTextField field="phone" value={values.phone} />
     </div>
-    <div className={styles.paired}>
+    <div className={`${styles.paired} ${styles.mobilePair}`}>
       <RegistrationTextField field="registrationNumber" value={values.registrationNumber} />
       <RegistrationTextField field="postcode" value={values.postcode} />
     </div>
