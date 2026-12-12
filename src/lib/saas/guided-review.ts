@@ -1,12 +1,12 @@
 import "server-only";
 
 const reviewBranch = "preview/revised-operations";
-export const registrationReviewLockedPath = "/review/locked";
+export const registrationReviewStatusPath = "/app";
 
 const registrationRoutes = new Set([
   "/register",
   "/manifest.webmanifest",
-  registrationReviewLockedPath,
+  registrationReviewStatusPath,
 ]);
 
 export function isRegistrationReview() {

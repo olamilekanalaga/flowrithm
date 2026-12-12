@@ -133,8 +133,3 @@
     grid-template-rows: none;
   }
 }
-
-.accountValue {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}

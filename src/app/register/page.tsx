@@ -8,9 +8,12 @@ import { supabaseConfig } from "@/lib/saas/config";
 import { isRegistrationReview } from "@/lib/saas/guided-review";
 import styles from "@/features/saas/registration-fields.module.css";
 
-export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
+export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string; edit?: string }> }) {
   if (isRegistrationReview()) {
-    return <AuthScreen title="Create your account" className={styles.accountCard}><GuidedRegistrationPractice /></AuthScreen>;
+    const editing = (await searchParams).edit === "1";
+    return <AuthScreen title={editing ? "Edit registration" : "Create your account"} className={styles.accountCard}>
+      <GuidedRegistrationPractice editing={editing} />
+    </AuthScreen>;
   }
 
   const [query, session] = await Promise.all([searchParams, sessionUser()]);
