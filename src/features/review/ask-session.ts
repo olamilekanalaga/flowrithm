@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { AskReply, AskRole } from "./ask-engine";
 
-export type AskMessage = { id: string; kind: "user" | "answer"; text: string; reply?: AskReply; attachments?: string[] };
+export type AskMessage = { id: string; kind: "user" | "answer"; text: string; reply?: AskReply; interactionId?: string; feedbackAvailable?: boolean; attachments?: string[] };
 export type AskThread = { id: string; title: string; messages: AskMessage[] };
 type AskSession = { active: string | null; threads: AskThread[] };
 const initial: AskSession = { active: null, threads: [] };
@@ -62,4 +62,24 @@ export function useAskSession(role: AskRole | "owner", project: string) {
     if (current.threads.some(row => row.id === id)) write(key, { ...current, active: id });
   }
   return { thread, threads: state.threads, start, append, select };
+}
+
+const draftCache = new Map<string, string>();
+const emptyDraft = () => "";
+
+export function useAskDraft(role: AskRole | "owner", project: string) {
+  const key = "flowgrithm-ask-draft-" + role + "-" + encodeURIComponent(project);
+  const subscribe = useCallback((listener: () => void) => {
+    events.addEventListener(key, listener);
+    return () => events.removeEventListener(key, listener);
+  }, [key]);
+  const snapshot = useCallback(() => draftCache.get(key) ?? "", [key]);
+  const draft = useSyncExternalStore(subscribe, snapshot, emptyDraft);
+
+  function storeDraft(value: string) {
+    if (value) draftCache.set(key, value);
+    else draftCache.delete(key);
+    events.dispatchEvent(new Event(key));
+  }
+  return [draft, storeDraft] as const;
 }

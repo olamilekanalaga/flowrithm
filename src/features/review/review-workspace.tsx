@@ -5,16 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Card, PageTitle } from "@/components/ui";
+import { AiInfrastructure, CompanyAiUsage, EmployeeAiUsage, PlatformAiUsage } from "./ai-commercial-dashboards";
+import { AiQuestionIntelligence, AiSecurityDiagnostics } from "./ai-oversight";
+import { AiPlanComparison } from "./ai-plan-comparison";
 import { AdminAskReview, AdminReviewRecords } from "./admin-ask-review";
 import { AskReview } from "./ask-review";
 import { BulkAllocationReview } from "./bulk-allocation";
 import { ManualGateReview } from "./manual-gate";
 import { ReviewNotifications } from "./review-notifications";
 import { ReviewRecords } from "./review-records";
-import { reviewHref, reviewNavigation, reviewRoles, resolveReviewRole, type ReviewRole, type ReviewView } from "./review-navigation";
+import { reviewHref, reviewNavigation, reviewRoles, resolveReviewRole, resolveReviewView, type ReviewRole, type ReviewView } from "./review-navigation";
 import styles from "./review.module.css";
 
-const paths: Record<ReviewView, string> = {
+const paths: Partial<Record<ReviewView, string>> = {
   overview: "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z",
   work: "M5 4h14v16H5zM8 9h8m-8 4h8m-8 4h5",
   allocations: "M4 6h7m2 0h7M4 12h11m2 0h3M4 18h4m2 0h10",
@@ -24,7 +27,7 @@ const paths: Record<ReviewView, string> = {
 
 function ViewIcon({ view }: { view: ReviewView }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
-    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[view]} /></svg>;
+    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[view] ?? paths.work} /></svg>;
 }
 
 function ReviewNav({ role, view, close }: { role: ReviewRole; view: ReviewView; close?: () => void }) {
@@ -68,7 +71,7 @@ export function ReviewWorkspace({ role, view, group, location }: {
           <select value={role} onChange={event => {
             const next = resolveReviewRole(event.target.value);
             menu.current?.close();
-            router.push(reviewHref(next, inheritedView));
+            router.push(reviewHref(next, resolveReviewView(next, inheritedView)));
           }}>
             {Object.entries(reviewRoles).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
           </select>
@@ -103,11 +106,20 @@ export function ReviewWorkspace({ role, view, group, location }: {
         </div>
         {view !== "ask" && <PageTitle title={selected?.label ?? "Overview"} />}
         {view === "ask" ? (admin ? <AdminAskReview key={role} role={role} /> : <AskReview key={role} role={role} projectName="Alderbank Works" />)
+          : view === "ai-usage" ? role === "owner" ? <PlatformAiUsage /> : role === "company" ? <CompanyAiUsage /> : <EmployeeAiUsage role={role} />
+          : view === "plans" && role === "company" ? <AiPlanComparison />
+          : view === "ai-infrastructure" && role === "owner" ? <AiInfrastructure />
+          : view === "question-intelligence" && role === "owner" ? <AiQuestionIntelligence />
+          : view === "security" && role === "owner" ? <AiSecurityDiagnostics />
+          : view === "settings" && role === "owner" ? <Card title="Platform settings"><div className="actions">
+            <Link href={reviewHref("owner", "ai-infrastructure")} className="button button-secondary">Infrastructure and alerts</Link>
+            <Link href="/privacy" className="button button-secondary">Privacy draft</Link>
+          </div></Card>
           : view === "notifications" ? <ReviewNotifications role={role} />
           : view === "work" && role === "site" ? <BulkAllocationReview workspace="site" />
           : view === "allocations" && role === "gate" ? <BulkAllocationReview workspace="gate" initialGroupId={group} />
           : view === "work" && role === "gate" ? <ManualGateReview initialGroupId={group} initialLocationId={location} actor={current.actor} />
-          : admin ? <AdminReviewRecords role={role} />
+          : admin ? <AdminReviewRecords role={role} section={role === "owner" && ["subscriptions", "revenue", "leads"].includes(view) ? view as "subscriptions" | "revenue" | "leads" : undefined} />
           : <ReviewRecords role={role} overview={view === "overview"} />}
       </main>
     </div>

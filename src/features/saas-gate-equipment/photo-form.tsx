@@ -2,10 +2,14 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Button, Field, Notice } from "@/components/ui";
 import { saveGateVisitWithEvidence } from "./actions";
 import { gatePhotoBytes, gatePhotoLimit, type GateEvidenceOperation, type GatePhotoKind } from "./photo-fields";
+
+const watchHydration = () => () => undefined;
+const clientReady = () => true;
+const serverReady = () => false;
 
 type PhotoAsset = { id: string; reference: string; equipment_name: string };
 type Photo = { id: number; url: string; file: Blob; kind: GatePhotoKind; assetIds: string[] };
@@ -45,6 +49,7 @@ export function GatePhotoForm({
   submitLabel: string; children: ReactNode; cancelHref?: string;
 }) {
   const router = useRouter();
+  const ready = useSyncExternalStore(watchHydration, clientReady, serverReady);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [exception, setException] = useState(false);
   const [message, setMessage] = useState("");
@@ -58,7 +63,7 @@ export function GatePhotoForm({
   const urls = useRef(new Set<string>());
   const arrival = operation === "record_gate_arrival";
   const showEvidence = arrival || equipment;
-  const locked = preparing || saving;
+  const locked = !ready || preparing || saving;
   const uncovered = missingAssetIds.some(id => !photos.some(photo => photo.kind === "equipment_identification" && photo.assetIds.includes(id)));
   let evidenceError = "";
   if (!exception && arrival && !photos.some(photo => !equipment || photo.kind === "vehicle")) {

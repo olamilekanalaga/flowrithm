@@ -1,3 +1,4 @@
+import { OwnerAiNavigation } from "@/features/saas/owner-ai-navigation";
 import Link from "next/link";
 import { requireOwner } from "@/lib/saas/access";
 import { markPlatformNoticeRead, reviewBillingRequest } from "./actions";
@@ -97,16 +98,19 @@ export default async function OwnerPage({ searchParams }: {
   return (
     <main className="site-container">
       <header className="page-heading">
-        <div><p className="eyebrow">Private platform workspace</p><h1>Owner dashboard</h1></div>
-        <nav className="actions" aria-label="Owner dashboard sections">
-          <Link href="/owner/leads">Website leads</Link>
-          <Link href="/owner/pricing">Website pricing</Link>
+        <div><p className="eyebrow">Private platform workspace</p><h1>Overview</h1></div>
+        <nav className="actions" aria-label="Platform management">
+          <Link href="/owner/leads">Leads</Link>
+          <Link href="/owner/pricing">Settings</Link>
+          <a href="#companies">Companies</a>
           <a href="#registrations">Registrations</a>
           <a href="#subscriptions">Subscriptions</a>
+          <a href="#revenue">Revenue</a>
           <a href="#billing">Billing review</a>
           <a href="#notifications">Notifications</a>
         </nav>
       </header>
+      <OwnerAiNavigation />
       <Feedback value={result} messages={results} />
       <div className="metrics" aria-label="Platform summary">
         <div className="metric"><p>Companies</p><strong>{companyResponse.count ?? "—"}</strong></div>
@@ -130,7 +134,7 @@ export default async function OwnerPage({ searchParams }: {
           empty="No company registration applications"
         />}
       </Panel>
-      <Panel title="Companies">
+      <Panel title="Companies" id="companies">
         {companyResponse.error ? <Warning /> : <Records
           caption="Recently registered companies"
           columns={["Company", "Company number", "Contact", "Work email", "Status"]}
@@ -140,7 +144,7 @@ export default async function OwnerPage({ searchParams }: {
           empty="No companies registered"
         />}
       </Panel>
-      <Panel title="Project subscriptions" id="subscriptions">
+      <Panel title="Subscription revenue" id="revenue">
         {values === null ? <Warning message="Current subscription value could not be calculated." /> : (
           <Records caption="Recorded value of active and ending subscriptions by currency"
             columns={["Currency", "Current subscription value"]}
@@ -148,6 +152,8 @@ export default async function OwnerPage({ searchParams }: {
             empty="No active billable subscription value"
           />
         )}
+      </Panel>
+      <Panel title="Project subscriptions" id="subscriptions">
         {subscriptionResponse.error ? <Warning /> : <Records
           caption="Recent project subscriptions"
           columns={["Company", "Project", "Status", "Provider", "Amount", "Period ends", "Cancellation"]}

@@ -173,8 +173,8 @@ export function answerAdministration(role: AdminReviewRole, raw: string, state: 
   const text = raw.toLocaleLowerCase().replaceAll("’", "'");
   const project = projectFrom(state, text);
   const member = state.memberships.find(item => text.includes(item.name.toLocaleLowerCase()) || text.includes(item.id.toLocaleLowerCase()));
-  if (/platform owner|saas revenue|mrr\b|all companies|other company|secret|password|database|approv.*company registration|verify a company/.test(text))
-    return simple("This company workspace is limited to its own authorised projects and records.");
+  if (/platform owner|saas revenue|mrr\b|all companies|other company|foundry|wrenfield|secret|password|database|approv.*company registration|verify a company/.test(text))
+    return simple("That request is outside the scope of this company workspace.");
   if (/revoke|withdraw/.test(text) && /invitation|code/.test(text)) {
     const invitation = state.invitations.find(item => text.includes(item.id.toLocaleLowerCase()));
     return answerDraft({ operation: "revoke_invitation", fields: { invitation: invitation?.id ?? "" } });

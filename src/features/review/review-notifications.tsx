@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { ownerMetrics, useAdminReview } from "./admin-review-data";
+import { aiAlertLabels, infrastructureSummary, useAiCommercial } from "./ai-commercial-data";
 import { getAllocationReviewReminders, useAllocationReview } from "./bulk-allocation-data";
 import { reviewHref, type ReviewRole, type ReviewView } from "./review-navigation";
 import styles from "./review.module.css";
@@ -21,6 +22,7 @@ const reviewNotices: Partial<Record<ReviewRole, Reminder[]>> = {
 export function ReviewNotifications({ role }: { role: ReviewRole }) {
   const allocation = useAllocationReview();
   const admin = useAdminReview();
+  const commercial = useAiCommercial();
   const [previewEmail, setPreviewEmail] = useState(false);
   const allocationView = role === "gate" ? "allocations" : "work";
   const scoped = role === "gate" || role === "site";
@@ -36,6 +38,9 @@ export function ReviewNotifications({ role }: { role: ReviewRole }) {
       ? [{ label: "Company registrations to review", source: "Platform records", count: ownerMetrics(admin).pending,
         destination: "work" as const }]
       : []),
+    ...(role === "owner" ? infrastructureSummary(commercial).notifications.map((alert): Reminder => ({
+      label: aiAlertLabels[alert], source: "AI Infrastructure", count: 1, destination: "ai-infrastructure",
+    })) : []),
   ];
 
   return <div className="stack">

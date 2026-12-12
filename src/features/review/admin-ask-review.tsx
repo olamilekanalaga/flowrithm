@@ -3,13 +3,16 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Badge, Card, Field, Metrics, Notice } from "@/components/ui";
-import { adminSuggestions, answerAdministration } from "./admin-review-prompts";
+import { answerAdministration } from "./admin-review-prompts";
 import {
   confirmAdminReview, ownerMetrics, pounds, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
   useAdminReview, type AdminDraft, type AdminOperation, type AdminReviewRole, type AdminReviewState,
 } from "./admin-review-data";
+import { assessAiPrompt } from "@/lib/saas/ai-runtime";
+import { meterReviewConfirmation, meterReviewReply, ReviewAiUnavailable, ReviewAnswerFeedback, reviewAnswerOutcome, useReviewAiAccess } from "./ai-review-access";
+import { AdaptiveAiSuggestions } from "./ai-suggestions";
 import { askTableCsv, type AskTable } from "./ask-engine";
-import { useAskSession } from "./ask-session";
+import { useAskDraft, useAskSession } from "./ask-session";
 import { ReviewTable } from "./review-records";
 import { reviewHref } from "./review-navigation";
 import styles from "./ask-review.module.css";
@@ -104,7 +107,8 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
   const state = useAdminReview();
   const context = role === "owner" ? "Flowgrithm SaaS" : reviewCompany;
   const session = useAskSession(role, context);
-  const [question, setQuestion] = useState("");
+  const access = useReviewAiAccess(role);
+  const [question, setQuestion] = useAskDraft(role, context);
   const [draft, setDraft] = useState<AdminDraft | null>(null);
   const [issued, setIssued] = useState<{ id: string; code: string }[]>([]);
   const [status, setStatus] = useState<string | null>(null);
@@ -114,15 +118,24 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
     session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);
   }
 
-  function send(text: string) {
-    const trimmed = text.trim();
-    if (!trimmed || trimmed.length > 500) return;
-    const { draft: next, ...reply } = answerAdministration(role, trimmed, state, draft);
+  function send(text: string, selectedSuggestion = false) {
+    const started = performance.now();
+    const original = text.trim();
+    if (!access.available || !original || original.length > 500) return;
+    const assessed = assessAiPrompt(original, { allowFollowUp: draft !== null || Boolean(session.thread?.messages.length) });
+    if (assessed.status === "empty") return;
+    const trimmed = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
+    const { draft: next, ...reply } = assessed.status === "domain" ? answerAdministration(role, trimmed, state, draft)
+      : { draft: undefined, text: assessed.message ?? "I can only assist with Flowgrithm operations and authorised company information." };
+    const requestId = crypto.randomUUID();
+    const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported" : next
+      ? reply.text.endsWith("?") ? "clarification" : "drafted" : reviewAnswerOutcome(reply.text);
+    const interactionId = meterReviewReply({ role, requestId, prompt: trimmed, response: reply.text, outcome, selectedSuggestion, needsModel: assessed.status === "domain", elapsedMs: performance.now() - started });
     session.append([
-      { id: crypto.randomUUID(), kind: "user", text: trimmed },
-      { id: crypto.randomUUID(), kind: "answer", text: reply.text, reply },
+      { id: requestId, kind: "user", text: trimmed },
+      { id: crypto.randomUUID(), kind: "answer", text: reply.text, reply, interactionId, feedbackAvailable: outcome === "answered" },
     ]);
-    setDraft(next ?? null);
+    if (assessed.status === "domain") setDraft(next ?? null);
     setQuestion("");
     setIssued([]);
     setFailure(null);
@@ -130,13 +143,15 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
   }
 
   function confirm() {
-    if (!draft) return;
+    if (!draft || !access.available) return;
     const result = confirmAdminReview(role, draft, true);
     if (!result.ok) { setFailure(result.message); return; }
     setDraft(null);
     setFailure(null);
     setStatus(null);
     setIssued(result.codes ?? []);
+    const latest = session.thread?.messages.at(-1);
+    if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId);
     append(result.message + " · Simulated");
   }
 
@@ -167,6 +182,7 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
       <div><h1 id="admin-ask-title">Ask Flowgrithm</h1><p className={styles.meta}>{context} · Simulated</p></div>
       <button type="button" className={styles.secondary} onClick={() => { session.start(); reset(); }}>New conversation</button>
     </div>
+    <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
       <details className={styles.history} open>
         <summary>Conversation history</summary>
@@ -181,14 +197,14 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
         <div className={styles.chatBody}>
           <details className={styles.suggestionDetails} open={!messages.length}>
             <summary>Suggested questions</summary>
-            <div className={styles.suggestions}>{adminSuggestions[role].map(suggestion => <button
-              className={styles.secondary} type="button" key={suggestion} onClick={() => send(suggestion)}>{suggestion}</button>)}</div>
+            {access.available && <AdaptiveAiSuggestions role={role} onSelect={value => send(value, true)} />}
           </details>
           <div className={styles.workspace} role="log" aria-label="Conversation" aria-live="polite">
             {messages.map(message => <article key={message.id}
               className={styles.message + (message.kind === "user" ? " " + styles.user : "")}>
               <p className={styles.meta}>{message.kind === "user" ? "You" : "Ask Flowgrithm"}</p>
               <p>{message.text}</p>
+              {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
               {message.reply?.range && <p className={styles.meta}>Period · {message.reply.range}</p>}
               {message.reply?.tables?.map(value => <div className={styles.replyTable} key={value.title}>
                 <h3>{value.title}</h3>
@@ -203,7 +219,7 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
               </div>}
             </article>)}
           </div>
-          {draft && <AdminActionForm key={messages.at(-1)?.id ?? draft.operation} draft={draft} state={state} onEdit={fields => {
+          {draft && access.available && <AdminActionForm key={messages.at(-1)?.id ?? draft.operation} draft={draft} state={state} onEdit={fields => {
             setDraft({ ...draft, fields }); setFailure(null);
           }} onConfirm={confirm} onCancel={() => { setDraft(null); setFailure(null); append("Proposal cancelled."); }} />}
           {failure && <Notice title="Action could not be confirmed" tone="negative">{failure}</Notice>}
@@ -225,16 +241,17 @@ export function AdminAskReview({ role }: { role: AdminReviewRole }) {
           <label htmlFor="admin-question">Ask a question or start an action</label>
           <textarea id="admin-question" value={question} maxLength={500} onChange={event => setQuestion(event.target.value)}
             onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(question); } }} />
-          <div className={styles.buttons}><button className={styles.primary} type="submit" disabled={!question.trim()}>Send</button></div>
+          <div className={styles.buttons}><button className={styles.primary} type="submit" disabled={!access.available || !question.trim()}>Send</button></div>
         </form>
       </div>
     </div>
   </section>;
 }
 
-export function AdminReviewRecords({ role }: { role: AdminReviewRole }) {
+export function AdminReviewRecords({ role, section }: { role: AdminReviewRole; section?: "subscriptions" | "revenue" | "leads" }) {
   const state = useAdminReview();
   const metrics = ownerMetrics(state);
+  const show = (area: "companies" | "subscriptions" | "revenue" | "leads") => !section || section === area;
   const actor = role === "owner" ? "Alex Bennett" : "Robin Morgan";
   const events = state.events.filter(event => event.actor === actor);
   return <div className="stack">
@@ -251,17 +268,17 @@ export function AdminReviewRecords({ role }: { role: AdminReviewRole }) {
       <Card title="Invitations"><ReviewTable label="Company invitations" headings={["Reference", "Project", "Role", "Expires", "Status"]}
         rows={state.invitations.map(invitation => [invitation.id, projectName(state, invitation.project), roleLabel(invitation.role), invitation.expires, invitation.status])} /></Card>
     </> : <>
-      <Metrics items={[
+      {(show("revenue") || show("companies")) && <Metrics items={[
         { label: "Registered companies", value: metrics.registered }, { label: "Awaiting verification", value: metrics.pending },
         { label: "Active project subscriptions", value: metrics.active }, { label: "MRR", value: pounds.format(metrics.mrr) },
         { label: "ARR", value: pounds.format(metrics.mrr * 12) },
-      ]} />
-      <Card title="Companies"><ReviewTable label="Platform companies" headings={["Company", "Reference", "Email verification", "Registration"]}
-        rows={state.companies.map(company => [company.name, company.id, company.verified ? "Verified" : "Unverified", company.status])} /></Card>
-      <Card title="Subscriptions"><ReviewTable label="Platform subscriptions" headings={["Reference", "Company", "Project", "State", "Monthly"]}
-        rows={state.subscriptions.map(item => [item.id, item.company, item.project, item.state, pounds.format(item.monthly)])} /></Card>
-      <Card title="Leads"><ReviewTable label="Platform leads" headings={["Company", "Reference", "Type", "Stage"]}
-        rows={state.leads.map(lead => [lead.company, lead.id, lead.type, lead.stage])} /></Card>
+      ]} />}
+      {show("companies") && <Card title="Companies"><ReviewTable label="Platform companies" headings={["Company", "Reference", "Email verification", "Registration"]}
+        rows={state.companies.map(company => [company.name, company.id, company.verified ? "Verified" : "Unverified", company.status])} /></Card>}
+      {show("subscriptions") && <Card title="Subscriptions"><ReviewTable label="Platform subscriptions" headings={["Reference", "Company", "Project", "State", "Monthly"]}
+        rows={state.subscriptions.map(item => [item.id, item.company, item.project, item.state, pounds.format(item.monthly)])} /></Card>}
+      {show("leads") && <Card title="Leads"><ReviewTable label="Platform leads" headings={["Company", "Reference", "Type", "Stage"]}
+        rows={state.leads.map(lead => [lead.company, lead.id, lead.type, lead.stage])} /></Card>}
     </>}
     {events.length > 0 && <Card title="Action history"><ReviewTable label="Confirmed actions"
       headings={["Reference", "Action", "Confirmed by", "Recorded at", "Resulting record"]}

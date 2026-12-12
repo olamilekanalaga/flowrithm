@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { assessAiPrompt } from "@/lib/saas/ai-runtime";
+import { meterReviewConfirmation, meterReviewReply, ReviewAiUnavailable, ReviewAnswerFeedback, reviewAnswerOutcome, useReviewAiAccess } from "./ai-review-access";
+import { AdaptiveAiSuggestions } from "./ai-suggestions";
 import { AskAllocationProposal } from "./ask-allocation";
-import { answerAsk, askSuggestions, askTableCsv, primaryProject, readAskDemo, type AskReply, type AskRole, type AskTable } from "./ask-engine";
+import { answerAsk, askTableCsv, primaryProject, readAskDemo, type AskReply, type AskRole, type AskTable } from "./ask-engine";
 import { AskGateDraft, getAskGateLoads } from "./ask-gate";
 import { AskWorkDraft } from "./ask-work-draft";
-import { useAskSession, type AskMessage } from "./ask-session";
+import { useAskDraft, useAskSession, type AskMessage } from "./ask-session";
 import { allocationGroups, formatAllocationQuantity, getAllocationRoutes, getAllocationTotals, type AllocationReviewState, useAllocationReview } from "./bulk-allocation-data";
 import { getReviewGateVisits, toAskGateVisit } from "./manual-gate-data";
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
@@ -86,7 +89,8 @@ export function AskReview(props: AskReviewProps) {
 
 function AskConversation({ role, projectName = primaryProject, allocation }: AskReviewProps & { allocation?: AllocationReviewState }) {
   const session = useAskSession(role, projectName);
-  const [question, setQuestion] = useState("");
+  const access = useReviewAiAccess(role);
+  const [question, setQuestion] = useAskDraft(role, projectName);
   const [attach, setAttach] = useState(false);
   const actor = reviewRoles[role].actor;
   const photos = usePhotoAttachments({ actor, maxFiles: 3 });
@@ -95,12 +99,17 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
   const showComposerAttachments = attach && !(role === "gate" && latest?.reply?.draft);
 
   function say(text: string) {
+    if (latest) meterReviewConfirmation(role, latest.id, latest.interactionId);
     session.append([{ id: crypto.randomUUID(), kind: "answer", text }]);
   }
-  function ask(raw: string) {
-    const text = raw.trim();
-    if (!text || text.length > 500 || photos.busy) return;
-    const response = answerAsk(role, text, [], {
+  function ask(raw: string, selectedSuggestion = false) {
+    const started = performance.now();
+    const original = raw.trim();
+    if (!access.available || !original || original.length > 500 || photos.busy) return;
+    const assessed = assessAiPrompt(original, { allowFollowUp: Boolean(latest?.reply?.draft || latest?.reply?.choices?.length) });
+    if (assessed.status === "empty") return;
+    const text = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
+    const response = assessed.status === "domain" ? answerAsk(role, text, [], {
       ...readAskDemo,
       loads: () => allocation ? getAskGateLoads(allocation) : [],
       visits: () => getReviewGateVisits().map(toAskGateVisit),
@@ -111,11 +120,16 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
           location: routes.length ? routes.map(route => route.locationName).join(", ") : "Allocation awaiting review",
           unallocated };
       }) : readAskDemo.programme(),
-    }, projectName);
-    const attached = photos.ready.length ? photos.ready.map(photo => photo.file.name) : undefined;
+    }, projectName) : { text: assessed.message ?? "I can only assist with Flowgrithm operations and authorised company information." };
+    const requestId = crypto.randomUUID();
+    const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported"
+      : response.choices?.length ? "clarification" : response.draft || response.workDraft || response.action ? "drafted" : reviewAnswerOutcome(response.text);
+    const interactionId = meterReviewReply({ role, requestId, prompt: text, response: response.text, outcome, selectedSuggestion, images: photos.ready.length,
+      needsModel: assessed.status === "domain", elapsedMs: performance.now() - started });
+    const attached = assessed.status === "domain" && photos.ready.length ? photos.ready.map((_, index) => "Photo " + (index + 1)) : undefined;
     const next: AskMessage[] = [
-      { id: crypto.randomUUID(), kind: "user", text, attachments: attached },
-      { id: crypto.randomUUID(), kind: "answer", text: response.text, reply: response },
+      { id: requestId, kind: "user", text, attachments: attached },
+      { id: crypto.randomUUID(), kind: "answer", text: response.text, reply: response, interactionId, feedbackAvailable: outcome === "answered" },
     ];
     session.append(next);
     setQuestion("");
@@ -124,7 +138,7 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
   }
 
   function answer(reply: AskReply, message: AskMessage) {
-    const isCurrent = latest?.id === message.id;
+    const isCurrent = access.available && latest?.id === message.id;
     const canExport = role === "finance" || role === "company";
     return <div className={styles.answer}>
       <p>{reply.text}</p>
@@ -170,6 +184,7 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
         }}>New conversation</button>
       </div>
     </div>
+    <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
       <details className={styles.history} open>
         <summary>Conversation history</summary>
@@ -188,14 +203,14 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
           </div>}
           <details className={styles.suggestionDetails} open={!messages.length}>
             <summary>Suggested questions</summary>
-            <div className={styles.suggestions}>{askSuggestions[role].map(suggestion =>
-              <button type="button" key={suggestion} className={styles.secondary} onClick={() => ask(suggestion)}>{suggestion}</button>)}</div>
+            {access.available && <AdaptiveAiSuggestions role={role} onSelect={value => ask(value, true)} />}
           </details>
           <div className={styles.workspace} role="log" aria-label="Conversation" aria-live="polite">
             {messages.map(message => <article key={message.id}
               className={styles.message + (message.kind === "user" ? " " + styles.user : "")}>
               <p className={styles.meta}>{message.kind === "user" ? "You" : "Ask Flowgrithm"}</p>
               {message.reply ? answer(message.reply, message) : <p>{message.text}</p>}
+              {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
               {message.attachments?.length ? <div className={styles.sources} aria-label="Attached photos">
                 {message.attachments.map((file, index) => <span className={styles.source} key={file + index}>{file}</span>)}
               </div> : null}
@@ -217,7 +232,7 @@ function AskConversation({ role, projectName = primaryProject, allocation }: Ask
               </button>
               <button type="button" disabled className={styles.secondary} title="Voice input is planned for a future release.">Voice · Planned</button>
             </div>
-            <button type="submit" className={styles.primary} disabled={!question.trim() || photos.busy}>Send</button>
+            <button type="submit" className={styles.primary} disabled={!access.available || !question.trim() || photos.busy}>Send</button>
           </div>
         </form>
       </div>

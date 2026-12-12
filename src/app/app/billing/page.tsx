@@ -76,7 +76,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (!company) notFound();
 
   const historyFields = "id,project_id,reference,amount_minor,currency,status,occurred_at";
-  const [projectResponse, subscriptionResponse, billResponse, reviewResponse, pendingResponse, paymentResponse, invoiceResponse] = await Promise.all([
+  const [projectResponse, subscriptionResponse, billResponse, reviewResponse, pendingResponse, paymentResponse, invoiceResponse, aiResponse] = await Promise.all([
     client.from("projects").select("id,name,status").eq("company_id", company.id).order("name"),
     client.from("subscriptions").select("project_id,status,provider,amount_minor,currency,current_period_end,cancel_at_period_end").eq("company_id", company.id),
     client.rpc("company_monthly_bill", { p_company_id: company.id }),
@@ -87,8 +87,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       .eq("record_type", "payment").order("occurred_at", { ascending: false }).limit(100),
     client.from("subscription_billing_records").select(historyFields).eq("company_id", company.id)
       .eq("record_type", "invoice").order("occurred_at", { ascending: false }).limit(100),
+    client.rpc("company_ai_usage", { p_company_id: company.id }),
   ]);
 
+  const aiUsage = aiResponse.data as { messages: number; active_users: number; completed_actions: number } | null;
   const projects: Project[] = projectResponse.data ?? [];
   const projectNames = new Map(projects.map(({ id, name }) => [id, name]));
   const subscriptions: Subscription[] = subscriptionResponse.data ?? [];
@@ -154,6 +156,15 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         })}
         empty="Create a project to see its subscription status here."
       />}
+    </Panel>
+    <Panel title="Ask Flowgrithm">
+      {aiUsage ? <div className="metrics" aria-label="Company AI usage this cycle">
+        <div className="metric"><p>Messages</p><strong>{aiUsage.messages}</strong></div>
+        <div className="metric"><p>Active users</p><strong>{aiUsage.active_users}</strong></div>
+        <div className="metric"><p>Completed actions</p><strong>{aiUsage.completed_actions}</strong></div>
+      </div> : <p className="subtle">AI usage records are unavailable.</p>}
+      <p className="subtle">Optional, company-paid access for selected projects.</p>
+      <LinkButton href="/pricing">Compare plans</LinkButton>
     </Panel>
     <Panel title="Billing requests" id="billing-requests">
       <Feedback value={query.result} messages={messages} />

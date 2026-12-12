@@ -1,0 +1,105 @@
+.workspace {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.twoColumn {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.twoColumn > * { min-width: 0; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.actions [aria-pressed="true"] {
+  border-color: #24262a;
+  background: #24262a;
+  color: #fff;
+}
+
+.table { min-width: 0; }
+.table table { width: 100%; min-width: 425px; }
+.table :is(th, td) {
+  min-width: 84px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.table :is(th, td).wide { min-width: 160px; }
+.table :is(th, td).nowrap { white-space: nowrap; }
+.table tbody th { text-align: left; }
+
+.rankList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rankHeader { display: flex; justify-content: space-between; gap: 10px; font-size: .87rem; }
+.rankHeader strong { flex: 0 0 auto; }
+.track {
+  display: block;
+  height: 6px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #eaebed;
+}
+.track span { display: block; height: 100%; border-radius: inherit; background: #494a4e; }
+
+.caption { margin: 0; color: #555b64; font-size: .85rem; }
+.scope {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+}
+.scope dt { color: #555b64; font-size: .82rem; }
+.scope dd { margin: 0; overflow-wrap: anywhere; }
+
+.phase {
+  border-top: 1px solid #e2e2e4;
+  padding-top: 14px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: .9rem;
+}
+.check input { width: 18px; height: 18px; accent-color: #252525; }
+
+.message {
+  padding: 11px 13px;
+  border: 1px solid #e0e1e4;
+  border-radius: 11px;
+  background: #f6f7f8;
+}
+.message p { margin: 4px 0 0; }
+.anchor { scroll-margin-top: 90px; outline-offset: 5px; }
+
+@media (max-width: 900px) {
+  .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .twoColumn { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .table :is(th, td).wide { min-width: 124px; }
+}

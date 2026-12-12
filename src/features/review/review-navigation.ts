@@ -4,27 +4,47 @@ export const reviewRoles = {
   procurement: { label: "Procurement", work: "Orders", actor: "Riley Shah" },
   finance: { label: "Finance", work: "Reconciliation", actor: "Avery Foster" },
   company: { label: "Company Admin", work: "Projects", actor: "Robin Morgan" },
-  owner: { label: "Platform Owner", work: "Platform records", actor: "Alex Bennett" },
+  owner: { label: "Platform Owner", work: "Companies", actor: "Alex Bennett" },
 } as const;
 
 export type ReviewRole = keyof typeof reviewRoles;
-export type ReviewView = "overview" | "work" | "allocations" | "ask" | "notifications";
+export type ReviewView = "overview" | "work" | "allocations" | "ask" | "notifications" | "plans" | "ai-usage"
+  | "subscriptions" | "revenue" | "leads" | "question-intelligence" | "ai-infrastructure" | "security" | "settings";
+type ReviewNavItem = { view: ReviewView; label: string };
+
+const ownerNavigation: ReviewNavItem[] = [
+  { view: "overview", label: "Overview" },
+  { view: "work", label: "Companies" },
+  { view: "subscriptions", label: "Subscriptions" },
+  { view: "revenue", label: "Revenue" },
+  { view: "leads", label: "Leads" },
+  { view: "ai-usage", label: "AI Usage" },
+  { view: "question-intelligence", label: "Question Intelligence" },
+  { view: "ai-infrastructure", label: "AI Infrastructure" },
+  { view: "security", label: "Security & Diagnostics" },
+  { view: "notifications", label: "Notifications" },
+  { view: "ask", label: "Ask Flowgrithm" },
+  { view: "settings", label: "Settings" },
+];
 
 export function reviewHref(role: ReviewRole, view: ReviewView = "overview") {
   return `/review?role=${role}&view=${view}`;
 }
 
-export function reviewNavigation(role: ReviewRole): { view: ReviewView; label: string }[] {
+export function reviewNavigation(role: ReviewRole): ReviewNavItem[] {
+  if (role === "owner") return ownerNavigation;
   return [
     { view: "overview", label: "Overview" },
     { view: "work", label: reviewRoles[role].work },
     ...(role === "gate" ? [{ view: "allocations" as const, label: "Allocations" }] : []),
     { view: "ask", label: "Ask Flowgrithm" },
+    { view: "ai-usage", label: role === "company" ? "AI access and usage" : "My AI usage" },
+    ...(role === "company" ? [{ view: "plans" as const, label: "Plans" }] : []),
     { view: "notifications", label: "Notifications" },
   ];
 }
 
-export function resolveReviewRole(value: string | string[] | undefined): ReviewRole {
+export function resolveReviewRole(value: string | string[] | undefined) {
   return typeof value === "string" && Object.hasOwn(reviewRoles, value) ? value as ReviewRole : "gate";
 }
 

@@ -171,3 +171,7 @@
   .account summary { width: 32px; height: 32px; }
   .context { font-size: .73rem; gap: 6px 9px; }
 }
+
+@media (min-width: 821px) {
+  .sidebar { max-height: calc(100dvh - 64px); overflow-y: auto; }
+}

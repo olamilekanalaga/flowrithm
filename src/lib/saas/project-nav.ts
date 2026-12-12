@@ -10,6 +10,7 @@ const resources = {
   invoices: "Invoices",
   reconciliation: "Reconciliation",
   notifications: "Notifications",
+  "ai-usage": "My AI usage",
 } as const;
 
 export type ProjectResource = keyof typeof resources;
@@ -26,7 +27,7 @@ const sections: Record<string, ProjectResource[]> = {
 
 export function projectResources(role: string) {
   const authorised = sections[role];
-  const destinations: ProjectResource[] = authorised ? [...authorised, "notifications"] : [];
+  const destinations: ProjectResource[] = authorised ? [...authorised, "notifications", "ai-usage"] : [];
   return destinations.map(id => ({ id, label: resources[id] }));
 }
 

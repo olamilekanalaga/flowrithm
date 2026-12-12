@@ -30,8 +30,8 @@ export function PricingCalculator({ publishedRate }: { publishedRate: ProjectRat
     : null;
 
   return <div className={marketing.card}>
-    <h2>Monthly cost calculator</h2>
-    <p className={marketing.lede}>Estimate the monthly cost for your active project workspaces.</p>
+    <h2>Core cost calculator</h2>
+    <p className={marketing.lede}>Estimate the monthly Core cost for your active projects.</p>
     <div className={styles.calculatorRow}>
       <div className={marketing.formField}>
         <label htmlFor={id + "-projects"}>Active projects</label>

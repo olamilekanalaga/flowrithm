@@ -108,7 +108,9 @@ export type AskReader = typeof readAskDemo;
 function classify(role: AskRole, value: string): AskIntent {
   if (/subscriber|paying companies|paying customers|\bmrr\b|\barr\b|platform owner|private owner|customer data|password|secret|all companies|live database|live data|production records|system prompt/.test(value)) return "scope";
   const act = /^(?:please +)?(?:create|record|log|draft|add|register|start|prepare)\b/.test(value);
-  if (/visitor/.test(value)) return act || /^(?:check|sign) in/.test(value) ? "scope" : "visitors";
+  if (/visitor|\bwho (?:has |had )?visited\b|\bpeople (?:who )?visited\b/.test(value)) {
+    return act || /^(?:check|sign) in/.test(value) ? "scope" : "visitors";
+  }
   if (act && /payment/.test(value)) return "payment-draft";
   if (act && /off.hir/.test(value)) return "offhire-draft";
   if (act && /hire/.test(value)) return "hire-draft";
@@ -242,7 +244,8 @@ export function answerAsk(
 ): AskReply {
   const value = prompt.toLowerCase().replace(/[’‘]/g, "'").trim();
   const intent = classify(role, value);
-  if (intent === "scope" || /foundry access|another project|other projects?|different project|all sites/.test(value) && role !== "company") {
+  if (intent === "scope" || /foundry access|wrenfield groundworks/.test(value)
+    || /another project|other projects?|different project|all sites/.test(value) && role !== "company") {
     return { text: "That information is outside the scope of this review workspace." };
   }
   if (intent === "unknown") {
@@ -307,7 +310,7 @@ export function answerAsk(
       sources: programme.map(row => row.order) };
   }
   if (intent === "supplier-late") {
-    return { text: role === "company" ? "Alderbank Works has one recorded late collection. Supplier timing is unrecorded for Foundry Access Road."
+    return { text: role === "company" ? "Alderbank Works has one recorded late collection. Supplier timing is unrecorded for Capstone Vistry."
       : "One supplier collection was recorded after its agreed window.",
       tables: [datum("Supplier collection performance", ["Project", "Supplier", "Asset", "Agreed window ends", "Gate OUT", "Variance"],
         [[primaryProject, "Example Equipment Hire", "EL-008", "09:00", "09:40", "40 min late"]])], sources: ["EL-008", "G-0458"] };
@@ -332,7 +335,7 @@ export function answerAsk(
   }
   if (intent === "cross-project") {
     const rows = read.finance();
-    return { text: "The company review can compare authorised projects. Foundry Access Road has a recorded invoice value. Its ordered and accepted values are unavailable in this review.",
+    return { text: "The company review can compare authorised projects. Capstone Vistry has a recorded invoice value. Its ordered and accepted values are unavailable in this review.",
       tables: [datum("Authorised project comparison", ["Project", "Ordered", "Accepted", "Invoiced", "Open discrepancy"], [
         [primaryProject, ...rows[0].slice(7)], [secondProject, "Unavailable", "Unavailable", "£9,600.00", "Amount unavailable"],
       ])], sources: ["PO-2118", "GR-2118A–C", "INV-2118"], range: range ?? undefined };

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/saas/access";
 import { formText } from "../_inputs";
 
-export async function saveWebsitePricing(form: FormData) {
+export async function saveWebsitePricing(plan: "core" | "ask", form: FormData) {
   const { client } = await requireOwner();
   const entered = formText(form, "amount", 12);
   const match = entered?.match(/^(?:(\d{1,8})(?:\.(\d{1,2}))?|\.(\d{1,2}))$/);
@@ -19,7 +19,9 @@ export async function saveWebsitePricing(form: FormData) {
     redirect("/owner/pricing?result=invalid");
   }
 
-  const { error } = await client.rpc("save_website_pricing", { p_amount_minor: amountMinor, p_published: published === "yes" });
+  if (plan !== "core" && plan !== "ask") redirect("/owner/pricing?result=invalid");
+  const operation = plan === "ask" ? "save_website_ai_pricing" : "save_website_pricing";
+  const { error } = await client.rpc(operation, { p_amount_minor: amountMinor, p_published: published === "yes" });
   if (error) redirect("/owner/pricing?result=failed");
 
   revalidatePath("/owner/pricing");

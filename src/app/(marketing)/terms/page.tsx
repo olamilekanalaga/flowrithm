@@ -25,6 +25,11 @@ export default function TermsPage() {
           <h2>Subscriptions</h2>
           <p>Project subscriptions are managed through the registered company account. For questions about an account or subscription, <Link href="/contact">contact Flowgrithm</Link>.</p>
         </section>
+        <section>
+          <h2>Optional Ask Flowgrithm</h2>
+          <p>Your company may choose an AI upgrade for individual projects. Its price, allowance and renewal terms will be set out before activation. Manual workflows remain available under Core. Check proposals before confirming operational or financial actions.</p>
+          <p>The customer data-processing agreement will cover conversation processing, authorised support and AI providers. See the <Link href="/privacy">draft privacy notice</Link>.</p>
+        </section>
         <p className={styles.notice}>Final provider details, subscription terms, cancellations, refunds and other commercial terms will be confirmed before paid service launches.</p>
       </div>
     </div>
