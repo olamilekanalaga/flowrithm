@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { reviewRegistrationFieldLabels, type ReviewRegistrationField } from "./review-registration-fields";
+import { representativeName, reviewRegistrationFieldLabels, type ReviewRegistrationField } from "./review-registration-fields";
 
 const storageKey = "flowgrithm-guided-registration";
 const detailFields = Object.keys(reviewRegistrationFieldLabels) as ReviewRegistrationField[];
@@ -33,10 +33,11 @@ function subscribeToRegistration(callback: () => void) {
 }
 
 function detailsFrom(read: (field: ReviewRegistrationField) => unknown): AccountDetails {
-  return Object.fromEntries(detailFields.map(field => {
+  const details = Object.fromEntries(detailFields.map(field => {
     const value = read(field);
     return [field, typeof value === "string" ? value : ""];
   })) as AccountDetails;
+  return { ...details, representative: details.representative.trim() || representativeName(details.firstName, details.lastName) };
 }
 
 function savedImage(value: unknown): string | undefined {
@@ -57,7 +58,11 @@ function parseRegistration(value: string): GuidedRegistration | null {
       };
     }
     if (typeof record?.name === "string") {
-      return { id, details: detailsFrom(field => field === "firstName" ? record.name : record[field]) };
+      return {
+        id,
+        details: detailsFrom(field => field === "firstName" ? record.name : record[field]),
+        photo: savedImage(record.photo),
+      };
     }
   } catch {
     return null;
@@ -91,28 +96,26 @@ function writeRegistration(record: GuidedRegistration, allowTemporary = false) {
   return true;
 }
 
-export function saveGuidedRegistration(fields: FormData, photo?: string) {
+export function saveGuidedRegistration(fields: FormData, logo?: string) {
   if (readGuidedRegistration()) return;
   writeRegistration({
     id: window.crypto.randomUUID(),
     details: detailsFrom(field => fields.get(field)),
-    photo: savedImage(photo),
+    logo: savedImage(logo),
   }, true);
 }
 
-export function updateGuidedProfile({ firstName, lastName, companyName, photo, logo }: {
+export function updateGuidedProfile({ firstName, lastName, companyName, logo }: {
   firstName: string;
   lastName: string;
   companyName: string;
-  photo?: string;
   logo?: string;
 }) {
   const registration = readGuidedRegistration();
   if (!registration) return false;
   return writeRegistration({
-    id: registration.id,
+    ...registration,
     details: { ...registration.details, firstName, lastName, companyName },
-    photo: savedImage(photo),
     logo: savedImage(logo),
   });
 }

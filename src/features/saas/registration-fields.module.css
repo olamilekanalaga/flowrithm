@@ -28,7 +28,7 @@
   text-align: center;
 }
 
-.photoSection {
+.logoSection {
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -37,7 +37,7 @@
   text-align: center;
 }
 
-.photoPicker {
+.logoPicker {
   position: relative;
   display: grid;
   justify-items: center;
@@ -48,7 +48,7 @@
   cursor: pointer;
 }
 
-.photoCircle {
+.logoCircle {
   position: relative;
   display: grid;
   width: 98px;
@@ -59,62 +59,22 @@
   background: var(--soft);
 }
 
-.photoPicker:has(.photoInput:focus-visible) .photoCircle {
+.logoPicker:has(.logoInput:focus-visible) .logoCircle {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 
-.photoPicker:hover .photoCircle {
+.logoPicker:hover .logoCircle {
   border-color: var(--muted);
 }
 
-.photoCircle .photoPreview {
-  background: var(--paper);
+.logoAdd {
   color: var(--ink);
-}
-
-.photoSilhouette {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  color: var(--muted);
-}
-
-.photoSilhouette::before,
-.photoSilhouette::after {
-  content: "";
-  border: 1.5px solid currentColor;
-}
-
-.photoSilhouette::before {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-}
-
-.photoSilhouette::after {
-  width: 28px;
-  height: 14px;
-  border-radius: 14px 14px 5px 5px;
-}
-
-.photoAdd {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  width: 27px;
-  height: 27px;
-  place-items: center;
-  border: 1px solid var(--control);
-  border-radius: 50%;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 18px;
+  font-size: 30px;
   line-height: 1;
 }
 
-.photoPicker .photoInput {
+.logoPicker .logoInput {
   position: absolute;
   inset: 0;
   height: 100%;

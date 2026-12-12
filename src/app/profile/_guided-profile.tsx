@@ -1,13 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { ProfileAvatar } from "@/components/profile-avatar";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Button, Card, DetailList, Field } from "@/components/ui";
 import { GuidedCompanyShell } from "@/features/saas/guided-company-shell";
 import { updateGuidedProfile, useGuidedRegistration } from "@/features/saas/guided-registration-store";
 import { formText } from "@/lib/saas/forms";
-import { prepareAvatarPhoto } from "@/lib/saas/prepare-avatar-photo";
 import { prepareCompanyLogo } from "@/lib/saas/prepare-company-logo";
 import { ProfileIdentity } from "./profile-identity";
 import styles from "./profile.module.css";
@@ -15,121 +13,95 @@ import editorStyles from "./guided-profile.module.css";
 
 type Registration = NonNullable<ReturnType<typeof useGuidedRegistration>["registration"]>;
 
-function useImageDraft(saved: string | undefined, prepare: (file: File) => Promise<string>, errorMessage: string) {
-  const [draft, setDraft] = useState<string | null>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const latest = useRef(0);
+function GuidedProfileEditor({ registration }: { registration: Registration }) {
+  const { details } = registration;
+  const name = [details.firstName, details.lastName].map(part => part.trim()).filter(Boolean).join(" ");
+  const [logoDraft, setLogoDraft] = useState<string | null>();
+  const [readingLogo, setReadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string>();
+  const [feedback, setFeedback] = useState<"saved" | "failed">();
+  const latestLogo = useRef(0);
+  const logoErrorId = useId();
+  const previewLogo = logoDraft === undefined ? registration.logo : logoDraft ?? undefined;
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
+  async function selectLogo(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
 
-    const selection = ++latest.current;
-    setBusy(true);
-    setError(undefined);
+    const selection = ++latestLogo.current;
+    setReadingLogo(true);
+    setLogoError(undefined);
     try {
-      const image = await prepare(file);
-      if (latest.current === selection) setDraft(image);
+      const image = await prepareCompanyLogo(file);
+      if (latestLogo.current === selection) setLogoDraft(image);
     } catch (cause) {
-      if (latest.current === selection) {
-        setError(cause instanceof Error && cause.name === "Error" ? cause.message || errorMessage : errorMessage);
+      if (latestLogo.current === selection) {
+        setLogoError(cause instanceof Error && cause.name === "Error" && cause.message
+          ? cause.message : "The company logo could not be opened.");
       }
     } finally {
-      if (latest.current === selection) setBusy(false);
+      if (latestLogo.current === selection) setReadingLogo(false);
     }
   }
 
-  function remove() {
-    latest.current += 1;
-    setDraft(null);
-    setError(undefined);
-    setBusy(false);
+  function removeLogo() {
+    latestLogo.current += 1;
+    setLogoDraft(null);
+    setReadingLogo(false);
+    setLogoError(undefined);
+    setFeedback(undefined);
   }
-
-  return {
-    image: draft === undefined ? saved : draft ?? undefined,
-    choose, remove, busy, error,
-    accept: () => setDraft(undefined),
-  };
-}
-
-function ImagePicker({ label, preview, selection, onRemove }: {
-  label: "profile photo" | "company logo";
-  preview: ReactNode;
-  selection: ReturnType<typeof useImageDraft>;
-  onRemove: () => void;
-}) {
-  const errorId = useId();
-  return <div className="stack">
-    <div className={editorStyles.imageRow}>
-      {preview}
-      <div className={editorStyles.imageActions}>
-        <label className={editorStyles.picker}>
-          <span className="button button-secondary">{selection.image ? "Change " : "Add "}{label}</span>
-          <input className={editorStyles.fileInput} type="file" accept="image/jpeg,image/png,image/webp"
-            onChange={selection.choose} aria-invalid={Boolean(selection.error)}
-            aria-describedby={selection.error ? errorId : undefined} />
-        </label>
-        {selection.image && <Button type="button" variant="ghost" onClick={() => { selection.remove(); onRemove(); }}>Remove {label}</Button>}
-      </div>
-    </div>
-    {selection.busy && <p className="subtle" role="status">Preparing {label}…</p>}
-    {selection.error && <p className="field-error" id={errorId} role="alert">{selection.error}</p>}
-  </div>;
-}
-
-function GuidedProfileEditor({ registration }: { registration: Registration }) {
-  const { details } = registration;
-  const name = [details.firstName, details.lastName].map(part => part.trim()).filter(Boolean).join(" ");
-  const photo = useImageDraft(registration.photo, prepareAvatarPhoto, "The profile photo could not be opened.");
-  const logo = useImageDraft(registration.logo, prepareCompanyLogo, "The company logo could not be opened.");
-  const [feedback, setFeedback] = useState<"saved" | "failed">();
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (photo.busy || logo.busy) return;
+    if (readingLogo) return;
     const form = new FormData(event.currentTarget);
     const saved = updateGuidedProfile({
       firstName: formText(form, "first_name"),
       lastName: formText(form, "last_name"),
       companyName: formText(form, "company_name"),
-      photo: photo.image,
-      logo: logo.image,
+      logo: previewLogo,
     });
-    if (saved) {
-      photo.accept();
-      logo.accept();
-    }
+    if (saved) setLogoDraft(undefined);
     setFeedback(saved ? "saved" : "failed");
   }
 
   return <main className={styles.page}>
     <section className={styles.profileCard + " " + editorStyles.identityCard} aria-label="Profile">
-      <ProfileIdentity name={name || "Your profile"} photo={registration.photo}
-        role="Company Admin" assignment={details.companyName} />
+      <ProfileIdentity name={name || "Your profile"} role="Company Admin" assignment={details.companyName}
+        companyAvatar={{ name: details.companyName.trim() || "Company", logo: registration.logo }} />
     </section>
     <form className="stack" method="post" onSubmit={save} onChange={() => setFeedback(undefined)}>
       <div className={editorStyles.columns}>
         <Card title="Personal information">
-          <ImagePicker label="profile photo" selection={photo} onRemove={() => setFeedback(undefined)}
-            preview={<ProfileAvatar name={name} src={photo.image} size={68} />} />
           <div className="form-grid">
             <Field label="First name"><input name="first_name" autoComplete="given-name" defaultValue={details.firstName} maxLength={80} /></Field>
             <Field label="Last name"><input name="last_name" autoComplete="family-name" defaultValue={details.lastName} maxLength={80} /></Field>
           </div>
         </Card>
         <Card title="Company details">
-          <ImagePicker label="company logo" selection={logo} onRemove={() => setFeedback(undefined)} preview={<div className={editorStyles.logoPreview}>
-            {logo.image ? <Image src={logo.image} fill sizes="120px" alt="Company logo preview" unoptimized /> : <span>No logo</span>}
-          </div>} />
+          <div className={editorStyles.imageRow}>
+            <div className={editorStyles.logoPreview}>
+              {previewLogo ? <Image src={previewLogo} fill sizes="120px" alt="Company logo preview" unoptimized /> : <span>No logo</span>}
+            </div>
+            <div className={editorStyles.imageActions}>
+              <label className={editorStyles.picker}>
+                <span className="button button-secondary">{previewLogo ? "Change company logo" : "Add company logo"}</span>
+                <input className={editorStyles.fileInput} type="file" accept="image/jpeg,image/png,image/webp"
+                  onChange={selectLogo} aria-invalid={Boolean(logoError)} aria-describedby={logoError ? logoErrorId : undefined} />
+              </label>
+              {previewLogo && <Button type="button" variant="ghost" onClick={removeLogo}>Remove company logo</Button>}
+            </div>
+          </div>
+          {readingLogo && <p className="subtle" role="status">Preparing company logo…</p>}
+          {logoError && <p className="field-error" id={logoErrorId} role="alert">{logoError}</p>}
           <Field label="Company name"><input name="company_name" autoComplete="organization" defaultValue={details.companyName} maxLength={160} /></Field>
         </Card>
       </div>
       <div className="actions">
-        <Button type="submit" disabled={photo.busy || logo.busy}>Save changes</Button>
+        <Button type="submit" disabled={readingLogo}>Save changes</Button>
       </div>
       {feedback === "saved" && <p className="notice notice-positive" role="status">Profile saved.</p>}
       {feedback === "failed" && <p className="notice notice-negative" role="alert">The profile could not be saved to this browser’s storage.</p>}

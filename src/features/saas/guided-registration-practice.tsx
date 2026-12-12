@@ -2,65 +2,72 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { prepareAvatarPhoto } from "@/lib/saas/prepare-avatar-photo";
+import { prepareCompanyLogo } from "@/lib/saas/prepare-company-logo";
 import { saveGuidedRegistration, useGuidedRegistration } from "./guided-registration-store";
 import { ReviewRegistrationFields } from "./review-registration-fields";
 
 export function GuidedRegistrationPractice() {
   const router = useRouter();
   const { ready, registration } = useGuidedRegistration();
-  const [photo, setPhoto] = useState<string>();
-  const [photoError, setPhotoError] = useState<string>();
-  const [readingPhoto, setReadingPhoto] = useState(false);
-  const photoRequest = useRef(0);
+  const [logo, setLogo] = useState<string>();
+  const [logoError, setLogoError] = useState<string>();
+  const [readingLogo, setReadingLogo] = useState(false);
+  const logoRequest = useRef(0);
+  const [nameError, setNameError] = useState(false);
 
   const shouldContinue = ready && registration !== null;
   useEffect(() => {
     if (shouldContinue) router.replace("/app/projects");
   }, [router, shouldContinue]);
 
-  async function changePhoto(event: ChangeEvent<HTMLInputElement>) {
+  async function changeLogo(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
 
-    const request = ++photoRequest.current;
-    setPhotoError(undefined);
-    setReadingPhoto(true);
+    const request = ++logoRequest.current;
+    setLogoError(undefined);
+    setReadingLogo(true);
     try {
-      const prepared = await prepareAvatarPhoto(file);
-      if (photoRequest.current === request) setPhoto(prepared);
+      const prepared = await prepareCompanyLogo(file);
+      if (logoRequest.current === request) setLogo(prepared);
     } catch {
-      if (photoRequest.current === request) setPhotoError("The photo could not be opened. Choose another image.");
+      if (logoRequest.current === request) setLogoError("The company logo could not be opened. Choose another image.");
     } finally {
-      if (photoRequest.current === request) setReadingPhoto(false);
+      if (logoRequest.current === request) setReadingLogo(false);
     }
   }
 
-  function removePhoto() {
-    photoRequest.current += 1;
-    setPhoto(undefined);
-    setPhotoError(undefined);
-    setReadingPhoto(false);
+  function removeLogo() {
+    logoRequest.current += 1;
+    setLogo(undefined);
+    setLogoError(undefined);
+    setReadingLogo(false);
   }
 
   function saveRegistration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || registration || readingPhoto) return;
-    saveGuidedRegistration(new FormData(event.currentTarget), photo);
+    if (!ready || registration || readingLogo) return;
+    const fields = new FormData(event.currentTarget);
+    if (!String(fields.get("firstName") ?? "").trim() || !String(fields.get("lastName") ?? "").trim()) {
+      setNameError(true);
+      return;
+    }
+    saveGuidedRegistration(fields, logo);
   }
 
   if (!ready || shouldContinue) return <p className="subtle" role="status">Loading…</p>;
 
-  return <form className="stack" method="post" noValidate onSubmit={saveRegistration}>
+  return <form className="stack" method="post" onSubmit={saveRegistration} onChange={() => setNameError(false)}>
+    {nameError && <p className="field-error" role="alert">Enter your first and last names.</p>}
     <ReviewRegistrationFields
       values={{}}
-      photo={photo}
-      photoError={photoError}
-      onPhotoChange={changePhoto}
-      onPhotoRemove={removePhoto}
+      logo={logo}
+      logoError={logoError}
+      onLogoChange={changeLogo}
+      onLogoRemove={removeLogo}
     />
-    <button className="button button-primary" disabled={readingPhoto}>Create account</button>
+    <button className="button button-primary" disabled={readingLogo}>Create account</button>
   </form>;
 }

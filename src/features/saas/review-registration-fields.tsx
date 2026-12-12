@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ChangeEvent, type HTMLAttributes } from "react";
+import { useId, useState, type ChangeEvent, type HTMLAttributes } from "react";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Field } from "@/components/ui";
 import styles from "./registration-fields.module.css";
@@ -19,46 +19,54 @@ export const reviewRegistrationFieldLabels = {
 
 export type ReviewRegistrationField = keyof typeof reviewRegistrationFieldLabels;
 
+export function representativeName(firstName: string, lastName: string) {
+  return [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
+}
+
 type ReviewRegistrationFieldsProps = {
-  photo?: string;
-  onPhotoChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  onPhotoRemove: () => void;
+  logo?: string;
+  onLogoChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onLogoRemove: () => void;
   values: Partial<Record<ReviewRegistrationField, string>>;
-  photoError?: string;
+  logoError?: string;
 };
 
-function RegistrationTextField({ field, value, inputMode }: {
+function RegistrationTextField({ field, value, inputMode, required, onChange }: {
   field: ReviewRegistrationField;
   value?: string;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+  required?: boolean;
+  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   return <Field label={reviewRegistrationFieldLabels[field]}>
-    <input name={field} type="text" inputMode={inputMode} defaultValue={value ?? ""} autoComplete="off" />
+    <input name={field} type="text" inputMode={inputMode} defaultValue={value ?? ""} autoComplete="off" required={required} onChange={onChange} />
   </Field>;
 }
 
-export function ReviewRegistrationFields({ photo, onPhotoChange, onPhotoRemove, values, photoError }: ReviewRegistrationFieldsProps) {
-  const photoErrorId = useId();
-  const photoLabel = photo ? "Change profile photo" : "Add profile photo";
-  const name = [values.firstName, values.lastName].filter(Boolean).join(" ");
+export function ReviewRegistrationFields({ logo, onLogoChange, onLogoRemove, values, logoError }: ReviewRegistrationFieldsProps) {
+  const logoErrorId = useId();
+  const logoLabel = logo ? "Change company logo" : "Add company logo";
+  const name = values.companyName ?? "Company";
+  const [firstName, setFirstName] = useState(values.firstName ?? "");
+  const [lastName, setLastName] = useState(values.lastName ?? "");
 
   return <>
-    <div className={styles.photoSection}>
-      <label className={styles.photoPicker}>
-        <span className={styles.photoCircle} aria-hidden="true">
-          {photo ? <ProfileAvatar className={styles.photoPreview} name={name} src={photo} size={90} />
-            : <><span className={styles.photoSilhouette} /><span className={styles.photoAdd}>+</span></>}
+    <div className={styles.logoSection}>
+      <label className={styles.logoPicker}>
+        <span className={styles.logoCircle} aria-hidden="true">
+          {logo ? <ProfileAvatar className="company-avatar" name={name} src={logo} size={90} />
+            : <span className={styles.logoAdd}>+</span>}
         </span>
-        <span>{photoLabel}</span>
-        <input className={styles.photoInput} type="file" accept="image/jpeg,image/png,image/webp"
-          onChange={onPhotoChange} aria-invalid={Boolean(photoError)} aria-describedby={photoError ? photoErrorId : undefined} />
+        <span>{logoLabel}</span>
+        <input className={styles.logoInput} type="file" accept="image/jpeg,image/png,image/webp"
+          onChange={onLogoChange} aria-invalid={Boolean(logoError)} aria-describedby={logoError ? logoErrorId : undefined} />
       </label>
-      {photo && <button className="button button-ghost" type="button" onClick={onPhotoRemove}>Remove photo</button>}
-      {photoError && <p className="field-error" id={photoErrorId} role="alert">{photoError}</p>}
+      {logo && <button className="button button-ghost" type="button" onClick={onLogoRemove}>Remove company logo</button>}
+      {logoError && <p className="field-error" id={logoErrorId} role="alert">{logoError}</p>}
     </div>
     <div className={styles.paired}>
-      <RegistrationTextField field="firstName" value={values.firstName} />
-      <RegistrationTextField field="lastName" value={values.lastName} />
+      <RegistrationTextField field="firstName" value={values.firstName} required onChange={event => setFirstName(event.currentTarget.value)} />
+      <RegistrationTextField field="lastName" value={values.lastName} required onChange={event => setLastName(event.currentTarget.value)} />
     </div>
     <RegistrationTextField field="companyName" value={values.companyName} />
     <div className={styles.paired}>
@@ -67,7 +75,9 @@ export function ReviewRegistrationFields({ photo, onPhotoChange, onPhotoRemove, 
     </div>
     <div className={styles.paired}>
       <RegistrationTextField field="registrationNumber" value={values.registrationNumber} />
-      <RegistrationTextField field="representative" value={values.representative} />
+      <Field label={reviewRegistrationFieldLabels.representative}>
+        <input name="representative" value={representativeName(firstName, lastName)} readOnly />
+      </Field>
     </div>
     <Field label={reviewRegistrationFieldLabels.address}>
       <textarea name="address" defaultValue={values.address ?? ""} autoComplete="off" />
