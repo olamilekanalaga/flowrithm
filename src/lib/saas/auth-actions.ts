@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "./access";
 import { appOrigin, supabaseConfig } from "./config";
 import { authPath, employeeRoles, formText, safeNext } from "./forms";
+import { isRegistrationReview, registrationReviewLockedPath } from "./guided-review";
 import { clearInvitationCode, lookupInvitation, parseInvitation, redeemStoredInvitation, storedInvitationCode, storeInvitationCode } from "./project-invitations";
 import { serverClient } from "./supabase";
 
@@ -45,7 +46,7 @@ function companyRegistrationFields(form: FormData) {
 }
 
 export async function signIn(form: FormData) {
-  const next = safeNext(formText(form, "next"));
+  const next = isRegistrationReview() ? "/app" : safeNext(formText(form, "next"));
   if (!supabaseConfig()) redirect(authPath("/login", { error: "configuration", next }));
   const client = await serverClient();
   const { error } = await client.auth.signInWithPassword(credentials(form));
@@ -95,6 +96,7 @@ export async function submitCompanyRegistration(form: FormData) {
 }
 
 export async function enterProjectInvitation(form: FormData) {
+  if (isRegistrationReview()) redirect(registrationReviewLockedPath);
   const code = parseInvitation(formText(form, "invitation"));
   if (!supabaseConfig()) redirect("/join?error=configuration");
   const invitation = code ? await lookupInvitation(await serverClient(), code) : null;
@@ -107,11 +109,13 @@ export async function enterProjectInvitation(form: FormData) {
 }
 
 export async function changeProjectInvitation() {
+  if (isRegistrationReview()) redirect(registrationReviewLockedPath);
   await clearInvitationCode();
   redirect("/join");
 }
 
 export async function registerEmployee(form: FormData) {
+  if (isRegistrationReview()) redirect(registrationReviewLockedPath);
   if (!supabaseConfig()) redirect("/join?error=configuration");
   const code = await storedInvitationCode();
   if (!code) redirect("/join?error=invitation");
@@ -143,6 +147,7 @@ export async function registerEmployee(form: FormData) {
 }
 
 export async function joinWithProjectInvitation() {
+  if (isRegistrationReview()) redirect(registrationReviewLockedPath);
   const { client, user } = await requireUser();
   if (!user.email_confirmed_at) redirect("/join?error=verification");
   const projectId = await redeemStoredInvitation(client);
@@ -151,6 +156,7 @@ export async function joinWithProjectInvitation() {
 }
 
 export async function resendApplication(applicationId: string, form: FormData) {
+  if (isRegistrationReview()) redirect(registrationReviewLockedPath);
   const { client } = await requireUser();
   const requestedRole = formText(form, "requested_role");
   if (!Object.hasOwn(employeeRoles, requestedRole)) redirect("/app?error=application");
@@ -175,6 +181,9 @@ export async function confirmEmail(form: FormData) {
   const code = formText(form, "code");
   const token = formText(form, "token_hash");
   const type = formText(form, "type");
+  if (isRegistrationReview() && (requestedNext.startsWith("/join") || type === "invite")) {
+    redirect(registrationReviewLockedPath);
+  }
   const client = await serverClient();
 
   if (token && (type === "signup" || type === "recovery" || type === "invite" || type === "email")) {

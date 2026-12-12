@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { supabaseConfig } from "./config";
+import { isRegistrationReview, registrationReviewLockedPath } from "./guided-review";
 import { serverClient } from "./supabase";
 
 export const sessionUser = cache(async () => {
@@ -18,7 +19,12 @@ export const requireUser = cache(async () => {
   return session;
 });
 
+function requireWorkspaceReviewAccess() {
+  if (isRegistrationReview()) redirect(registrationReviewLockedPath);
+}
+
 export const requireOwner = cache(async () => {
+  requireWorkspaceReviewAccess();
   const session = await requireUser();
   const { data, error } = await session.client.rpc("is_platform_owner");
   if (error || data !== true) notFound();
@@ -26,6 +32,7 @@ export const requireOwner = cache(async () => {
 });
 
 export async function requireCompanyAdmin(companyId: string) {
+  requireWorkspaceReviewAccess();
   const session = await requireUser();
   const { data, error } = await session.client.from("company_memberships").select("id")
     .eq("company_id", companyId).eq("user_id", session.user.id)
@@ -35,6 +42,7 @@ export async function requireCompanyAdmin(companyId: string) {
 }
 
 export const requireProject = cache(async (projectId: string) => {
+  requireWorkspaceReviewAccess();
   const session = await requireUser();
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(projectId)) notFound();
   const { data: project, error } = await session.client.from("projects")

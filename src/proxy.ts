@@ -1,10 +1,23 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieOptions, supabaseConfig } from "@/lib/saas/config";
+import { isRegistrationReview, isRegistrationReviewRoute, registrationReviewLockedPath } from "@/lib/saas/guided-review";
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (isRegistrationReview() && !isRegistrationReviewRoute(pathname)) {
+    const headers = { "Cache-Control": "private, no-store" };
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new NextResponse("This step is locked.", { status: 403, headers });
+    }
+    const destination = pathname === "/" ? "/register" : registrationReviewLockedPath;
+    return NextResponse.redirect(new URL(destination, request.url), { headers });
+  }
+
   let response = NextResponse.next({ request });
-  if (request.nextUrl.pathname === "/review" || request.nextUrl.pathname.startsWith("/review/")) return response;
+  if (pathname === "/review" || pathname.startsWith("/review/") || /\.(?:svg|png|jpg|jpeg|gif|webp)$/.test(pathname)) {
+    return response;
+  }
   const config = supabaseConfig();
   if (!config) return response;
 
@@ -31,5 +44,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|apple-icon.png|icons/).*)"],
 };

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { requireUser } from "@/lib/saas/access";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 import { profileAvatarUrl } from "@/lib/saas/profile-avatar";
 
 export function SiteHeader({ signedIn = false, workspace, profile }: {
@@ -10,9 +11,10 @@ export function SiteHeader({ signedIn = false, workspace, profile }: {
   workspace?: string;
   profile?: { name: string; photo?: string | null };
 }) {
+  const brandHref = signedIn ? "/app" : isRegistrationReview() ? "/register" : "/";
   return <header className="workspace-header">
     <div className="workspace-bar">
-      <Link className="workspace-brand" href={signedIn ? "/app" : "/"}>
+      <Link className="workspace-brand" href={brandHref}>
         {!signedIn && <Image src="/icons/flowgrithm-192.png" width={28} height={28} alt="" unoptimized />}
         Flowgrithm
       </Link>

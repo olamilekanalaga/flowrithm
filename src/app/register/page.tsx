@@ -4,15 +4,17 @@ import { AuthScreen } from "@/features/saas/shell";
 import { sessionUser } from "@/lib/saas/access";
 import { registerCompanyAccount, submitCompanyRegistration } from "@/lib/saas/auth-actions";
 import { supabaseConfig } from "@/lib/saas/config";
+import { isRegistrationReview } from "@/lib/saas/guided-review";
 
 export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
   const [query, session] = await Promise.all([searchParams, sessionUser()]);
+  const registrationReview = isRegistrationReview();
   const metadata = session?.user.user_metadata;
   const draft = metadata?.company_registration_draft;
   const footer = <>
-    {session ? <Link className="button button-ghost" href="/app">Open workspace</Link>
+    {session ? <Link className="button button-ghost" href="/app">{registrationReview ? "View registration status" : "Open workspace"}</Link>
       : <Link className="button button-ghost" href="/login">Already have an account? Sign in</Link>}
-    <Link className="button button-secondary" href="/join">Employee registration</Link>
+    {!registrationReview && <Link className="button button-secondary" href="/join">Employee registration</Link>}
   </>;
 
   return <AuthScreen title="Register your company" footer={footer}>
