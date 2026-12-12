@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { readGuidedRegistration, useGuidedRegistration } from "./guided-registration-store";
 
-const keyPrefix = "flowgrithm-guided-projects:";
+import { guidedInvitationsPrefix, guidedProjectsPrefix as keyPrefix } from "./guided-storage-keys";
 const projectId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const subscribers = new Set<() => void>();
 const temporaryProjects = new Map<string, string>();
@@ -41,6 +41,8 @@ function parseProjects(stored: string): GuidedProject[] {
 function subscribe(callback: () => void) {
   subscribers.add(callback);
   const onStorage = (event: StorageEvent) => {
+    if (event.key === null) temporaryProjects.clear();
+    else if (event.key.startsWith(keyPrefix) && event.newValue === null) temporaryProjects.delete(event.key);
     if (event.key === null || event.key.startsWith(keyPrefix)) callback();
   };
   window.addEventListener("storage", onStorage);
@@ -80,4 +82,24 @@ export function createGuidedProject({ name, location }: Pick<GuidedProject, "nam
   }
   subscribers.forEach(callback => callback());
   return project;
+}
+
+export function removeGuidedProjectRecords(accountId: string) {
+  const storage = window.localStorage;
+  const projectKey = keyPrefix + accountId;
+  const invitationPrefix = guidedInvitationsPrefix + accountId + ":";
+  const records = [
+    ...parseProjects(storage.getItem(projectKey) ?? ""),
+    ...parseProjects(temporaryProjects.get(projectKey) ?? ""),
+  ];
+  const invitationKeys = new Set(records.map(project => guidedInvitationsPrefix + project.id));
+  // Include invitations for this account whose projects are no longer listed.
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (key?.startsWith(invitationPrefix)) invitationKeys.add(key);
+  }
+  invitationKeys.forEach(key => storage.removeItem(key));
+  storage.removeItem(projectKey);
+  temporaryProjects.delete(projectKey);
+  subscribers.forEach(callback => callback());
 }

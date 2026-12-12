@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { employeeRoles } from "@/lib/saas/forms";
+import { guidedInvitationsPrefix } from "@/features/saas/guided-storage-keys";
 import { readGuidedRegistration } from "@/features/saas/guided-registration-store";
 
 export type InvitationRole = keyof typeof employeeRoles;
@@ -37,7 +38,7 @@ function decodeInvitations(raw: string): GuidedInvitation[] {
 }
 
 export function useGuidedInvitations(registrationId: string | undefined, projectId: string) {
-  const key = registrationId ? `flowgrithm-guided-invitation-drafts:${registrationId}:${projectId}` : null;
+  const key = registrationId ? `${guidedInvitationsPrefix}${registrationId}:${projectId}` : null;
   const getSnapshot = useCallback(() => key ? readInvitations(key) : "", [key]);
   const subscribe = useCallback((callback: () => void) => {
     if (!key) return () => {};

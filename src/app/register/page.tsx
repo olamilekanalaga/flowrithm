@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Field, Notice } from "@/components/ui";
+import { GuidedReset } from "@/features/saas/guided-reset";
 import { GuidedRegistrationPractice } from "@/features/saas/guided-registration-practice";
 import { AuthScreen } from "@/features/saas/shell";
 import { sessionUser } from "@/lib/saas/access";
@@ -8,8 +9,13 @@ import { supabaseConfig } from "@/lib/saas/config";
 import { isRegistrationReview } from "@/lib/saas/guided-review";
 import styles from "@/features/saas/registration-fields.module.css";
 
-export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
+export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string; reset?: string }> }) {
   if (isRegistrationReview()) {
+    const query = await searchParams;
+    if (query.reset === "1") {
+      return <AuthScreen title="Reset test workspace" className={styles.accountCard}><GuidedReset /></AuthScreen>;
+    }
+
     return <AuthScreen title="Create your account" className={styles.accountCard}
       footer={<Link className="button button-ghost" href="/login">Already have an account? Sign in</Link>}>
       <GuidedRegistrationPractice />

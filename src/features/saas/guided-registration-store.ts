@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { representativeName, reviewRegistrationFieldLabels, type ReviewRegistrationField } from "./review-registration-fields";
 
-const storageKey = "flowgrithm-guided-registration";
+import { guidedRegistrationKey as storageKey } from "./guided-storage-keys";
 const detailFields = Object.keys(reviewRegistrationFieldLabels) as ReviewRegistrationField[];
 const subscribers = new Set<() => void>();
 let temporaryRegistration: string | undefined;
@@ -134,4 +134,26 @@ export function setGuidedSignedIn(signedIn: boolean) {
   const signedOut = !signedIn;
   if (Boolean(registration.signedOut) === signedOut) return true;
   return writeRegistration({ ...registration, signedOut });
+}
+
+export function resetGuidedRegistration(expectedId: string, removeRecords: (accountId: string) => void) {
+  const registration = readGuidedRegistration();
+  if (registration?.id !== expectedId) return false;
+
+  const storage = window.localStorage;
+  const belongsToAccount = () => {
+    const value = storage.getItem(storageKey);
+    return value === null || parseRegistration(value)?.id === expectedId;
+  };
+
+  if (!belongsToAccount()) return false;
+  // Close the account in other tabs before deleting its records.
+  if (!registration.signedOut && !writeRegistration({ ...registration, signedOut: true })) return false;
+  removeRecords(expectedId);
+  if (!belongsToAccount()) return false;
+
+  storage.removeItem(storageKey);
+  temporaryRegistration = undefined;
+  subscribers.forEach(callback => callback());
+  return true;
 }
