@@ -166,26 +166,34 @@ as $$
   ));
 $$;
 
+create function private.ai_scope_enabled(p_entitlement private.ai_entitlements, p_at timestamptz)
+returns boolean language sql stable set search_path = ''
+as $$
+  select p_entitlement.id is not null and p_entitlement.enabled
+    and p_entitlement.funded_from <= p_at and p_at < p_entitlement.funded_until
+    and exists (select 1 from public.companies as c where c.id = p_entitlement.company_id and c.status = 'approved')
+    and (p_entitlement.project_id is null or exists (
+      select 1 from public.projects as p join public.subscriptions as s
+        on s.project_id = p.id and s.company_id = p.company_id
+      where p.id = p_entitlement.project_id and p.company_id = p_entitlement.company_id and p.status = 'active'
+        and s.status in ('active', 'trialing', 'cancelling')
+        and s.current_period_start <= p_at and s.current_period_end > p_at
+    ));
+$$;
+
 create function private.ai_current_entitlement(p_company_id uuid, p_project_id uuid, p_actor_id uuid, p_at timestamptz)
 returns uuid language sql stable set search_path = ''
 as $$
   select e.id
   from private.ai_entitlements as e
   where e.company_id = p_company_id and e.project_id is not distinct from p_project_id
-    and e.enabled and e.funded_from <= p_at and p_at < e.funded_until
+    and private.ai_scope_enabled(e, p_at)
     and private.ai_actor_scope_role(p_company_id, p_project_id, p_actor_id) is not null
     and not exists (
       select 1 from private.ai_employee_access as a
       where a.company_id = p_company_id and a.user_id = p_actor_id
         and (a.project_id is null or a.project_id = p_project_id) and not a.enabled
-    )
-    and (p_project_id is null or exists (
-      select 1 from public.projects as p
-      join public.subscriptions as s on s.project_id = p.id and s.company_id = p.company_id
-      where p.id = p_project_id and p.company_id = p_company_id and p.status = 'active'
-        and s.status in ('active', 'trialing', 'cancelling')
-        and s.current_period_start <= p_at and s.current_period_end > p_at
-    ));
+    );
 $$;
 
 create function private.ai_has_scope_access(p_company_id uuid, p_project_id uuid)
@@ -349,7 +357,7 @@ end
 $$;
 
 create function private.ai_window_summary(p_window private.ai_allowance_windows)
-returns jsonb language sql immutable set search_path = ''
+returns jsonb language sql stable set search_path = ''
 as $$
   select case when p_window.id is null then null else jsonb_build_object(
     'starts_at', p_window.starts_at, 'ends_at', p_window.ends_at,
@@ -514,7 +522,9 @@ returns boolean language plpgsql security definer set search_path = ''
 as $$
 declare v_call private.ai_provider_requests%rowtype;
 begin
-  if p_outcome is null or p_outcome not in ('success', 'timeout', 'rate_limited', 'provider_error', 'invalid_response', 'abandoned') then
+  if p_outcome is null or p_outcome not in ('success', 'timeout', 'rate_limited', 'provider_error', 'invalid_response', 'abandoned')
+    or (p_estimated_cost_micros is null) <> (p_estimated_currency is null)
+    or (p_actual_cost_micros is null) <> (p_actual_currency is null) then
     raise exception 'Enter a valid provider outcome.' using errcode = '22023';
   end if;
   select * into v_call from private.ai_provider_requests where id = p_call_id for update;
@@ -607,21 +617,6 @@ begin
   ) returning id into v_id;
   return v_id;
 end
-$$;
-
-create function private.ai_scope_enabled(p_entitlement private.ai_entitlements, p_at timestamptz)
-returns boolean language sql stable set search_path = ''
-as $$
-  select p_entitlement.id is not null and p_entitlement.enabled
-    and p_entitlement.funded_from <= p_at and p_at < p_entitlement.funded_until
-    and exists (select 1 from public.companies as c where c.id = p_entitlement.company_id and c.status = 'approved')
-    and (p_entitlement.project_id is null or exists (
-      select 1 from public.projects as p join public.subscriptions as s
-        on s.project_id = p.id and s.company_id = p.company_id
-      where p.id = p_entitlement.project_id and p.company_id = p_entitlement.company_id and p.status = 'active'
-        and s.status in ('active', 'trialing', 'cancelling')
-        and s.current_period_start <= p_at and s.current_period_end > p_at
-    ));
 $$;
 
 create function private.my_ai_usage(p_company_id uuid, p_project_id uuid)

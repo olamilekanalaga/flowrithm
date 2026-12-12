@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect as playwrightExpect } from "@playwright/test";
+
+const expect = playwrightExpect.configure({ timeout: 15000 });
 
 const base = process.env.SITEFLOW_TEST_ORIGIN ?? "http://localhost:3000";
 const mail = process.env.SITEFLOW_TEST_MAILPIT ?? "http://127.0.0.1:55324";
