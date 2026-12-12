@@ -9,7 +9,7 @@ const subscribers = new Set<() => void>();
 let temporaryRegistration: string | undefined;
 
 type AccountDetails = Record<ReviewRegistrationField, string>;
-type GuidedRegistration = { id: string; details: AccountDetails; photo?: string };
+type GuidedRegistration = { id: string; details: AccountDetails; photo?: string; logo?: string };
 
 function readRegistration() {
   if (temporaryRegistration !== undefined) return temporaryRegistration;
@@ -39,15 +39,22 @@ function detailsFrom(read: (field: ReviewRegistrationField) => unknown): Account
   })) as AccountDetails;
 }
 
+function savedImage(value: unknown): string | undefined {
+  return typeof value === "string" && /^data:image\/(?:webp|png);base64,/.test(value) ? value : undefined;
+}
+
 function parseRegistration(value: string): GuidedRegistration | null {
   if (!value) return null;
   try {
     const record = JSON.parse(value);
     const id = typeof record?.id === "string" ? record.id : "existing-registration";
     if (record?.details && typeof record.details === "object") {
-      const photo = typeof record.photo === "string" && /^data:image\/(?:webp|png);base64,/.test(record.photo)
-        ? record.photo : undefined;
-      return { id, details: detailsFrom(field => record.details[field]), photo };
+      return {
+        id,
+        details: detailsFrom(field => record.details[field]),
+        photo: savedImage(record.photo),
+        logo: savedImage(record.logo),
+      };
     }
     if (typeof record?.name === "string") {
       return { id, details: detailsFrom(field => field === "firstName" ? record.name : record[field]) };
@@ -71,14 +78,41 @@ export function useGuidedRegistration() {
   };
 }
 
-export function saveGuidedRegistration(fields: FormData, photo?: string) {
-  const id = readGuidedRegistration()?.id ?? window.crypto.randomUUID();
-  const registration = JSON.stringify({ id, details: detailsFrom(field => fields.get(field)), photo });
+function writeRegistration(record: GuidedRegistration, allowTemporary = false) {
+  const value = JSON.stringify(record);
   try {
-    window.localStorage.setItem(storageKey, registration);
+    window.localStorage.setItem(storageKey, value);
     temporaryRegistration = undefined;
   } catch {
-    temporaryRegistration = registration;
+    if (!allowTemporary) return false;
+    temporaryRegistration = value;
   }
   subscribers.forEach(callback => callback());
+  return true;
+}
+
+export function saveGuidedRegistration(fields: FormData, photo?: string) {
+  if (readGuidedRegistration()) return;
+  writeRegistration({
+    id: window.crypto.randomUUID(),
+    details: detailsFrom(field => fields.get(field)),
+    photo: savedImage(photo),
+  }, true);
+}
+
+export function updateGuidedProfile({ firstName, lastName, companyName, photo, logo }: {
+  firstName: string;
+  lastName: string;
+  companyName: string;
+  photo?: string;
+  logo?: string;
+}) {
+  const registration = readGuidedRegistration();
+  if (!registration) return false;
+  return writeRegistration({
+    id: registration.id,
+    details: { ...registration.details, firstName, lastName, companyName },
+    photo: savedImage(photo),
+    logo: savedImage(logo),
+  });
 }

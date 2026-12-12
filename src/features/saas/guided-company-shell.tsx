@@ -22,6 +22,8 @@ export function GuidedCompanyShell({ children }: { children: ReactNode }) {
     if (ready && !hasRegistration) router.replace("/register");
   }, [ready, hasRegistration, router]);
 
+  const logo = registration?.logo;
+  const brandName = logo ? registration?.details.companyName.trim() || "Flowgrithm" : "Flowgrithm";
   const name = registration
     ? [registration.details.firstName, registration.details.lastName].filter(Boolean).join(" ")
     : "";
@@ -29,10 +31,13 @@ export function GuidedCompanyShell({ children }: { children: ReactNode }) {
   return <>
     <header className="workspace-header">
       <div className="workspace-bar">
-        <Link className="workspace-brand" href="/app/projects">
-          <Image src="/icons/flowgrithm-192.png" width={28} height={28} alt="" unoptimized />
-          Flowgrithm
-        </Link>
+        <div className="workspace-brand-group">
+          <Link className="workspace-brand" href="/app/projects">
+            <Image src={logo ?? "/icons/flowgrithm-192.png"} width={logo ? 48 : 28} height={30} alt=""
+              className="shrink-0 object-contain" style={{ height: 30 }} unoptimized />
+            <span className="workspace-brand-name">{brandName}</span>
+          </Link>
+        </div>
         {registration && <nav className="top-utilities guided-company-nav" aria-label="Company workspace">
           {links.map(({ label, href }) => <Link key={href} href={href}
             aria-current={pathname === href || pathname.startsWith(href + "/") ? "page" : undefined}>{label}</Link>)}

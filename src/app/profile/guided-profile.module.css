@@ -1,0 +1,60 @@
+.identityCard > :first-child {
+  padding-bottom: 4px;
+}
+
+.columns {
+  display: grid;
+  gap: var(--section-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+.imageRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.imageActions {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.logoPreview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 68px;
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.logoPreview img {
+  object-fit: contain;
+  padding: 6px;
+}
+
+.picker {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.picker .fileInput {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.picker:has(.fileInput:focus-visible) > span {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}

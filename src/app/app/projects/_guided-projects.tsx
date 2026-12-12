@@ -2,7 +2,6 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { LinkButton } from "@/app/owner/_ui";
 import { createGuidedProject, useGuidedProjects } from "@/features/saas/guided-project-store";
 import { useGuidedRegistration } from "@/features/saas/guided-registration-store";
 import { ProjectCreationForm, ProjectsWorkspace } from "./_projects-workspace";
@@ -43,7 +42,7 @@ export function GuidedProjects() {
 
   return <ProjectsWorkspace companyName={companyName}
     projects={projects.map(project => ({ ...project, companyName, href: `/app/projects/${project.id}/manage`, canManage: true }))}
-    managedCompanyCount={1} actions={<LinkButton href="/register?edit=1">Edit registration</LinkButton>}>
+    managedCompanyCount={1}>
     <ProjectCreationForm companies={[company]} onSubmit={createProject} disabled={creating} error={error} />
   </ProjectsWorkspace>;
 }

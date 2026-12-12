@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PasswordField } from "@/components/password-field";
 import { Field, Notice } from "@/components/ui";
 import { AuthScreen } from "@/features/saas/shell";
 import { SignInSubmit } from "@/features/saas/sign-in-submit";
@@ -32,7 +33,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     <form action={signIn} className="stack">
       <input type="hidden" name="next" value={next} />
       <Field label="Email"><input name="email" type="email" autoComplete="email" maxLength={254} required /></Field>
-      <Field label="Password"><input name="password" type="password" autoComplete="current-password" required /></Field>
+      <PasswordField name="password" autoComplete="current-password" required />
       <SignInSubmit disabled={!supabaseConfig()} />
     </form>
   </AuthScreen>;
