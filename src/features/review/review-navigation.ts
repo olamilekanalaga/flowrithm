@@ -8,7 +8,7 @@ export const reviewRoles = {
 } as const;
 
 export type ReviewRole = keyof typeof reviewRoles;
-export type ReviewView = "overview" | "work" | "allocations" | "ask" | "notifications" | "plans" | "ai-usage"
+export type ReviewView = "overview" | "work" | "allocations" | "ask" | "notifications" | "plans" | "ai-usage" | "ai-wallet"
   | "daily-intelligence" | "my-activity"
   | "subscriptions" | "revenue" | "leads" | "question-intelligence" | "ai-infrastructure" | "security" | "settings";
 type ReviewNavItem = { view: ReviewView; label: string };
@@ -43,7 +43,7 @@ export function reviewNavigation(role: ReviewRole): ReviewNavItem[] {
     { view: "work", label: reviewRoles[role].work },
     ...(role === "gate" ? [{ view: "allocations" as const, label: "Allocations" }] : []),
     { view: "ai-usage", label: role === "company" ? "AI access and usage" : "My AI usage" },
-    ...(role === "company" ? [{ view: "plans" as const, label: "Plans" }] : []),
+    ...(role === "company" ? [{ view: "ai-wallet" as const, label: "AI Wallet and Billing" }, { view: "plans" as const, label: "Plans" }] : []),
     { view: "notifications", label: "Notifications" },
   ];
 }

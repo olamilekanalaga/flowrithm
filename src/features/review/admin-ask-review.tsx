@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Badge, Card, Notice } from "@/components/ui";
 import { aiAvailability, getAiCommercialSnapshot } from "./ai-commercial-data";
+import { reviewWalletCanSpend, reviewWalletPrice, settleReviewWalletRequest, useReviewWallet } from "./ai-wallet-review-data";
 import { answerAdministration } from "./admin-review-prompts";
 import {
   confirmAdminReview, invitationExpiry, projectName, reviewCompany, reviewInvitationRoles, roleLabel,
@@ -30,6 +31,8 @@ const titles: Record<AdminOperation, string> = {
 const ukDateTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
 });
+const displayCredits = new Intl.NumberFormat("en-GB");
+const displayPounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const emailPattern = /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi;
 
 function ActionReceipt({ receipt }: { receipt: ConfirmedReviewAction }) {
@@ -149,6 +152,10 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
   const scopedContext = reportScope && reportScope !== "company" && reportScope !== "platform" ? reportScope : context;
   const session = useAskSession(role, scopedContext);
   const access = useReviewAiAccess(role, reportScope);
+  const wallet = useReviewWallet();
+  const chargeCredits = reviewWalletPrice();
+  const walletPaused = role === "company" && !reviewWalletCanSpend(wallet, chargeCredits);
+  const companyCharges = wallet.transactions.filter(entry => entry.role === "company").reduce((sum, entry) => sum + entry.minor, 0);
   const [question, setQuestion] = useDailyAskDraft(role, scopedContext, dailySuggestion, access.available);
   const [draft, setDraft] = useState<AdminDraft | null>(null);
   const [issued, setIssued] = useState<{ id: string; code: string }[]>([]);
@@ -163,7 +170,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
   function send(text: string, selectedSuggestion = false) {
     const started = performance.now();
     const original = text.trim();
-    if (!access.available || !original || original.length > 500) return;
+    if (!access.available || walletPaused || !original || original.length > 500) return;
     const assessed = assessAiPrompt(original, {
       allowFollowUp: draft !== null || Boolean(session.thread?.messages.length),
       allowInvitationDetails: draft?.operation === "generate_employee_invitation",
@@ -182,10 +189,14 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
     const requestId = crypto.randomUUID();
     const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported" : next
       ? reply.text.endsWith("?") ? "clarification" : "drafted" : reviewAnswerOutcome(reply.text);
-    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: publicPrompt, response: safeReply.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
+    const needsModel = assessed.status === "domain" && !usesReport;
+    const billable = role === "company" && needsModel && (outcome === "answered" || outcome === "drafted" || outcome === "clarification");
+    const charge = billable ? settleReviewWalletRequest({ role, scope: reportScope ?? "company", requestId, credits: chargeCredits }) : undefined;
+    if (billable && !charge) return;
+    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: publicPrompt, response: safeReply.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, needsModel, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
     session.append([
       { id: requestId, kind: "user", text: publicPrompt },
-      { id: crypto.randomUUID(), kind: "answer", text: safeReply.text, reply: safeReply, interactionId, feedbackAvailable: outcome === "answered" },
+      { id: crypto.randomUUID(), kind: "answer", text: safeReply.text, reply: safeReply, interactionId, feedbackAvailable: outcome === "answered", charge: charge ?? undefined },
     ]);
     if (assessed.status === "domain") setDraft(next ?? null);
     setQuestion("");
@@ -247,6 +258,15 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
       [role === "owner" ? "Platform Owner" : "Company Admin", dailySuggestion ? context + " · Daily Intelligence · " + dailyContextLabel(dailySuggestion) : context, "Fictional review"],
     ]} />
     <AskWorkspaceLinks role={role} />
+    {role === "company" && <ReviewFactTable label="Company AI wallet" rows={[
+      { label: "Billing mode", value: wallet.mode === "prepaid" ? "Prepaid" : "Pay-as-you-go" },
+      { label: "Company credit balance", value: displayCredits.format(wallet.availableCredits) + " credits" },
+      { label: "GBP equivalent", value: displayPounds.format(wallet.availableCredits / 100) },
+      { label: "My simulated AI charges", value: displayPounds.format(companyCharges / 100) },
+    ]} />}
+    {walletPaused && <Notice title={wallet.mode === "payg" ? "Spending limit reached" : "AI credits exhausted"} tone="warning">
+      <Link href={reviewHref("company", "ai-wallet")}>Open AI Wallet and Billing</Link>
+    </Notice>}
     <ReviewAiUnavailable role={role} status={access} />
     <div className={styles.layout}>
       <details className={styles.history}>
@@ -263,7 +283,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
         <div className={styles.chatBody}>
           <details className={styles.suggestionDetails} open={!messages.length}>
             <summary>Suggested questions</summary>
-            {access.available && <AdaptiveAiSuggestions role={role} onSelect={value => send(value, true)} />}
+            {access.available && !walletPaused && <AdaptiveAiSuggestions role={role} onSelect={value => send(value, true)} />}
           </details>
           <ReviewConversationTable rows={messages.map(message => ({
             id: message.id, speaker: message.kind === "user" ? "You" : "Ask Flowgrithm",
@@ -271,6 +291,10 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
               <p>{message.text}</p>
               {message.reply?.range && <ReviewFactTable label="Reporting period" rows={[{ label: "Period", value: message.reply.range }]} />}
               {message.receipt && <ActionReceipt receipt={message.receipt} />}
+              {message.charge && <ReviewFactTable label="Simulated charge" rows={[
+                { label: "Simulated cost", value: displayCredits.format(message.charge.credits) + " credits (" + displayPounds.format(message.charge.chargeMinor / 100) + ")" },
+                { label: "Remaining company balance", value: displayCredits.format(message.charge.remainingCredits) + " credits" },
+              ]} />}
               {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
               {message.reply?.tables?.map(value => <section className={styles.replyTable} key={value.title}>
                 <div className={styles.tableHeading}>
@@ -313,7 +337,7 @@ export function AdminAskReview({ role, dailySuggestion }: { role: AdminReviewRol
           <label htmlFor="admin-question">Ask a question or start an action</label>
           <textarea id="admin-question" value={question} maxLength={500} onChange={event => setQuestion(event.target.value)}
             onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(question); } }} />
-          <div className={styles.buttons}><button className={styles.primary} type="submit" disabled={!access.available || !question.trim()}>Send</button></div>
+          <div className={styles.buttons}><button className={styles.primary} type="submit" disabled={!access.available || walletPaused || !question.trim()}>Send</button></div>
         </form>
       </div>
     </div>

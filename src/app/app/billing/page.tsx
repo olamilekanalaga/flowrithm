@@ -1,11 +1,12 @@
-import { notFound } from "next/navigation";
 import { uuid } from "@/app/owner/_inputs";
 import { dateLabel, Feedback, LinkButton, moneyLabel, Panel, Records, Status, Warning } from "@/app/owner/_ui";
 import { Metrics } from "@/components/ui";
-import { requireUser } from "@/lib/saas/access";
+import { authPath } from "@/lib/saas/forms";
+import { stripeTestBillingConfigured } from "@/lib/saas/stripe-test";
 import { requestBillingReview } from "./actions";
+import { TestCheckout } from "./checkout";
+import { companyBillingScope } from "./scope";
 
-type Company = { id: string; name: string };
 type Project = { id: string; name: string; status: string };
 type Subscription = {
   project_id: string;
@@ -63,18 +64,9 @@ function History({ title, records, projects, payment, error }: {
 }
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<BillingQuery> }) {
-  const { client, user } = await requireUser();
   const query = await searchParams;
-  const { data: memberships, error: membershipError } = await client.from("company_memberships").select("company_id")
-    .eq("user_id", user.id).eq("role", "company_admin").eq("status", "approved");
-  if (membershipError || !memberships?.length) notFound();
-  const { data: companies, error: companyError } = await client.from("companies").select("id,name")
-    .in("id", memberships.map(({ company_id }) => company_id)).eq("status", "approved").order("name");
-  if (companyError || !companies?.length) notFound();
-  const company: Company | undefined = query.company === undefined
-    ? companies[0]
-    : typeof query.company === "string" ? companies.find(({ id }) => id === query.company) : undefined;
-  if (!company) notFound();
+  const { client, company, companies } = await companyBillingScope(query.company);
+  const testBilling = stripeTestBillingConfigured();
 
   const historyFields = "id,project_id,reference,amount_minor,currency,status,occurred_at";
   const [projectResponse, subscriptionResponse, billResponse, reviewResponse, pendingResponse, paymentResponse, invoiceResponse, aiResponse] = await Promise.all([
@@ -110,7 +102,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   return <main className="site-container stack">
     <header className="page-heading">
       <div><h1>Billing</h1><p className="page-subtitle">{company.name}</p></div>
-      <LinkButton href="/app/projects">Projects</LinkButton>
+      <nav className="actions" aria-label="Company billing sections">
+        <LinkButton href={authPath("/app/billing/ai", { company: company.id })}>AI Wallet and Billing</LinkButton>
+        <LinkButton href={authPath("/app/billing/integrations", { company: company.id })}>External integrations</LinkButton>
+        <LinkButton href="/app/projects">Projects</LinkButton>
+      </nav>
     </header>
     {companies.length > 1 && <form className="toolbar" action="/app/billing" method="get">
       <label className="field">Company
@@ -141,6 +137,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             ? "expired" : subscription?.status;
           const eligible = project.status === "active" && subscription && status !== "incomplete";
           const cancel = eligible && !ended && !scheduledCancellation && status !== "cancelled" && status !== "expired";
+          const canSubscribe = testBilling && project.status === "active" && (!status || status === "incomplete" || status === "cancelled" || status === "expired");
           return { id: project.id, cells: [
             project.name,
             status ? <Status key="status" value={status} /> : "No subscription",
@@ -148,6 +145,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             dateLabel(subscription?.current_period_end),
             scheduledCancellation && !ended ? "Scheduled at period end" : "—",
             request ? <span key="pending" className="badge badge-warning">{requestLabel(request.request_type)} pending review</span>
+              : canSubscribe ? <TestCheckout key={project.id} kind="core" companyId={company.id} projectId={project.id}
+                enabled={testBilling}>Subscribe in test mode</TestCheckout>
               : eligible ? <form key="actions" action={submitRequest} className="actions">
                 <input type="hidden" name="projectId" value={project.id} />
                 <button className="button button-secondary" name="requestType" value="renewal" aria-label={`Request renewal for ${project.name}`}>Request renewal</button>

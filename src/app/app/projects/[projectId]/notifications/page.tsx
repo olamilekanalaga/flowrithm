@@ -69,14 +69,18 @@ function ViewLink({ base, role, options }: { base: string; role: string; options
 
 export default async function ProjectNotificationsPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
-  const { project, client, role } = await requireProject(projectId);
+  const { project, client, role, user } = await requireProject(projectId);
   const base = "/app/projects/" + projectId;
-  const [recent, overdue, counts, allocation] = await Promise.all([
+  const [recent, overdue, counts, allocation, walletNotices] = await Promise.all([
     client.from("project_operational_notices").select("id, entity_id, kind, created_at")
       .eq("project_id", projectId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50),
     client.rpc("project_overdue_deliveries", { target_project_id: projectId }),
     getProjectReminderCounts(client, projectId),
     canOpenProjectResource(role, "site-management") ? client.rpc("bulk_routing_workspace", { p_project_id: projectId }) : null,
+    client.from("notifications").select("id,type,title,created_at")
+      .eq("recipient_user_id", user.id).eq("company_id", project.company_id).eq("project_id", projectId).eq("scope", "personal")
+      .in("type", role === "company_admin" ? ["ai_wallet_access_requested", "ai_wallet_access_restored"] : ["ai_wallet_access_restored"])
+      .order("created_at", { ascending: false }).limit(20),
   ]);
   const events = (recent.data ?? []).filter(row => Object.hasOwn(eventTypes, row.kind)) as EventRow[];
   const overdueRows = (overdue.data ?? []) as OverdueRow[];
@@ -104,6 +108,20 @@ export default async function ProjectNotificationsPage({ params }: { params: Pro
     <ProjectNotificationClock />
     <PageTitle title="Notifications" subtitle={project.name} action={<Link className="button button-secondary" href={base + "/daily-intelligence"}>Daily Intelligence</Link>} />
     <DailyEventAlerts client={client} companyId={project.company_id} projectId={project.id} />
+    {!!walletNotices.data?.length && <Card title="AI access notifications">
+      <div className="table-scroll" role="region" aria-label="AI access notifications" tabIndex={0}>
+        <table aria-label="AI access notifications">
+          <thead><tr><th scope="col">Notification</th><th scope="col">Recorded</th><th scope="col">Open</th></tr></thead>
+          <tbody>{walletNotices.data.map(notice => <tr key={notice.id}>
+            <th scope="row">{notice.title}</th>
+            <td><time dateTime={notice.created_at}>{dateTime.format(new Date(notice.created_at))}</time></td>
+            <td>{notice.type === "ai_wallet_access_requested"
+              ? <Link href={`/app/billing/ai?company=${project.company_id}`}>AI Wallet and Billing</Link>
+              : <Link href={base + "/ask"}>Ask Flowgrithm</Link>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </Card>}
     <Card title="Reminders">
       {counts === null ? <Notice title="Reminders are unavailable" tone="negative" />
         : !reminders.length ? <EmptyState title="No reminders" />

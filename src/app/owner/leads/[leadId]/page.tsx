@@ -19,9 +19,12 @@ export default async function WebsiteLeadPage({ params, searchParams }: {
   const id = uuid((await params).leadId);
   if (!id) notFound();
   const { result } = await searchParams;
-  const { data: lead, error } = await client.from("website_leads")
-    .select("id,kind,full_name,company_name,work_email,phone,job_title,preferred_date,message,stage,created_at,updated_at")
-    .eq("id", id).maybeSingle();
+  const [{ data: lead, error }, { data: integration }] = await Promise.all([
+    client.from("website_leads")
+      .select("id,kind,full_name,company_name,work_email,phone,job_title,preferred_date,message,stage,created_at,updated_at")
+      .eq("id", id).maybeSingle(),
+    client.rpc("owned_integration_enquiry", { p_lead_id: id }),
+  ]);
   if (error) return <main className="site-container"><Warning message="The enquiry could not be loaded." /><LinkButton href="/owner/leads">Back to leads</LinkButton></main>;
   if (!lead) notFound();
 
@@ -45,6 +48,15 @@ export default async function WebsiteLeadPage({ params, searchParams }: {
           { label: "Message", value: lead.message ? <p className="whitespace-pre-wrap">{lead.message}</p> : null },
         ]} />
       </Panel>
+      {integration && <Panel title="External integration">
+        <Details caption="Requested integration" items={[
+          { label: "Provider", value: integration.provider_name },
+          { label: "Business requirement", value: integration.business_requirement },
+          { label: "Required data", value: integration.required_data },
+          { label: "Intended sites", value: integration.sites?.length ? integration.sites.join(", ") : "Company-wide" },
+          { label: "Expected usage", value: integration.expected_usage },
+        ]} />
+      </Panel>}
       <Panel title="Update lead stage">
         <form action={updateLeadStage.bind(null, id)} className="stack">
           <label className="field">Stage

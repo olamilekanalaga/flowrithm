@@ -2,6 +2,7 @@ import Link from "next/link";
 
 export const ownerAiSections = {
   usage: "AI Usage",
+  billing: "AI Wallet & Billing",
   questions: "Question Intelligence",
   infrastructure: "AI Infrastructure",
   security: "Security & Diagnostics",

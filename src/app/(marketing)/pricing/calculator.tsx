@@ -5,53 +5,34 @@ import marketing from "../marketing.module.css";
 import styles from "../website-forms.module.css";
 import { formatRate, type ProjectRate } from "./rates";
 
-const illustrativeRates = [10, 25, 50, 100].map(amount => ({
-  id: "illustrative-" + amount,
-  amount_minor: amount * 100,
-  currency: "GBP",
-  title: "Illustrative " + formatRate({ amount_minor: amount * 100, currency: "GBP" }),
-}));
-
-export function PricingCalculator({ publishedRate }: { publishedRate: ProjectRate | null }) {
-  const [projects, setProjects] = useState("1");
-  const [rateId, setRateId] = useState(publishedRate ? "published" : "illustrative-10");
+export function PricingCalculator({ coreRate, aiPackage }: { coreRate: ProjectRate; aiPackage: ProjectRate }) {
+  const [sites, setSites] = useState("1");
+  const [includeAsk, setIncludeAsk] = useState(true);
   const id = useId();
-  const rates = publishedRate
-    ? [{ ...publishedRate, id: "published", title: "Published " + formatRate(publishedRate) }, ...illustrativeRates]
-    : illustrativeRates;
-  const selected = rates.find(rate => rate.id === rateId) ?? rates[0];
-  const count = Number(projects);
-  const calculated = count * selected.amount_minor;
-  const estimate = Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(calculated)
-    ? formatRate({ amount_minor: calculated, currency: selected.currency })
-    : null;
-  const annual = estimate && Number.isSafeInteger(calculated * 12)
-    ? formatRate({ amount_minor: calculated * 12, currency: selected.currency })
-    : null;
+  const count = Number(sites);
+  const monthly = count * coreRate.amount_minor;
+  const first = monthly + (includeAsk ? aiPackage.amount_minor : 0);
+  const validMonthly = Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(monthly);
+  const validTotal = validMonthly && Number.isSafeInteger(first) && (!includeAsk || coreRate.currency === aiPackage.currency);
 
   return <div className={marketing.card}>
-    <h2>Core cost calculator</h2>
-    <p className={marketing.lede}>Estimate the monthly Core cost for your active projects.</p>
+    <h2>Initial cost calculator</h2>
     <div className={styles.calculatorRow}>
       <div className={marketing.formField}>
-        <label htmlFor={id + "-projects"}>Active projects</label>
-        <input id={id + "-projects"} type="number" min={1} step={1} inputMode="numeric"
-          value={projects} onChange={event => setProjects(event.target.value)} />
+        <label htmlFor={id + "-sites"}>Active sites</label>
+        <input id={id + "-sites"} type="number" min={1} step={1} inputMode="numeric"
+          value={sites} onChange={event => setSites(event.target.value)} />
       </div>
-      <div className={marketing.formField}>
-        <label htmlFor={id + "-rate"}>Monthly rate per project</label>
-        <select id={id + "-rate"} value={rateId} onChange={event => setRateId(event.target.value)}>
-          {rates.map(rate => <option key={rate.id} value={rate.id}>{rate.title}</option>)}
-        </select>
-      </div>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={includeAsk} onChange={event => setIncludeAsk(event.target.checked)} />
+        Include one Ask AI package
+      </label>
     </div>
     <div className={styles.calculatorTotal} aria-live="polite">
-      <span>Estimated monthly total</span>
-      <strong>{estimate ?? "—"}</strong>
-      <span>Annual equivalent {annual ?? "—"}</span>
-      <p className={styles.formPrivacy}>{estimate
-        ? selected.id === "published" ? "Based on the published rate and your project count." : "Illustrative rate for planning purposes only."
-        : "Enter a whole number of active projects."}</p>
+      <span>Initial total</span>
+      <strong>{validTotal ? formatRate({ ...coreRate, amount_minor: first }) : "—"}</strong>
+      <span>Monthly Core {validMonthly ? formatRate({ ...coreRate, amount_minor: monthly }) : "—"}</span>
+      {includeAsk && <span>One-time Ask AI package {formatRate(aiPackage)}</span>}
     </div>
   </div>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { ReviewCompanyAiWallet } from "./ai-wallet-review";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -120,6 +121,7 @@ export function ReviewWorkspace({ role, view, group, location, dailySuggestion }
         {view === "ask" ? (admin ? <AdminAskReview key={role} role={role} dailySuggestion={dailySuggestion} /> : <AskReview key={role} role={role} projectName="Alderbank Works" dailySuggestion={dailySuggestion} />)
           : view === "daily-intelligence" || view === "my-activity" ? <DailyIntelligenceReview key={role + view} role={role} mode={view} />
           : view === "ai-usage" ? role === "owner" ? <PlatformAiUsage /> : role === "company" ? <CompanyAiUsage /> : <EmployeeAiUsage role={role} />
+          : view === "ai-wallet" && role === "company" ? <ReviewCompanyAiWallet />
           : view === "plans" && role === "company" ? <AiPlanComparison />
           : view === "ai-infrastructure" && role === "owner" ? <AiInfrastructure />
           : view === "question-intelligence" && role === "owner" ? <AiQuestionIntelligence />

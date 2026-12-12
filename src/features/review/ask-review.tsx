@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Notice } from "@/components/ui";
 import { assessAiPrompt } from "@/lib/saas/ai-runtime";
 import { meterReviewConfirmation, meterReviewReply, ReviewAiUnavailable, ReviewAnswerFeedback, reviewAnswerOutcome, useReviewAiAccess } from "./ai-review-access";
 import { AdaptiveAiSuggestions } from "./ai-suggestions";
@@ -21,7 +22,14 @@ import { getReviewGateVisits, reviewGateClock, toAskGateVisit } from "./manual-g
 import { PhotoAttachments, usePhotoAttachments } from "./photo-attachments";
 import { reviewHref, reviewRoles } from "./review-navigation";
 import { ReviewConversationTable, ReviewFactTable, ReviewMatrix } from "./review-tables";
+import { defaultAiProject } from "./ai-commercial-data";
+import {
+  requestReviewWalletAccess, reviewWalletCanSpend, reviewWalletPrice, settleReviewWalletRequest, useReviewWallet,
+} from "./ai-wallet-review-data";
 import styles from "./ask-review.module.css";
+
+const walletNumber = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
+const walletCurrency = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 
 function TableActions({ table }: { table: AskTable }) {
   const [status, setStatus] = useState("");
@@ -77,6 +85,15 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
   const scopedContext = dailySuggestion && reportScope !== "alderbank-works" ? reportScope ?? projectName : projectName;
   const session = useAskSession(role, scopedContext);
   const access = useReviewAiAccess(role, reportScope);
+  const wallet = useReviewWallet();
+  const walletScope = reportScope ?? defaultAiProject;
+  const minimumCost = reviewWalletPrice();
+  const walletAllows = reviewWalletCanSpend(wallet, minimumCost);
+  const canSend = access.available && walletAllows;
+  const request = wallet.requests.findLast(row => row.role === role && row.scope === walletScope);
+  const [estimate, setEstimate] = useState<{ original: string; selectedSuggestion: boolean; credits: number }>();
+  const [shortfallCredits, setShortfallCredits] = useState<number>();
+  const walletShortfall = shortfallCredits !== undefined && !reviewWalletCanSpend(wallet, shortfallCredits);
   const [question, setQuestion] = useDailyAskDraft(role, scopedContext, dailySuggestion, access.available);
   const [attach, setAttach] = useState(false);
   const actor = reviewRoles[role].actor;
@@ -102,15 +119,30 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
     session.append([{ id: crypto.randomUUID(), kind: "answer", text: "Draft cancelled." }]);
   }
 
-  function ask(raw: string, selectedSuggestion = false) {
+  function ask(raw: string, selectedSuggestion = false, confirmed = false) {
     const started = performance.now();
     const original = raw.trim();
-    if (!access.available || !original || original.length > 500 || photos.busy) return;
+    if (!canSend || !original || original.length > 500 || photos.busy) return;
     const assessed = assessAiPrompt(original, { allowFollowUp: Boolean(latest?.reply?.draft || latest?.reply?.visitorDraft || latest?.reply?.choices?.length) });
     if (assessed.status === "empty") return;
     const text = assessed.text ?? (assessed.status === "restricted" ? "[Restricted content]" : original);
     const fromDaily = dailyReportQuestionSelected(dailySuggestion, text);
     const usesReport = Boolean(dailySuggestion && (fromDaily || needsDatedAskSource(role, dailySuggestion)));
+    const visitorQuestion = assessed.status === "domain" && isVisitorQuestion(text);
+    const imageCount = visitorQuestion ? 0 : photos.ready.length;
+    const candidateCost = reviewWalletPrice(imageCount);
+    const needsModel = assessed.status === "domain" && !usesReport;
+    if (needsModel && candidateCost > minimumCost && (!confirmed || estimate?.credits !== candidateCost)) {
+      setEstimate({ original, selectedSuggestion, credits: candidateCost });
+      return;
+    }
+    if (needsModel && !reviewWalletCanSpend(wallet, candidateCost)) {
+      setEstimate(undefined);
+      setShortfallCredits(candidateCost);
+      return;
+    }
+    setEstimate(undefined);
+    setShortfallCredits(undefined);
     const response = assessed.status === "domain" ? dailySuggestion && usesReport
       ? answerDailyReportQuestion(role, dailySuggestion, fromDaily)
       : answerAsk(role, text, [], {
@@ -129,19 +161,22 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
     }, projectName) : { text: assessed.message ?? "I can only assist with Flowgrithm operations and authorised company information." };
     const requestId = crypto.randomUUID();
     const answerId = crypto.randomUUID();
-    const visitorQuestion = assessed.status === "domain" && isVisitorQuestion(text);
     const safePrompt = !visitorQuestion ? text : response.visitorDraft?.mode === "visitor-arrival" ? "Register a visitor"
       : response.visitorDraft?.mode === "visitor-departure" ? "Record visitor departure" : "Ask about the visitor register";
     const visitorName = gateContext && response.visitorDraft?.mode === "visitor-arrival" ? visitorNameFromPrompt(text) : undefined;
     setVisitorPrefill(visitorName ? { messageId: answerId, name: visitorName } : undefined);
     const outcome = assessed.status === "restricted" ? "denied" : assessed.status === "out-of-domain" ? "unsupported"
       : response.choices?.length ? "clarification" : response.draft || response.visitorDraft || response.workDraft || response.action ? "drafted" : reviewAnswerOutcome(response.text);
-    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: safePrompt, response: response.text, outcome, selectedSuggestion: selectedSuggestion || fromDaily, images: visitorQuestion ? 0 : photos.ready.length,
-      needsModel: assessed.status === "domain" && !usesReport, fromDaily: assessed.status === "domain" && usesReport, elapsedMs: performance.now() - started });
+    const billable = needsModel && (outcome === "answered" || outcome === "clarification" || outcome === "drafted");
+    const charge = billable ? settleReviewWalletRequest({ role, scope: walletScope, requestId, credits: candidateCost }) : undefined;
+    if (billable && !charge) { setShortfallCredits(candidateCost); return; }
+    const interactionId = meterReviewReply({ role, scope: reportScope, requestId, prompt: safePrompt, response: response.text, outcome,
+      selectedSuggestion: selectedSuggestion || fromDaily, images: imageCount, needsModel, fromDaily: assessed.status === "domain" && usesReport,
+      elapsedMs: performance.now() - started });
     const attached = assessed.status === "domain" && !visitorQuestion && photos.ready.length ? photos.ready.map((_, index) => "Photo " + (index + 1)) : undefined;
     const next: AskMessage[] = [
       { id: requestId, kind: "user", text: safePrompt, attachments: attached },
-      { id: answerId, kind: "answer", text: response.text, reply: response, interactionId, feedbackAvailable: outcome === "answered" },
+      { id: answerId, kind: "answer", text: response.text, reply: response, interactionId, feedbackAvailable: outcome === "answered", charge: charge ?? undefined },
     ];
     session.append(next);
     setQuestion("");
@@ -204,7 +239,7 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       <h1 id="ask-review-title">Ask Flowgrithm</h1>
       <div className={styles.buttons}>
         <button className={styles.secondary} type="button" onClick={() => {
-          session.start(); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined);
+          session.start(); setQuestion(""); setEstimate(undefined); setShortfallCredits(undefined); setAttach(false); photos.reset(); setVisitorPrefill(undefined);
         }}>New conversation</button>
       </div>
     </div>
@@ -212,7 +247,28 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
       [reviewRoles[role].label, dailySuggestion ? (dailySuggestion.scope === "personal" ? "My Activity · " : "Daily Intelligence · ") + dailyContextLabel(dailySuggestion) : projectName, "Fictional review"],
     ]} />
     <AskWorkspaceLinks role={role} />
+    <ReviewFactTable label="Company AI wallet" rows={[
+      { label: "Billing mode", value: wallet.mode === "prepaid" ? "Prepaid" : "Pay-as-you-go" },
+      { label: "Company credit balance", value: walletNumber.format(wallet.availableCredits) + " credits" },
+      { label: "GBP equivalent", value: walletCurrency.format(wallet.availableCredits / 100) },
+      { label: "My credits used", value: walletNumber.format(wallet.transactions
+        .reduce((sum, row) => row.role === role && row.kind === "usage" ? sum + row.credits : sum, 0)) },
+      { label: "My simulated AI charges", value: walletCurrency.format(wallet.transactions
+        .reduce((sum, row) => row.role === role && row.kind === "usage" ? sum + row.minor : sum, 0) / 100) },
+      ...(wallet.mode === "payg" ? [{ label: "Period spend / limit", value: walletCurrency.format(wallet.paygSpentMinor / 100)
+        + " / " + walletCurrency.format(wallet.paygLimitMinor / 100) }] : []),
+    ]} />
     <ReviewAiUnavailable role={role} status={access} />
+    {((access.available && !walletAllows) || request?.status === "pending" || walletShortfall) && <div className="stack" aria-live="polite">
+      <Notice title="Awaiting administrator approval" tone="warning">{wallet.mode === "payg"
+        ? "Your approved AI spending limit has been reached. Request additional AI access from your company administrator to continue."
+        : "Your company's AI allowance has been exhausted. Request additional AI access from your company administrator to continue."}</Notice>
+      {request?.status === "pending" ? <span role="status">Pending approval</span>
+        : <div className="actions"><button type="button" className={styles.secondary}
+          onClick={() => requestReviewWalletAccess(role, walletScope)}>Request AI Access</button></div>}
+      <Link href={reviewHref(role, "work")}>Continue manually</Link>
+    </div>}
+    {request?.status === "restored" && canSend && <Notice title="AI access restored" tone="positive" />}
     <div className={styles.layout}>
       <details className={styles.history}>
         <summary>Conversation history</summary>
@@ -220,7 +276,7 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
           <ReviewMatrix label="Saved conversations" columns={["Conversation"]} rows={session.threads.map(thread => [
             <button type="button" className={styles.secondary}
               aria-current={thread.id === session.thread?.id ? "true" : undefined} key={thread.id}
-              onClick={() => { session.select(thread.id); setQuestion(""); setAttach(false); photos.reset(); setVisitorPrefill(undefined); }}>{thread.title}</button>,
+              onClick={() => { session.select(thread.id); setQuestion(""); setEstimate(undefined); setShortfallCredits(undefined); setAttach(false); photos.reset(); setVisitorPrefill(undefined); }}>{thread.title}</button>,
           ])} empty="No conversations saved." />
         </div>
       </details>
@@ -231,23 +287,36 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
           </div>}
           <details className={styles.suggestionDetails} open={!messages.length}>
             <summary>Suggested questions</summary>
-            {access.available && <AdaptiveAiSuggestions role={role} onSelect={value => ask(value, true)} />}
+            {canSend && <AdaptiveAiSuggestions role={role} onSelect={value => ask(value, true)} />}
           </details>
           <ReviewConversationTable rows={messages.map(message => ({
             id: message.id, speaker: message.kind === "user" ? "You" : "Ask Flowgrithm",
             body: <article className={styles.message}>
               {message.reply ? answer(message.reply, message) : <p>{message.text}</p>}
+              {message.charge && <ReviewFactTable label="Response charge" rows={[
+                { label: "Simulated cost", value: walletNumber.format(message.charge.credits) + " credits (" + walletCurrency.format(message.charge.chargeMinor / 100) + ")" },
+                { label: "Remaining company balance", value: walletNumber.format(message.charge.remainingCredits) + " credits" },
+              ]} />}
               {message.feedbackAvailable && message.interactionId && <ReviewAnswerFeedback interactionId={message.interactionId} />}
               {message.attachments?.length ? <ReviewMatrix label="Attached photos" columns={["Attachment"]}
                 rows={message.attachments.map(file => [file])} /> : null}
             </article>,
           }))} />
         </div>
-        <form className={styles.composer} onSubmit={event => { event.preventDefault(); ask(question); }}>
+        {estimate && canSend && <div className="stack" aria-live="polite">
+          <ReviewFactTable label="Request estimate" rows={[
+            { label: "Estimated simulated cost", value: walletNumber.format(estimate.credits) + " credits (" + walletCurrency.format(estimate.credits / 100) + ")" },
+          ]} />
+          <div className={styles.buttons}>
+            <button type="button" className={styles.primary} onClick={() => ask(estimate.original, estimate.selectedSuggestion, true)}>Confirm and send</button>
+            <button type="button" className={styles.secondary} onClick={() => setEstimate(undefined)}>Cancel estimate</button>
+          </div>
+        </div>}
+        <form className={styles.composer} onSubmit={event => { event.preventDefault(); if (!estimate) ask(question); }}>
           <label htmlFor="ask-question">Ask a question or start an action</label>
-          <textarea id="ask-question" maxLength={500} value={question} onChange={event => setQuestion(event.target.value)}
+          <textarea id="ask-question" maxLength={500} value={question} onChange={event => { setQuestion(event.target.value); setEstimate(undefined); setShortfallCredits(undefined); }}
             onKeyDown={event => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); ask(question); }
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); if (!estimate) ask(question); }
             }} />
           {showComposerAttachments && <PhotoAttachments value={photos} label="Conversation photo attachments" />}
           <div className={styles.composerButtons}>
@@ -258,7 +327,7 @@ function AskConversation({ role, projectName = primaryProject, allocation, daily
               </button>
               <button type="button" disabled className={styles.secondary} title="Voice input is planned for a future release.">Voice · Planned</button>
             </div>
-            <button type="submit" className={styles.primary} disabled={!access.available || !question.trim() || photos.busy}>Send</button>
+            <button type="submit" className={styles.primary} disabled={!canSend || !question.trim() || photos.busy || Boolean(estimate)}>Send</button>
           </div>
         </form>
       </div>

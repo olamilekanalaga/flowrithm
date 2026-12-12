@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Metrics, Notice, PageTitle } from "@/components/ui";
+import { ownerBillingFilter } from "@/features/saas/owner-ai-billing-data";
+import { OwnerAiWalletBilling } from "@/features/saas/owner-ai-billing";
 import { OwnerAiNavigation, ownerAiSections } from "@/features/saas/owner-ai-navigation";
 import { requireOwner } from "@/lib/saas/access";
 import { dateLabel, Panel, Records, titleLabel } from "../../_ui";
@@ -37,18 +40,30 @@ function Usage({ data }: { data: PlatformUsage }) {
 
 const initialStatus: Record<Section, { title: string; detail: string }> = {
   usage: { title: "Usage records unavailable", detail: "Platform AI usage appears here when metering is available." },
+  billing: { title: "Wallet records unavailable", detail: "Recorded billing data appears here when the wallet database is available." },
   questions: { title: "No live question telemetry", detail: "Product reporting uses structured intent and outcome data." },
   infrastructure: { title: "No provider connected", detail: "A verified account and reconciled billing data are needed to show costs, balances and forecasts." },
   security: { title: "No live AI diagnostics", detail: "Any approved conversation investigation uses strong authentication, defined scope and a separate audit trail." },
   ask: { title: "Ask Flowgrithm is inactive", detail: "Platform operations remain available through the manual workspace." },
 };
 
-export default async function PlatformAiPage({ params }: { params: Promise<{ section: string }> }) {
+export default async function PlatformAiPage({ params, searchParams }: {
+  params: Promise<{ section: string }>;
+  searchParams: Promise<{ company?: string | string[]; from?: string | string[]; to?: string | string[]; result?: string | string[] }>;
+}) {
   const { section } = await params;
   if (!Object.hasOwn(ownerAiSections, section)) notFound();
   const selected = section as Section;
   const { client } = await requireOwner();
   const now = new Date();
+  const query = await searchParams;
+  const filter = ownerBillingFilter(query, now);
+  const billing = selected === "billing" ? await Promise.all([
+    client.rpc("platform_ai_wallet_summary", { p_company_id: filter.companyId, p_from: filter.from, p_to: filter.to }),
+    client.rpc("ai_wallet_rate_history"),
+    client.from("companies").select("id,name").order("name"),
+    client.rpc("owner_ai_metering_registry"),
+  ]) : null;
   const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const usage = selected === "usage" ? await client.rpc("platform_ai_usage", {
     p_from: from.toISOString(), p_to: now.toISOString(),
@@ -59,7 +74,10 @@ export default async function PlatformAiPage({ params }: { params: Promise<{ sec
   return <main className="site-container stack">
     <PageTitle title={ownerAiSections[selected]} action={<Link className="button button-secondary" href="/owner">Overview</Link>} />
     <OwnerAiNavigation current={selected} />
-    {usage?.data ? <Usage data={usage.data as PlatformUsage} />
+    {billing ? <OwnerAiWalletBilling filter={filter} companies={billing[2].data ?? []}
+      data={billing[0].data} rates={billing[1].data} registry={billing[3].data} result={query.result}
+      asOf={now.toISOString()} promotionKey={randomUUID()} />
+      : usage?.data ? <Usage data={usage.data as PlatformUsage} />
       : events ? <Panel title="Recent security events"><Records caption="AI diagnostics"
         columns={["Date", "Event", "Reason", "Company", "Project"]}
         rows={events.map(event => ({ id: event.id, cells: [dateLabel(event.occurred_at), titleLabel(event.event_kind),
