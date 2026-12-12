@@ -1,8 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { canAccessRole, isRole } from "@/lib/navigation";
-import { useDemoSession } from "@/lib/session";
 import { useId, useMemo, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "ghost";
@@ -10,13 +7,6 @@ type Tone = "neutral" | "positive" | "warning" | "negative";
 
 export function Button({ variant = "primary", className = "", type = "button", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return <button type={type} className={`button button-${variant} ${className}`} {...props} />;
-}
-
-export function ActionLink({ href, children, variant = "primary", className = "" }: { href: string; children: ReactNode; variant?: Variant; className?: string }) {
-  const { session } = useDemoSession();
-  const role = href.match(/^\/demo\/([^/?#]+)/)?.[1];
-  if (role && isRole(role) && !canAccessRole(session, role)) return null;
-  return <Link href={href} className={`button button-${variant} ${className}`}>{children}</Link>;
 }
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {

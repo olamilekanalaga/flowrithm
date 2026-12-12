@@ -6,9 +6,8 @@ export function SiteHeader({ signedIn = false, workspace }: { signedIn?: boolean
     <div className="workspace-bar">
       <Link className="workspace-brand" href={signedIn ? "/app" : "/login"}>Flowgrithm</Link>
       {workspace && <span className="subtle">{workspace}</span>}
-      {(signedIn || process.env.SITEFLOW_REVIEW_MODE === "1") && <div className="top-utilities">
-        {process.env.SITEFLOW_REVIEW_MODE === "1" && <span className="badge badge-neutral">Development</span>}
-        {signedIn && <Link href="/profile">Profile</Link>}
+      {signedIn && <div className="top-utilities">
+        <Link href="/profile">Profile</Link>
       </div>}
     </div>
   </header>;
