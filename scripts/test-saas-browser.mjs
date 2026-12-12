@@ -347,19 +347,18 @@ try {
 
   await owner.goto(base + "/owner");
   if (capture) await owner.screenshot({ path: capture + "/platform-owner.png", fullPage: true });
-  const subscription = owner.getByRole("row", { name: new RegExp("Review Project " + stamp) });
-  await subscription.getByText("Cancellation options", { exact: true }).click();
-  await subscription.locator('select[name="operation"]').selectOption("end");
-  await subscription.getByRole("button", { name: "Confirm cancellation", exact: true }).click();
-  await expect(owner).toHaveURL(/result=subscription-saved/);
+  const platformSubscriptions = owner.getByRole("table", { name: "Recent project subscriptions" });
+  await expect(platformSubscriptions.getByRole("row", { name: new RegExp("Review Project " + stamp) })).toHaveCount(0);
+  await admin.goto(base + projectPath + "/manage");
+  await admin.getByRole("button", { name: "Cancel at period end", exact: true }).click();
+  await expect(admin).toHaveURL(/result=billing-saved#billing/);
+  await expect(admin.getByRole("table", { name: "Current subscription" })).toContainText("At period end");
   await employee.goto(base + projectPath + "/invoices");
-  await expect(employee.getByText("Read-only project", { exact: true })).toBeVisible();
   await expect(employee.getByText("INV-1042", { exact: true })).toBeVisible();
-  await expect(employee.getByRole("button", { name: "Record invoice", exact: true })).toHaveCount(0);
   const csv = await employee.request.get(base + projectPath + "/invoices/export");
   assert.equal(csv.status(), 200);
   assert.match(await csv.text(), /INV-1042/);
-  console.log("PASS company and project reporting, subscription end, read-only history and authorised CSV export");
+  console.log("PASS company and project reporting, private owner excludes development billing, project cancellation scheduling and authorised CSV export");
 } finally {
   await browser.close();
 }
