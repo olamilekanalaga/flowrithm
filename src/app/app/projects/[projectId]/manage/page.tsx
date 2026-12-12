@@ -121,7 +121,11 @@ export default async function ProjectManage({ params, searchParams }: {
       <Feedback value={query.result} messages={results} />
       {companyAdmin && (billingResponse.error
         ? <Panel title="Project subscription" id="billing"><Warning /></Panel>
-        : <Billing projectId={project.id} subscription={billingResponse.data as Subscription | null} enabled={enabled} />)}
+        : <Billing
+          projectId={project.id}
+          subscription={billingResponse.data as Subscription | null}
+          enabled={enabled && process.env.NODE_ENV === "development"}
+        />)}
       <Panel title="Invitations" id="invitations">
         {enabled && <InvitationForm projectId={project.id} roles={roles} />}
         {invitationResponse.error ? <Warning /> : <Records

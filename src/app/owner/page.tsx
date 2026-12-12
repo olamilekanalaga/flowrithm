@@ -21,7 +21,8 @@ const results = {
 };
 
 function SubscriptionActions({ subscription }: { subscription: Subscription }) {
-  if (subscription.provider !== "demo" || !["active", "trialing", "past_due", "cancelling"].includes(subscription.status)) return "—";
+  if (process.env.NODE_ENV !== "development" || subscription.provider !== "demo"
+    || !["active", "trialing", "past_due", "cancelling"].includes(subscription.status)) return "—";
   return (
     <details>
       <summary className="text-link cursor-pointer">Cancellation options</summary>
