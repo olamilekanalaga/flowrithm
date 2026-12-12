@@ -136,7 +136,7 @@ Confirm retention periods, visitor access and evidence policy, residential addre
 | Implemented | The route and migration inventories above. Production-facing routes use authenticated records. The public example report uses labelled fictional data. |
 | Tested | Clean PostgreSQL 17 replay of all 19 migrations against local Supabase Auth and Storage schemas. The rollback suites under `scripts/test-*.sql` cover policy isolation, scoped and expired invitations, old-code and existing-session revocation, routing confirmation and stale revisions, two receipt lines on one visit, private evidence, visitor restriction, asset movements, hire and allocation arithmetic, and subscription expiry and renewal. |
 | Tested | Five hired assets arrive on one vehicle. Three are off-hired and physically collected, and two remain active. The test checks daily, weekly, monthly, fixed and usage estimates separately from presence days and checks mismatched collections. |
-| Awaiting validation | Native Supabase Realtime delivery, supported-device OCR, scheduled operational mail through Resend, equipment identity and liability practices, retention periods and contract charging policy. |
+| Awaiting validation | Native Supabase Realtime delivery, in-handset photo capture and retry, scheduled operational mail through Resend, equipment identity and liability practices, retention periods and contract charging policy. The [interactive review](flowgrithm-interactive-review.md) covers the latest manual registration, evidence and routing changes. |
 
 ### Remaining implementation
 

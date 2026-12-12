@@ -59,6 +59,15 @@ export function GatePhotoForm({
   const arrival = operation === "record_gate_arrival";
   const showEvidence = arrival || equipment;
   const locked = preparing || saving;
+  const uncovered = missingAssetIds.some(id => !photos.some(photo => photo.kind === "equipment_identification" && photo.assetIds.includes(id)));
+  let evidenceError = "";
+  if (!exception && arrival && !photos.some(photo => !equipment || photo.kind === "vehicle")) {
+    evidenceError = "Add a vehicle photo or record an evidence exception.";
+  } else if (!exception && arrival && equipment && !photos.some(photo => photo.kind === "equipment_identification")) {
+    evidenceError = "Add an equipment identification photo or record an evidence exception.";
+  } else if (!exception && !arrival && uncovered) {
+    evidenceError = "Add and tag identification photos for the equipment listed below, or record an evidence exception.";
+  }
 
   useEffect(() => {
     const objectUrls = urls.current;
@@ -114,17 +123,8 @@ export function GatePhotoForm({
     if (locked || submitted.current) return;
     setMessage("");
     const form = new FormData(event.currentTarget);
-    if (!exception && arrival && !photos.some(photo => !equipment || photo.kind === "vehicle")) {
-      setMessage("Add a vehicle photo or record an evidence exception.");
-      return;
-    }
-    if (!exception && arrival && equipment && !photos.some(photo => photo.kind === "equipment_identification")) {
-      setMessage("Add an equipment identification photo or record an evidence exception.");
-      return;
-    }
-    const uncovered = missingAssetIds.some(id => !photos.some(photo => photo.kind === "equipment_identification" && photo.assetIds.includes(id)));
-    if (!exception && !arrival && uncovered) {
-      setMessage("Add and tag identification photos for the equipment listed below, or record an evidence exception.");
+    if (evidenceError) {
+      setMessage(evidenceError);
       return;
     }
     photos.forEach((photo, index) => {
@@ -150,7 +150,7 @@ export function GatePhotoForm({
     setSaving(false);
   }
 
-  return <form className="stack" onSubmit={event => void submit(event)}>
+  return <form className="stack" method="post" onSubmit={event => void submit(event)}>
     <fieldset disabled={locked} className="stack">
       {children}
       {showEvidence && <fieldset className="stack">
@@ -202,7 +202,7 @@ export function GatePhotoForm({
     </fieldset>
     {message && <div role="alert"><Notice tone="negative" title="Unable to save or attach photo">{message}</Notice></div>}
     <div className="actions">
-      <Button type="submit" disabled={locked}>{saving ? "Saving…" : submitLabel}</Button>
+      <Button type="submit" disabled={locked || !!evidenceError}>{saving ? "Saving…" : submitLabel}</Button>
       {cancelHref && !saving && <a className="button button-secondary" href={cancelHref}>Cancel</a>}
     </div>
     {(preparing || saving) && <p role="status" className="subtle">{preparing ? "Preparing photos…" : photos.length ? "Uploading photos and saving movement…" : "Saving movement…"}</p>}

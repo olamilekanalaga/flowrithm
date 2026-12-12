@@ -278,6 +278,7 @@ try {
   const arrival = panel(employee, "Arrival details");
   await arrival.locator('input[name="vehicle_plate"]').fill("AB12 CDE");
   await arrival.locator('input[name="observed_quantity"]').fill("18");
+  await arrival.locator('input[name="gate"]').fill("Gate 1");
   await expect(arrival.getByRole("button", { name: "Record arrival", exact: true })).toBeDisabled();
   const fictionalPhoto = {
     name: "fictional-ticket.png", mimeType: "image/png",
