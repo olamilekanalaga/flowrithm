@@ -10,7 +10,7 @@ import styles from "@/features/saas/registration-fields.module.css";
 
 export default async function Register({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
   if (isRegistrationReview()) {
-    return <AuthScreen title="Practice registration"><GuidedRegistrationPractice /></AuthScreen>;
+    return <AuthScreen title="Create your account" className={styles.accountCard}><GuidedRegistrationPractice /></AuthScreen>;
   }
 
   const [query, session] = await Promise.all([searchParams, sessionUser()]);

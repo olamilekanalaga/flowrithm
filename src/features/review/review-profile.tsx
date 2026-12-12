@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { prepareAvatarPhoto } from "@/lib/saas/prepare-avatar-photo";
 import { Badge, Field, Notice } from "@/components/ui";
 import { reviewHref, reviewRoles, type ReviewRole } from "./review-navigation";
 import styles from "./review-profile.module.css";
@@ -74,18 +75,7 @@ async function preparePhoto(file: File) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 3_145_728) {
     throw new Error("Choose a JPEG, PNG or WebP image up to 3 MB.");
   }
-  const bitmap = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement("canvas");
-    const size = Math.min(bitmap.width, bitmap.height);
-    canvas.width = canvas.height = Math.min(size, 320);
-    const context = canvas.getContext("2d");
-    if (!context || !size) throw new Error("The photo could not be opened.");
-    context.drawImage(bitmap, (bitmap.width - size) / 2, (bitmap.height - size) / 2, size, size, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/webp", .86);
-  } finally {
-    bitmap.close();
-  }
+  return prepareAvatarPhoto(file);
 }
 
 export function ReviewProfile({ role, photo }: { role: ReviewRole; photo: string | null }) {

@@ -35,11 +35,11 @@ export async function SignedInSiteHeader({ workspace }: { workspace?: string }) 
   return <SiteHeader signedIn workspace={workspace} profile={{ name, photo: profileAvatarUrl(user.id, data?.avatar_url) }} />;
 }
 
-export function AuthScreen({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+export function AuthScreen({ title, children, footer, className = "" }: { title: string; children: ReactNode; footer?: ReactNode; className?: string }) {
   return <>
     <SiteHeader />
     <main className="access-content">
-      <section className="card">
+      <section className={"card " + className}>
         <h1>{title}</h1>
         {children}
         {footer && <div className="actions">{footer}</div>}

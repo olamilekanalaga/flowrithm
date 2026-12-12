@@ -19,12 +19,107 @@
   overflow-wrap: anywhere;
 }
 
-.companyDetails summary {
+.accountCard {
+  width: min(100%, 42rem);
+  justify-self: center;
+}
+
+.accountCard > h1 {
+  text-align: center;
+}
+
+.photoSection {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 0 14px;
+  text-align: center;
+}
+
+.photoPicker {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.companyDetails .paired {
-  margin-top: 8px;
+.photoCircle {
+  position: relative;
+  display: grid;
+  width: 98px;
+  height: 98px;
+  place-items: center;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.photoPicker:has(.photoInput:focus-visible) .photoCircle {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.photoPicker:hover .photoCircle {
+  border-color: var(--muted);
+}
+
+.photoCircle .photoPreview {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.photoSilhouette {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.photoSilhouette::before,
+.photoSilhouette::after {
+  content: "";
+  border: 1.5px solid currentColor;
+}
+
+.photoSilhouette::before {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+
+.photoSilhouette::after {
+  width: 28px;
+  height: 14px;
+  border-radius: 14px 14px 5px 5px;
+}
+
+.photoAdd {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.photoPicker .photoInput {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 @media (max-width: 480px) {
@@ -37,4 +132,9 @@
     grid-row: auto;
     grid-template-rows: none;
   }
+}
+
+.accountValue {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
